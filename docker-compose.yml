@@ -1,0 +1,22 @@
+# Local development services. Requires approval before the first `docker compose pull/up`.
+services:
+  mongodb:
+    image: mongo:8.0
+    container_name: cheqworld-mongodb
+    ports:
+      - "127.0.0.1:27017:27017"   # bound to localhost only
+    volumes:
+      - ../Local-Tools/mongodb-data:/data/db
+    restart: unless-stopped
+
+  # Self-hosted OSRM routing - NOT enabled yet (needs approval for image + map-data download).
+  # See docs/PROVIDERS.md -> OSRM. Start with: docker compose --profile routing up -d osrm
+  osrm:
+    image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+    container_name: cheqworld-osrm
+    profiles: ["routing"]
+    command: osrm-routed --algorithm mld /data/uttarakhand.osrm
+    ports:
+      - "127.0.0.1:5001:5000"
+    volumes:
+      - ../Local-Tools/osrm:/data

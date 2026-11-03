@@ -1,0 +1,45 @@
+# Model register (doc section E: basic register). PRETRAINED ONLY - no training or fine-tuning.
+# Nothing here is downloaded. `approved` and `downloaded` must both be true AND the weights must
+# exist under Local-Tools/models/<local_dir> before the backend will load a model.
+# Licence/language/hardware details below are PRELIMINARY and must be verified against the
+# official model card at the approval gate.
+version: 1
+models:
+  - task: semantic_duplicates
+    purpose: Find reports describing the same event with different wording (advisory)
+    model_id: intfloat/multilingual-e5-small
+    modality: text
+    languages: "~100 languages incl. Hindi (verify on model card)"
+    licence: "MIT (verify)"
+    hardware: "CPU; ~0.5 GB disk/RAM (verify)"
+    limitations: "Similarity is not proof of the same event; combine with time/location. Weak on Garhwali/Kumaoni."
+    local_dir: multilingual-e5-small
+    approved: false
+    downloaded: false
+    advisory_only: true
+
+  - task: category_suggestion
+    purpose: Suggest hazard categories for multilingual free text (zero-shot, advisory)
+    model_id: MoritzLaurer/mDeBERTa-v3-base-mnli-xnli
+    modality: text
+    languages: "XNLI languages incl. Hindi and English (verify on model card)"
+    licence: "MIT (verify)"
+    hardware: "CPU; ~1 GB RAM (verify)"
+    limitations: "Zero-shot labels can be wrong; never changes review requirements."
+    local_dir: mdeberta-v3-base-mnli-xnli
+    approved: false
+    downloaded: false
+    advisory_only: true
+
+  - task: speech_to_text
+    purpose: Transcribe voice notes / video audio (only if voice input is enabled)
+    model_id: Systran/faster-whisper-small
+    modality: audio
+    languages: "Multilingual incl. Hindi (quality moderate; verify)"
+    licence: "MIT (verify)"
+    hardware: "CPU feasible; >1 GB RAM; slow on 2 vCPU"
+    limitations: "Transcription errors, dialect gaps; source audio always retained."
+    local_dir: faster-whisper-small
+    approved: false
+    downloaded: false
+    advisory_only: true

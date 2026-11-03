@@ -1,0 +1,84 @@
+# Versioned incident taxonomy (hierarchical: group -> category).
+# Keyword rules give ADVISORY category suggestions only. Moderators confirm labels.
+# English keywords match on word boundaries; Hindi (Devanagari) keywords match as substrings.
+version: "2026.11-r1"
+fallback_category: other
+categories:
+  - id: heavy_rain
+    group: weather
+    high_impact: false
+    keywords:
+      en: [heavy rain, heavy rainfall, downpour, torrential, red alert, orange alert]
+      hi: [भारी बारिश, भारी वर्षा, मूसलाधार, रेड अलर्ट, ऑरेंज अलर्ट]
+  - id: cloudburst
+    group: weather
+    high_impact: true
+    keywords:
+      en: [cloudburst, cloud burst]
+      hi: [बादल फटा, बादल फटने, बादल फटना]
+  - id: flood
+    group: weather
+    high_impact: true
+    keywords:
+      en: [flood, flooding, flash flood, inundated, waterlogging, river swell, overflowing]
+      hi: [बाढ़, सैलाब, उफान, जलभराव, जलस्तर]
+  - id: snow_avalanche
+    group: weather
+    high_impact: true
+    keywords:
+      en: [avalanche, heavy snowfall, snowfall, blizzard]
+      hi: [हिमस्खलन, बर्फबारी, हिमपात]
+  - id: landslide
+    group: geological
+    high_impact: true
+    keywords:
+      en: [landslide, landslip, mudslide, debris, rockfall, boulders, slope collapse]
+      hi: [भूस्खलन, मलबा, चट्टान, पत्थर गिर, भू-धंसाव, भूधंसाव]
+  - id: earthquake
+    group: geological
+    high_impact: true
+    keywords:
+      en: [earthquake, tremor, quake, seismic]
+      hi: [भूकंप, भूकम्प, झटके]
+  - id: fire
+    group: fire
+    high_impact: true
+    keywords:
+      en: [fire, forest fire, wildfire, blaze, smoke, burning, possible fire, thermal anomaly]
+      hi: [आग, जंगल की आग, वनाग्नि, धुआं, धुआँ]
+  - id: road_blockage
+    group: transport
+    high_impact: false
+    keywords:
+      en: [road blocked, road closed, road block, highway closed, traffic jam, stranded, route closed, diversion]
+      hi: [सड़क बंद, मार्ग बंद, रास्ता बंद, हाईवे बंद, जाम, अवरुद्ध, फंसे, फँसे]
+  - id: accident
+    group: transport
+    high_impact: true
+    keywords:
+      en: [accident, crash, collision, vehicle fell, gorge, overturned]
+      hi: [दुर्घटना, हादसा, खाई में गिर, पलट]
+  - id: crime
+    group: security
+    high_impact: true
+    keywords:
+      en: [crime, theft, robbery, assault, attack, shooting, stabbing]
+      hi: [अपराध, चोरी, लूट, हमला, मारपीट]
+  - id: protest
+    group: security
+    high_impact: false
+    keywords:
+      en: [protest, agitation, strike, bandh, blockade, demonstration]
+      hi: [धरना, प्रदर्शन, आंदोलन, बंद का आह्वान, हड़ताल, चक्का जाम]
+  - id: infrastructure_outage
+    group: infrastructure
+    high_impact: false
+    keywords:
+      en: [power cut, power outage, no electricity, bridge collapsed, bridge damaged, water supply, network down]
+      hi: [बिजली गुल, बिजली नहीं, पुल टूटा, पुल बहा, पानी की आपूर्ति, नेटवर्क नहीं]
+  - id: medical_emergency
+    group: health
+    high_impact: true
+    keywords:
+      en: [injured, casualties, dead, missing, ambulance, medical emergency, rescue]
+      hi: [घायल, मृत, लापता, एंबुलेंस, बचाव]

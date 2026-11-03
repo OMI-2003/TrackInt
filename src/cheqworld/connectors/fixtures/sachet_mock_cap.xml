@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MOCK FIXTURE FOR DEVELOPMENT ONLY - NOT A REAL ALERT. Times are rendered relative to now. -->
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>MOCK-SACHET-0001</identifier>
+  <sender>mock-sender@example.invalid</sender>
+  <sent>{{now-1h}}</sent>
+  <status>Actual</status>
+  <msgType>Alert</msgType>
+  <scope>Public</scope>
+  <info>
+    <language>en-IN</language>
+    <category>Met</category>
+    <event>MOCK Heavy Rainfall Warning</event>
+    <urgency>Expected</urgency>
+    <severity>Severe</severity>
+    <certainty>Likely</certainty>
+    <effective>{{now-1h}}</effective>
+    <onset>{{now-1h}}</onset>
+    <expires>{{now+12h}}</expires>
+    <senderName>MOCK Disaster Authority (test data)</senderName>
+    <headline>MOCK: Heavy rainfall warning for Chamoli district</headline>
+    <description>MOCK DATA - NOT REAL. Heavy to very heavy rainfall is likely at isolated places. Landslide risk on hill roads.</description>
+    <instruction>MOCK DATA - follow official advisories only.</instruction>
+    <area>
+      <areaDesc>MOCK area: Chamoli district, Uttarakhand</areaDesc>
+      <polygon>30.30,79.20 30.30,79.70 30.70,79.70 30.70,79.20 30.30,79.20</polygon>
+    </area>
+  </info>
+  <info>
+    <language>hi-IN</language>
+    <category>Met</category>
+    <event>मॉक भारी वर्षा चेतावनी</event>
+    <urgency>Expected</urgency>
+    <severity>Severe</severity>
+    <certainty>Likely</certainty>
+    <expires>{{now+12h}}</expires>
+    <senderName>MOCK Disaster Authority (test data)</senderName>
+    <headline>मॉक: चमोली जिले के लिए भारी बारिश की चेतावनी</headline>
+    <description>मॉक डेटा - वास्तविक नहीं।</description>
+    <area>
+      <areaDesc>MOCK area: Chamoli district, Uttarakhand</areaDesc>
+    </area>
+  </info>
+</alert>

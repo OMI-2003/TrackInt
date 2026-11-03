@@ -1,0 +1,123 @@
+"""Loaders for the versioned YAML files in `config/`."""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from cheqworld.core.text import nfc
+
+
+def load_yaml(path: Path) -> dict[str, Any]:
+    with path.open(encoding="utf-8") as fh:
+        return yaml.safe_load(fh) or {}
+
+
+@dataclass(frozen=True)
+class Category:
+    id: str
+    group: str
+    high_impact: bool
+    keywords_en: tuple[str, ...]
+    keywords_hi: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Taxonomy:
+    version: str
+    fallback: str
+    categories: tuple[Category, ...]
+
+    def get(self, category_id: str) -> Category | None:
+        return next((c for c in self.categories if c.id == category_id), None)
+
+    def is_high_impact(self, category_id: str) -> bool:
+        cat = self.get(category_id)
+        return bool(cat and cat.high_impact)
+
+    @property
+    def ids(self) -> set[str]:
+        return {c.id for c in self.categories} | {self.fallback}
+
+
+def load_taxonomy(config_dir: Path) -> Taxonomy:
+    data = load_yaml(config_dir / "taxonomy.yaml")
+    cats = tuple(
+        Category(
+            id=c["id"],
+            group=c.get("group", "other"),
+            high_impact=bool(c.get("high_impact", False)),
+            keywords_en=tuple(nfc(k) for k in c.get("keywords", {}).get("en", [])),
+            keywords_hi=tuple(nfc(k) for k in c.get("keywords", {}).get("hi", [])),
+        )
+        for c in data.get("categories", [])
+    )
+    return Taxonomy(version=str(data["version"]), fallback=data.get("fallback_category", "other"),
+                    categories=cats)
+
+
+@dataclass(frozen=True)
+class SourceConfig:
+    id: str
+    name: str
+    source_type: str
+    task: str
+    access: str
+    implemented: bool
+    poll_interval_minutes: int | None
+    stale_after_minutes: int | None
+    attribution: str | None
+    reference: str | None
+    pending: str | None
+
+
+def load_sources(config_dir: Path) -> dict[str, SourceConfig]:
+    data = load_yaml(config_dir / "sources.yaml")
+    return {
+        s["id"]: SourceConfig(
+            id=s["id"],
+            name=s["name"],
+            source_type=s["source_type"],
+            task=s.get("task", ""),
+            access=s["access"],
+            implemented=bool(s.get("implemented", False)),
+            poll_interval_minutes=s.get("poll_interval_minutes"),
+            stale_after_minutes=s.get("stale_after_minutes"),
+            attribution=s.get("attribution"),
+            reference=s.get("reference"),
+            pending=s.get("pending"),
+        )
+        for s in data.get("sources", [])
+    }
+
+
+@dataclass(frozen=True)
+class AlertRules:
+    version: str
+    auto_display: tuple[dict[str, str], ...]
+    publish_labels: dict[str, str]
+    mock_label_prefix: str
+    coverage_notice: str
+    facility_notice: str
+    raw: dict[str, Any] = field(default_factory=dict)
+
+    def auto_display_rule(self, source_type: str) -> dict[str, str] | None:
+        return next((r for r in self.auto_display if r["source_type"] == source_type), None)
+
+
+def load_alert_rules(config_dir: Path) -> AlertRules:
+    data = load_yaml(config_dir / "alert_rules.yaml")
+    return AlertRules(
+        version=str(data["version"]),
+        auto_display=tuple(data.get("auto_display", [])),
+        publish_labels=data.get("publish_labels", {}),
+        mock_label_prefix=data.get("mock_label_prefix", "MOCK DATA. "),
+        coverage_notice=" ".join(data.get("coverage_notice", "").split()),
+        facility_notice=" ".join(data.get("facility_notice", "").split()),
+        raw=data,
+    )
+
+
+def load_model_register(config_dir: Path) -> list[dict[str, Any]]:
+    return load_yaml(config_dir / "model_register.yaml").get("models", [])

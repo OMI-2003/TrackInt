@@ -1,0 +1,75 @@
+# API routes
+
+The live, always-current reference is the OpenAPI UI at `/docs` once the server runs.
+Auth: moderator/admin routes need the header `X-API-Key: <key>`. Admins can call moderator routes.
+
+## Public (no key) – for the website
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Liveness, version, mock-mode flag |
+| GET | `/health/ready` | Database reachability (503 if down) |
+| POST | `/v1/reports` | Submit a community report (multipart form) |
+| GET | `/v1/alerts` | Published incidents + permitted official/satellite items, **with source freshness and coverage notice** |
+| GET | `/v1/sources` | Status/freshness of every data source |
+| GET | `/v1/facilities/nearby?lat=&lon=&kinds=&radius_m=&limit=` | Nearby help (hospital, clinic, police, fire_station, shelter, pharmacy, assembly_point) |
+| GET | `/v1/geo/resolve?q=` | Place-name lookup in the gazetteer (returns all candidates; flags ambiguity) |
+| POST | `/v1/routes` | Route + known hazards near route (503 until OSRM is configured) |
+
+### `POST /v1/reports` form fields
+
+| Field | Required | Notes |
+|---|---|---|
+| `report_type` | yes | `text`, `photo`, `voice`, `video`, `document` |
+| `text` | for `text` | caption/description for others; ≤ 10,000 chars |
+| `file` | for non-text | photo: jpg/png/webp/heic · voice: mp3/m4a/wav/ogg/opus/aac/amr · video: mp4/mov/3gp/webm · document: pdf/docx/txt/jpg/png; ≤ `MAX_UPLOAD_MB` |
+| `lat`, `lon`, `accuracy_m` | no | both or neither |
+| `place_text` | no | place name as typed |
+| `event_time` | no | ISO-8601; if no timezone given, Asia/Kolkata is assumed and flagged |
+| `timing_hint` | no | reporter's choice: `PRE` / `LIVE` / `POST` / `UNCLEAR` |
+| `language_hint` | no | e.g. `hi`, `en` |
+
+Example:
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/reports \
+  -F report_type=text -F "text=Landslide near Joshimath, road blocked" -F timing_hint=LIVE
+```
+
+Response `202`: `report_id`, `event_id`, `status` (`received_pending_review`), `timing`, message.
+
+## Moderator (`X-API-Key`, role moderator or admin)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/v1/events?timing=&review_required=&source_id=&category=` | Normalised events |
+| GET | `/v1/events/{id}` | Event + untouched original raw item |
+| GET | `/v1/events/{id}/media/{index}` | Download original evidence file |
+| GET | `/v1/review/tasks?status=pending` | Review queue (high priority first) |
+| POST | `/v1/review/tasks/{id}/claim` | Claim a task |
+| POST | `/v1/review/tasks/{id}/decision` | `create_incident` / `link_to_incident` / `acknowledge` / `reject` / `needs_info` (+ `timing_override`, `confirmed_categories`, `location_lat/lon`, `title`, `notes`, `stance`) |
+| GET | `/v1/incidents?state=&published=` | Incidents |
+| GET | `/v1/incidents/{id}` | Incident with evidence and full state history |
+| POST | `/v1/incidents/{id}/evidence` | Link another event (`supports` / `contradicts` / `context`) |
+| POST | `/v1/incidents/{id}/transition` | Lifecycle change; `verified` needs `verification_basis` + ≥1 evidence |
+| POST | `/v1/incidents/{id}/publish` | Show in public alerts with the state label |
+| POST | `/v1/incidents/{id}/unpublish` | Remove from public alerts (reason required) |
+| GET | `/v1/models` | Model register and readiness |
+
+## Admin (`X-API-Key`, role admin)
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/v1/sources/{id}/run?mock=true` | Run a connector once (mock needs `MOCK_MODE=true`) |
+| POST | `/v1/sources/{id}/mark-verified` | Record how a live connection was manually checked |
+| GET | `/v1/audit?target_id=` | Append-only audit trail |
+
+## Moderator walkthrough (mock)
+
+1. `GET /v1/review/tasks`, then pick a task id.
+2. `POST /v1/review/tasks/{id}/claim`.
+3. `POST /v1/review/tasks/{id}/decision` with
+   `{"decision":"create_incident","timing_override":"LIVE","confirmed_categories":["landslide"],"notes":"Matches 2 reports"}`.
+4. `POST /v1/incidents/{incident_id}/publish`. It now appears in `GET /v1/alerts` labelled
+   "Preliminary".
+5. Later: `POST /v1/incidents/{id}/transition` with `{"to_state":"verified","reason":"...","verification_basis":"Called district control room ..."}`.

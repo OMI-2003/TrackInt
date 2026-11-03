@@ -1,0 +1,35 @@
+# Approved alert/display rules (decision 8). Changing this file changes what the public sees -
+# treat every change as requiring sign-off.
+version: "2026.11-r1"
+
+# Items from these source types may be DISPLAYED (not verified) without moderator review, only if:
+#   - the source id is listed in SOURCES_USE_PERMITTED (written confirmation of reuse terms),
+#   - quality checks did not require review,
+#   - timing is PRE or LIVE and the item has not expired.
+auto_display:
+  - source_type: official_agency
+    kind: official_warning
+    label: "Official warning issued by {source_name}. This is a warning, not confirmation of on-ground damage."
+  - source_type: satellite
+    kind: satellite_detection
+    label: "Satellite detection by {source_name} - not ground-confirmed."
+
+# Everything else (community reports, news, unclear/high-impact items) is shown only after a
+# moderator creates and publishes an incident.
+publish_labels:
+  preliminary: "Preliminary - reported and under moderator review. Not yet verified."
+  verified: "Verified by CheqWorld moderators."
+  updated: "Updated by CheqWorld moderators."
+  corrected: "Corrected by CheqWorld moderators - details have changed."
+
+mock_label_prefix: "MOCK DATA - NOT A REAL ALERT. "
+
+coverage_notice: >-
+  This list contains only alerts from sources that are configured and currently reachable.
+  Absence of an alert does NOT mean an area or route is safe. Check source freshness below and
+  official channels. In an emergency call 112.
+
+# Facility results never imply live availability or capacity.
+facility_notice: >-
+  Distances are straight-line unless a route is shown. Opening hours, availability and capacity
+  are NOT known unless explicitly listed as verified. In an emergency call 112.

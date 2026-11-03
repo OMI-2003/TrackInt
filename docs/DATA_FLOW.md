@@ -1,0 +1,69 @@
+# Data flow
+
+This follows the project flowchart. All steps are ordinary code unless marked *(model, optional)*.
+
+```mermaid
+flowchart TD
+  A[Community report] --> S
+  B[Historical records - import later] --> S
+  C[Approved external feeds] --> S
+  S[1. Save original content, source, received time\nraw_items - never modified] --> N
+  N[2. Normalise text, check required fields] --> X
+  X[3. Extract text if needed\n.txt now; OCR/STT after approval] --> T
+  T[4. Event timing: PRE / LIVE / POST / UNCLEAR] --> K
+  K[5. Category suggestions: keyword rules\n+ model, optional] --> L
+  L[6. Location: GPS/feed geometry, then gazetteer] --> D
+  D[7. Duplicates: exact hash, near-text\n+ semantic model, optional] --> Q
+  Q[8. Common source / quality / consistency checks] --> R{Review required?}
+  R -- yes --> M[Moderator review queue]
+  R -- no, official/satellite --> P{Source use permitted?}
+  P -- yes --> AL[Shown in /v1/alerts with warning/detection label]
+  P -- no --> H[Stored, not shown]
+  M --> I[Incident: preliminary to verified etc.]
+  M --> E[Reviewed examples = evaluation set only, no training]
+  I --> PUB[Publish, then /v1/alerts + notification record]
+```
+
+## Timestamps (kept separately)
+
+`received_at` (CheqWorld received), `retrieved_at` (connector fetched), `published_at` (source
+published), `event_time` / `event_time_end` (claimed event), `effective_at` / `onset_at` /
+`expires_at` (CAP validity). GDELT's "seen" time is stored in `extra.gdelt_seendate`, not as a
+publication time.
+
+## Timing rules (`ingestion/timing.py`)
+
+1. **Strong signals:** CAP validity (future onset → PRE; within validity → LIVE; expired → POST),
+   claimed event time (future → PRE; ≤ `LIVE_WINDOW_HOURS` ago → LIVE; ≥ `POST_AFTER_HOURS`
+   ago → POST; in between → no decision), and the reporter's own choice.
+2. Two strong signals that disagree → **UNCLEAR**.
+3. With no strong signal, text cues (English and Hindi) are used, but only if they all point the
+   same way (confidence "low").
+4. Anything else → **UNCLEAR**, which always goes to moderator review.
+
+## Review is required when
+
+The item is a community report; the source is not authoritative (news, social); timing is
+UNCLEAR; a high-impact category comes from a non-official source; the location is missing,
+ambiguous or outside Uttarakhand; timestamps are inconsistent; or required fields are missing.
+
+## Incident lifecycle
+
+`candidate → preliminary → verified → updated / corrected / resolved / expired / retracted`.
+The allowed transitions are in `review/lifecycle.py`. Only a human moderator or admin can change
+state. `verified` needs a written human verification basis and at least one linked evidence
+item. Every change goes into the incident history, the audit log and a notification record.
+
+## Duplicates and corroboration
+
+Exact duplicates are matched on a hash of canonical text, media hashes and URL. Near duplicates
+use character-trigram Jaccard ≥ `NEAR_DUPLICATE_THRESHOLD` within `DUPLICATE_WINDOW_HOURS` and
+`DUPLICATE_RADIUS_M`. Duplicates are marked `independent: false` and never count as independent
+corroboration.
+
+## Background jobs
+
+`jobs/scheduler.py` is a single-process asyncio loop, off by default (`SCHEDULER_ENABLED=false`).
+It runs only enabled, configured connectors and never runs mock fixtures. Each run writes a
+`jobs` record and updates `sources.last_success_at` or `last_error_at`, which drive the
+freshness shown to users.

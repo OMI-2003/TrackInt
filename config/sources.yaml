@@ -1,0 +1,179 @@
+# Source register - every external provider named in the project documents.
+# A source is used live ONLY if: implemented == true, its id is in SOURCES_ENABLED,
+# required config is present, AND it has been run successfully. Display to the public
+# additionally requires its id in SOURCES_USE_PERMITTED (written confirmation of reuse terms).
+#
+# access values:
+#   public_terms_unconfirmed  - reachable without account; production/reuse terms not yet confirmed
+#   free_key_required         - free account/key needed (approval gate before sign-up)
+#   access_request_required   - provider must grant access (formal request)
+#   no_confirmed_api          - no stable API/feed confirmed; no scraping without permission
+#   dataset_download          - downloadable dataset imported via CLI
+#   self_hosted_software      - open-source software we run ourselves
+#   paid_out_of_scope         - needs billing/paid plan; out of scope for this stage
+#   not_suitable              - terms do not fit the project
+
+version: 1
+sources:
+  - id: sachet
+    name: NDMA SACHET CAP feed
+    source_type: official_agency
+    task: Official disaster / CAP warnings (primary warning input)
+    access: public_terms_unconfirmed
+    implemented: true
+    poll_interval_minutes: 10
+    stale_after_minutes: 30
+    attribution: "Source: National Disaster Management Authority (NDMA) SACHET"
+    reference: https://sachet.ndma.gov.in/CapFeed
+    pending: Written confirmation of production polling, retention and redistribution terms; confirm feed URL/format.
+
+  - id: imd
+    name: India Meteorological Department API
+    source_type: official_agency
+    task: Weather warnings, forecasts, observations
+    access: access_request_required
+    implemented: false
+    stale_after_minutes: 180
+    attribution: "Source: India Meteorological Department"
+    reference: https://api.imd.gov.in/public/api_reference.html
+    pending: Request API access, quota, permitted use and charges in writing.
+
+  - id: usdma
+    name: Uttarakhand SDMA
+    source_type: official_agency
+    task: State advisories and bulletins
+    access: no_confirmed_api
+    implemented: false
+    stale_after_minutes: 720
+    attribution: "Source: Uttarakhand State Disaster Management Authority"
+    reference: https://usdma.uk.gov.in/
+    pending: Request an approved feed/data channel and reuse terms. No scraping without written permission.
+
+  - id: uk_pwd
+    name: Uttarakhand PWD
+    source_type: official_agency
+    task: Road closures, landslides on roads, infrastructure notices
+    access: no_confirmed_api
+    implemented: false
+    stale_after_minutes: 360
+    attribution: "Source: Public Works Department, Uttarakhand"
+    reference: https://pwd.uk.gov.in/
+    pending: Request official data channel and automated-retrieval/republication permission.
+
+  - id: cwc_ffs
+    name: CWC Flood Forecasting
+    source_type: official_agency
+    task: River level and flood forecasts
+    access: access_request_required
+    implemented: false
+    stale_after_minutes: 360
+    attribution: "Source: Central Water Commission"
+    reference: https://ffs.india-water.gov.in/
+    pending: Validate Uttarakhand station coverage, feed format and reuse terms.
+
+  - id: gsi_landslide
+    name: Geological Survey of India - landslide reference data
+    source_type: official_agency
+    task: Static landslide/geology reference layer for PRE context (not live)
+    access: no_confirmed_api
+    implemented: false
+    attribution: "Source: Geological Survey of India"
+    reference: https://www.gsi.gov.in/
+    pending: Identify dataset and confirm reuse terms before import.
+
+  - id: nasa_firms
+    name: NASA FIRMS active-fire detections
+    source_type: satellite
+    task: Satellite thermal-anomaly (possible fire) detections ONLY - never ground confirmation
+    access: free_key_required
+    implemented: true
+    poll_interval_minutes: 60
+    stale_after_minutes: 360
+    attribution: "NASA FIRMS (LANCE). Satellite detection - not ground confirmation."
+    reference: https://firms.modaps.eosdis.nasa.gov/
+    pending: Approval to register a free MAP_KEY; document rate limits.
+
+  - id: gdelt
+    name: GDELT DOC 2.0 API
+    source_type: publisher
+    task: News discovery and candidate corroboration only (not authoritative)
+    access: public_terms_unconfirmed
+    implemented: true
+    poll_interval_minutes: 60
+    stale_after_minutes: 240
+    attribution: "Discovered via The GDELT Project; original publisher shown per item."
+    reference: https://www.gdeltproject.org/
+    pending: Approval to connect; confirm terms/citation wording.
+
+  - id: osm_geofabrik
+    name: OpenStreetMap data (Geofabrik extract)
+    source_type: recognized_org
+    task: Facilities (hospital, police, fire, shelter), gazetteer, road network
+    access: dataset_download
+    implemented: true   # via `cheqworld import-facilities` / `import-places` from a GeoJSON file
+    attribution: "(c) OpenStreetMap contributors, ODbL 1.0"
+    reference: https://download.geofabrik.de/asia/india.html
+    pending: Approval to download the extract and the conversion tool.
+
+  - id: osrm
+    name: OSRM (self-hosted routing)
+    source_type: recognized_org
+    task: Road routing, distance and duration
+    access: self_hosted_software
+    implemented: true   # client implemented; server not running until approved
+    attribution: "Routing: OSRM on OpenStreetMap data (c) OpenStreetMap contributors"
+    reference: https://project-osrm.org/
+    pending: Approval to pull the OSRM Docker image and build Uttarakhand routing data.
+
+  - id: fcm
+    name: Firebase Cloud Messaging (web push)
+    source_type: recognized_org
+    task: Website push notifications
+    access: free_key_required
+    implemented: false
+    reference: https://firebase.google.com/docs/cloud-messaging
+    pending: Requires creating an organisation-owned Firebase project (cloud resource) - approval gate.
+
+  # ---- Paid / not suitable - out of scope for this stage ----
+  - id: openweather
+    name: OpenWeather One Call
+    source_type: recognized_org
+    task: Gridded weather forecast
+    access: paid_out_of_scope
+    implemented: false
+    pending: Requires billing details for One Call; out of scope (free-first stage).
+  - id: google_maps
+    name: Google Maps Platform
+    source_type: recognized_org
+    task: Commercial geocoding / places / directions
+    access: paid_out_of_scope
+    implemented: false
+    pending: Requires a billing account; deferred.
+  - id: newsdata
+    name: NewsData.io
+    source_type: publisher
+    task: Commercial news aggregation
+    access: paid_out_of_scope
+    implemented: false
+    pending: Paid plan; free tier has 12-hour delay (unsuitable for urgent alerts).
+  - id: msg91
+    name: MSG91 SMS
+    source_type: recognized_org
+    task: SMS alerts
+    access: paid_out_of_scope
+    implemented: false
+    pending: Prepaid; also requires TRAI DLT registration. Excluded from MVP.
+  - id: hf_inference
+    name: Hugging Face hosted inference
+    source_type: recognized_org
+    task: Hosted LLM inference
+    access: paid_out_of_scope
+    implemented: false
+    pending: Paid PRO subscription; local pretrained models preferred.
+  - id: open_meteo
+    name: Open-Meteo
+    source_type: recognized_org
+    task: Weather fallback
+    access: not_suitable
+    implemented: false
+    pending: Free API is limited to non-commercial use; needs a commercial agreement.

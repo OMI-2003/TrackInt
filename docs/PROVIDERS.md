@@ -1,0 +1,54 @@
+# Data sources and providers
+
+Machine-readable register: [`config/sources.yaml`](../config/sources.yaml). Live status:
+`GET /v1/sources`.
+
+**Nothing below is live.** A connector is "live verified" only after it has been approved,
+configured, run successfully, and recorded with `POST /v1/sources/{id}/mark-verified`.
+
+Pricing, limits and terms are **not yet verified against official pages**. They will be
+checked at each provider's approval gate.
+
+| Task | Source | Status in code | Needed before enabling | Cost (free-first) | Conditions |
+|---|---|---|---|---|---|
+| Official disaster warnings | **NDMA SACHET CAP** | Implemented, disabled; mock fixture | Written confirmation of production polling and redistribution; confirm feed URL/format | No fee stated in project docs | Attribute NDMA; label as warning |
+| Weather warnings/forecasts | **IMD API** | Not implemented | Formal access request; terms, quota, permitted use | To confirm with IMD | Official source |
+| State advisories | **USDMA** | Not implemented | Approved data channel; no scraping without permission | — | Reuse terms unconfirmed |
+| Road closures | **Uttarakhand PWD** | Not implemented | Official channel and permission | — | Reuse terms unconfirmed |
+| River/flood forecasts | **CWC FFS** | Not implemented | Coverage, format, terms | — | — |
+| Landslide reference | **GSI** | Not implemented | Identify dataset; confirm terms | — | Static reference only |
+| Forest-fire detections | **NASA FIRMS** | Implemented, disabled; mock fixture | Approval to register a free MAP_KEY | Free key | Satellite detection only, never ground confirmation; attribution |
+| News discovery | **GDELT DOC 2.0** | Implemented, disabled; mock fixture | Approval to connect | Free | Discovery only; cite GDELT; always reviewed |
+| Facilities, gazetteer | **OpenStreetMap (Geofabrik)** | Importer implemented | Approval to download extract and conversion tool | Free | ODbL: attribution + share-alike on the database |
+| Routing | **OSRM** (self-hosted) | Client implemented | Approval to pull Docker image and build routing data | Free (runs locally) | BSD-2 software; OSM attribution |
+| Web push | **Firebase Cloud Messaging** | Records only (`not_sent_channel_disabled`) | Approval to create Firebase project | Free messaging | Organisation-owned project |
+| — | OpenWeather, Google Maps, NewsData.io, MSG91, HF inference | Not implemented | Out of scope (paid/billing) | Paid | — |
+| — | Open-Meteo | Not used | Free tier is non-commercial only | — | — |
+
+## Enabling a source (after approval)
+
+1. Put the required values in `.env` (for example `FIRMS_MAP_KEY=...`). Never commit them.
+2. Add the source id to `SOURCES_ENABLED`, e.g. `SOURCES_ENABLED=nasa_firms`.
+3. Run once: `uv run cheqworld run-connector nasa_firms` and inspect the events.
+4. When the output is confirmed correct:
+   `POST /v1/sources/nasa_firms/mark-verified {"evidence": "..."}`.
+5. Only once reuse/display terms are confirmed **in writing**, add it to
+   `SOURCES_USE_PERMITTED`. Until then its items are stored and reviewable but not shown
+   publicly.
+6. Optionally set `SCHEDULER_ENABLED=true` for periodic polling.
+
+## OSRM
+
+Planned commands, to run **after approval**:
+
+```bash
+# in ../Local-Tools/osrm : place uttarakhand.osm.pbf (clipped extract)
+docker run --rm -t -v "$PWD:/data" ghcr.io/project-osrm/osrm-backend:v5.27.1 osrm-extract -p /opt/car.lua /data/uttarakhand.osm.pbf
+docker run --rm -t -v "$PWD:/data" ghcr.io/project-osrm/osrm-backend:v5.27.1 osrm-partition /data/uttarakhand.osrm
+docker run --rm -t -v "$PWD:/data" ghcr.io/project-osrm/osrm-backend:v5.27.1 osrm-customize /data/uttarakhand.osrm
+cd ../../Project-Code && docker compose --profile routing up -d osrm
+# .env: OSRM_URL=http://127.0.0.1:5001
+```
+
+Routes never claim safety. They flag known hazards within `ROUTE_HAZARD_BUFFER_M` and show
+source freshness.

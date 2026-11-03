@@ -1,0 +1,48 @@
+# --- Secrets: never commit ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+firebase-adminsdk*.json
+
+# --- Local-only data / weights / maps (belong in ../Local-Tools) ---
+*.osm.pbf
+*.osrm*
+*.safetensors
+*.bin
+*.gguf
+*.onnx
+*.pt
+*.ckpt
+models/
+map-data/
+media-store/
+data/
+*.sqlite
+
+# --- Confidential project documents (keep outside Git) ---
+*.pdf
+*.docx
+*.xlsx
+!src/cheqworld/connectors/fixtures/*
+
+# --- Python / tooling ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# --- OS / editors ---
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,21 @@
+{
+  "_comment": "MOCK FIXTURE FOR DEVELOPMENT ONLY - NOT REAL ARTICLES. URLs use the reserved .invalid domain.",
+  "articles": [
+    {
+      "url": "https://news.example.invalid/mock-landslide-blocks-highway",
+      "title": "MOCK: Landslide blocks highway near Joshimath, vehicles stranded",
+      "seendate": "{{now-1h:%Y%m%dT%H%M%SZ}}",
+      "domain": "news.example.invalid",
+      "language": "English",
+      "sourcecountry": "India"
+    },
+    {
+      "url": "https://hindi.example.invalid/mock-badal-fata",
+      "title": "मॉक: रुद्रप्रयाग में बादल फटा, सड़क बंद है",
+      "seendate": "{{now-2h:%Y%m%dT%H%M%SZ}}",
+      "domain": "hindi.example.invalid",
+      "language": "Hindi",
+      "sourcecountry": "India"
+    }
+  ]
+}
