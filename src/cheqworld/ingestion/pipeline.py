@@ -13,7 +13,7 @@ from cheqworld.core import audit
 from cheqworld.core.enums import ReportType
 from cheqworld.core.text import detect_script, guess_language, normalize_text
 from cheqworld.core.timeutil import utcnow
-from cheqworld.db import Database
+from cheqworld.db import Conn, Engine, repo
 from cheqworld.ingestion.dedupe import find_duplicate
 from cheqworld.ingestion.location import resolve_location
 from cheqworld.ingestion.quality import assess
@@ -23,7 +23,7 @@ from cheqworld.schemas.records import Event, EventText, ProcessingInfo, RawItem,
 
 @dataclass
 class PipelineContext:
-    db: Database
+    engine: Engine
     settings: Settings
     taxonomy: Taxonomy
 
@@ -43,12 +43,15 @@ def check_required_fields(raw: RawItem) -> list[str]:
     return problems
 
 
-async def store_raw(ctx: PipelineContext, raw: RawItem) -> None:
-    """Step 1: save the original content, source and received time before any processing."""
-    await ctx.db.raw_items.insert_one(raw.to_doc())
+async def ingest(ctx: PipelineContext, raw: RawItem) -> Event:
+    """Store the original (step 1) and process it, in ONE transaction: either both the raw item
+    and its event exist, or neither does."""
+    async with ctx.engine.begin() as conn:
+        await repo.insert_raw_item(conn, raw)
+        return await process_raw_item(conn, ctx, raw)
 
 
-async def process_raw_item(ctx: PipelineContext, raw: RawItem) -> Event:
+async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Event:
     s, now = ctx.settings, utcnow()
 
     cleaned = normalize_text(raw.original_text or "")
@@ -66,9 +69,9 @@ async def process_raw_item(ctx: PipelineContext, raw: RawItem) -> Event:
         post_after_hours=s.post_after_hours,
     )
     categories = suggest_categories(analysis_text, ctx.taxonomy)
-    location = await resolve_location(ctx.db, raw, analysis_text, s.mock_mode)
+    location = await resolve_location(conn, raw, analysis_text, s.mock_mode)
     duplicate = await find_duplicate(
-        ctx.db,
+        conn,
         content_hash=raw.content_hash,
         cleaned_text=cleaned,
         point=location.point,
@@ -121,10 +124,10 @@ async def process_raw_item(ctx: PipelineContext, raw: RawItem) -> Event:
                           is_mock=raw.is_mock)
         event.review.task_id = task.id
 
-    await ctx.db.events.insert_one(event.to_doc())
+    await repo.insert_event(conn, event)
     if task:
-        await ctx.db.review_tasks.insert_one(task.to_doc())
-    await audit.record(ctx.db, SYSTEM_ACTOR, "event.created", "event", event.id,
+        await repo.insert_review_task(conn, task)
+    await audit.record(conn, SYSTEM_ACTOR, "event.created", "event", event.id,
                        raw_item_id=raw.id, timing=timing.classification,
                        review_required=review.required, review_reasons=review.reasons)
     return event

@@ -1,6 +1,6 @@
 # CheqWorld Backend (MVP)
 
-Python **FastAPI + MongoDB** backend for *CheqWorld – Uttarakhand Safety Intelligence*.
+Python **FastAPI + PostgreSQL/PostGIS** backend for *CheqWorld – Uttarakhand Safety Intelligence*.
 This repository is the backend API only. The website and mobile app are separate; the
 mobile app is currently a static wireframe.
 
@@ -14,11 +14,15 @@ mobile app is currently a static wireframe.
 CheqWorld/
 ├── Project-Code/   ← this Git repository (the only folder that goes to GitHub, as a PRIVATE repo)
 └── Local-Tools/    ← never committed: virtualenv, model weights, map data, OSRM files,
-                      MongoDB data, uploaded media
+                      PostgreSQL data, uploaded media
 ```
 
 Confidential project documents (PDFs) and real `.env` files must stay out of Git; `.gitignore`
 blocks them.
+
+> **Database: PostgreSQL + PostGIS is the approved and only database** (decision of
+> 3 Nov 2026, replacing the earlier MongoDB design; the MongoDB version is preserved in Git as
+> the `mongodb-baseline` tag). Schema changes are managed with Alembic migrations.
 
 ## Quick start (local)
 
@@ -27,12 +31,13 @@ Full details: [docs/SETUP.md](docs/SETUP.md).
 ```bash
 cd CheqWorld/Project-Code
 export UV_PROJECT_ENVIRONMENT="$(pwd)/../Local-Tools/venv"   # keep the venv outside the repo
-uv sync                                    # install dependencies (needs approval)
+uv sync --locked                           # install exactly the locked versions
 cp .env.example .env                       # then edit API_KEYS (see below)
-docker compose up -d mongodb               # local MongoDB (needs approval to pull image)
+docker compose up -d postgres              # local PostgreSQL + PostGIS (localhost only)
+uv run cheqworld migrate                   # create/upgrade the schema (Alembic)
 uv run cheqworld seed-mock                 # optional: labelled mock data
 uv run uvicorn cheqworld.main:app --reload
-# open http://127.0.0.1:8000/docs
+# open http://127.0.0.1:8000/docs  ·  readiness: http://127.0.0.1:8000/health/ready
 ```
 
 Create a moderator key: `uv run cheqworld hash-key "choose-a-long-random-key"`, then put

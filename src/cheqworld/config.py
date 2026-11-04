@@ -24,8 +24,11 @@ class Settings(BaseSettings):
     app_env: str = "development"
     mock_mode: bool = True
 
-    mongodb_uri: str = "mongodb://localhost:27017"
-    mongodb_db: str = "cheqworld_dev"
+    # Local development default (docker-compose.yml). Override with DATABASE_URL in `.env`.
+    database_url: str = (
+        "postgresql+asyncpg://cheqworld:cheqworld_local_dev@localhost:5432/cheqworld_dev"
+    )
+    db_echo: bool = False
 
     local_tools_dir: Path = DEFAULT_LOCAL_TOOLS
     media_store_dir: Path | None = None

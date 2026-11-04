@@ -74,7 +74,8 @@ def assess(
         signals.append(Signal(code="temporal_inconsistency",
                               message="Published time is after retrieval time."))
         review_reasons.append("temporal_inconsistency")
-    if timestamps.published_at and now - timestamps.published_at > timedelta(hours=post_after_hours):
+    post_window = timedelta(hours=post_after_hours)
+    if timestamps.published_at and now - timestamps.published_at > post_window:
         signals.append(Signal(code="stale_item", severity="info",
                               message="Item was published more than the post-event window ago."))
 

@@ -9,7 +9,7 @@ from cheqworld.core.enums import EventTiming, ReportType, SourceType
 from cheqworld.core.hashing import content_hash
 from cheqworld.core.timeutil import to_utc, utcnow
 from cheqworld.extraction.extractors import extract_text
-from cheqworld.ingestion.pipeline import process_raw_item, store_raw
+from cheqworld.ingestion.pipeline import ingest
 from cheqworld.schemas.common import GeoPoint, SourceRef, Timestamps
 from cheqworld.schemas.records import RawItem
 from cheqworld.storage.local import UploadRejected, save_upload
@@ -84,8 +84,7 @@ async def submit_report(
         is_mock=False,
         extra=extra,
     )
-    await store_raw(ctx, raw)
-    event = await process_raw_item(ctx, raw)
+    event = await ingest(ctx, raw)  # original + event + review task in one transaction
     return {
         "report_id": raw.id,
         "event_id": event.id,

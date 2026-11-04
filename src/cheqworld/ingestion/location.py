@@ -2,9 +2,12 @@
 
 import re
 
+from sqlalchemy import select
+
 from cheqworld.core.geo import haversine_m, in_bbox
 from cheqworld.core.text import nfc
-from cheqworld.db import Database, mock_filter
+from cheqworld.db import Conn, mock_clause
+from cheqworld.db import tables as t
 from cheqworld.schemas.common import GeoPoint
 from cheqworld.schemas.records import LocationInfo, PlaceCandidate, RawItem
 
@@ -13,7 +16,10 @@ SAME_PLACE_M = 3_000  # candidates closer than this are treated as the same plac
 
 
 def match_places(text: str, places: list[dict]) -> list[PlaceCandidate]:
-    """Pure function: find gazetteer names mentioned in the text."""
+    """Pure function: find gazetteer names mentioned in the text.
+
+    Places are dicts with "id", "name", "names_lower", "location" (GeoJSON) and "district".
+    """
     lowered = nfc(text).casefold()
     found: dict[str, PlaceCandidate] = {}
     for place in places:
@@ -25,8 +31,8 @@ def match_places(text: str, places: list[dict]) -> list[PlaceCandidate]:
             else:
                 hit = name in lowered
             if hit:
-                found[place["_id"]] = PlaceCandidate(
-                    place_id=place["_id"],
+                found[place["id"]] = PlaceCandidate(
+                    place_id=place["id"],
                     name=place["name"],
                     point=GeoPoint.model_validate(place["location"]),
                     district=place.get("district"),
@@ -44,7 +50,7 @@ def _distinct_locations(cands: list[PlaceCandidate]) -> list[PlaceCandidate]:
     return distinct
 
 
-async def resolve_location(db: Database, raw: RawItem, text: str, mock_mode: bool) -> LocationInfo:
+async def resolve_location(conn: Conn, raw: RawItem, text: str, mock_mode: bool) -> LocationInfo:
     area = raw.extra.get("area_description")
     if raw.submitted_location:
         point = raw.submitted_location
@@ -58,11 +64,13 @@ async def resolve_location(db: Database, raw: RawItem, text: str, mock_mode: boo
         return LocationInfo(point=point, accuracy_m=raw.location_accuracy_m, method=method,
                             quality=quality, place_text=raw.place_text, area_description=area)
 
-    search_text = " ".join(t for t in (raw.place_text, text, area) if t)
-    places = await db.places.find(
-        mock_filter(mock_mode), {"name": 1, "names_lower": 1, "location": 1, "district": 1}
-    ).limit(20_000).to_list(None)
-    candidates = match_places(search_text, places)
+    search_text = " ".join(x for x in (raw.place_text, text, area) if x)
+    p = t.places
+    rows = await conn.execute(
+        select(p.c.id, p.c.name, p.c.names_lower, p.c.location, p.c.district)
+        .where(mock_clause(p.c.is_mock, mock_mode)).limit(20_000)
+    )
+    candidates = match_places(search_text, [dict(r) for r in rows.mappings()])
     distinct = _distinct_locations(candidates)
 
     if len(distinct) == 1:

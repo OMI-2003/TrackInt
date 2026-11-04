@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Any, Literal, Self
+from typing import Literal
 from uuid import uuid4
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from cheqworld.core.enums import SourceType
 
@@ -17,18 +17,9 @@ class Model(BaseModel):
 
 
 class Doc(Model):
-    """A MongoDB document. Python field `id` <-> Mongo `_id` (string UUID)."""
+    """A stored record with a string id (UUID hex), the primary key of its table."""
 
-    id: str = Field(default_factory=new_id, validation_alias=AliasChoices("id", "_id"))
-
-    def to_doc(self) -> dict[str, Any]:
-        doc = self.model_dump(mode="python")
-        doc["_id"] = doc.pop("id")
-        return doc
-
-    @classmethod
-    def from_doc(cls, doc: dict[str, Any]) -> Self:
-        return cls.model_validate(doc)
+    id: str = Field(default_factory=new_id)
 
 
 class GeoPoint(Model):

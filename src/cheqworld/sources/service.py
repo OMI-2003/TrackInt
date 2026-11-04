@@ -7,7 +7,7 @@ from cheqworld.config import Settings
 from cheqworld.config_files import SourceConfig
 from cheqworld.core.enums import ConnectorState, Freshness
 from cheqworld.core.timeutil import utcnow
-from cheqworld.db import Database
+from cheqworld.db import Conn, repo
 
 LIVE_ACCESS = {"public_terms_unconfirmed", "free_key_required", "access_request_required"}
 
@@ -68,10 +68,10 @@ def freshness(cfg: SourceConfig, state: ConnectorState, last_success: datetime |
 
 
 async def source_statuses(
-    db: Database, settings: Settings, registry: dict[str, SourceConfig]
+    conn: Conn, settings: Settings, registry: dict[str, SourceConfig]
 ) -> list[dict[str, Any]]:
     now = utcnow()
-    runtime = {d["_id"]: d async for d in db.sources.find({})}
+    runtime = await repo.all_source_runtime(conn)
     out = []
     for cfg in registry.values():
         rt = runtime.get(cfg.id, {})

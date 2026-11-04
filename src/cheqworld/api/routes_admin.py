@@ -8,6 +8,7 @@ from cheqworld.auth import Actor, AdminActor, ModeratorActor
 from cheqworld.connectors.base import ConnectorError
 from cheqworld.core import audit
 from cheqworld.core.timeutil import utcnow
+from cheqworld.db import repo
 from cheqworld.jobs.runner import ConnectorNotRunnable, run_connector
 from cheqworld.models_ai.register import model_status
 
@@ -26,8 +27,9 @@ async def run_source(source_id: str, ctx: Ctx, registry: Registry, mock: bool = 
         raise HTTPException(502, str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - provider/network errors
         raise HTTPException(502, f"Connector failed: {exc.__class__.__name__}") from exc
-    await audit.record(ctx.db, actor, "source.run", "source", source_id, mock=mock,
-                       summary=result)
+    async with ctx.engine.begin() as conn:
+        await audit.record(conn, actor, "source.run", "source", source_id, mock=mock,
+                           summary=result)
     return result
 
 
@@ -38,17 +40,20 @@ class VerifyIn(BaseModel):
 
 @router.post("/sources/{source_id}/mark-verified",
              summary="Record that a live connector was manually verified (admin)")
-async def mark_verified(source_id: str, body: VerifyIn, db: DB, registry: Registry,
+async def mark_verified(source_id: str, body: VerifyIn, engine: DB, registry: Registry,
                         actor: Actor = AdminActor):
     if source_id not in registry:
         raise HTTPException(404, "Unknown source")
-    runtime = await db.sources.find_one({"_id": source_id}) or {}
-    if registry[source_id].access != "self_hosted_software" and not runtime.get("last_success_at"):
-        raise HTTPException(409, "Source has never completed a successful live run.")
-    await db.sources.update_one({"_id": source_id},
-                                {"$set": {"verified_at": utcnow(), "verified_by": actor.id,
-                                          "verification_evidence": body.evidence}}, upsert=True)
-    await audit.record(db, actor, "source.verified", "source", source_id, evidence=body.evidence)
+    async with engine.begin() as conn:
+        runtime = await repo.source_runtime(conn, source_id)
+        if registry[source_id].access != "self_hosted_software" \
+                and not runtime.get("last_success_at"):
+            raise HTTPException(409, "Source has never completed a successful live run.")
+        await repo.upsert_source_runtime(conn, source_id, verified_at=utcnow(),
+                                         verified_by=actor.id,
+                                         verification_evidence=body.evidence)
+        await audit.record(conn, actor, "source.verified", "source", source_id,
+                           evidence=body.evidence)
     return {"source_id": source_id, "verified": True}
 
 

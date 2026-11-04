@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from dbutil import _url_for, create_fresh_database, drop_database, migrate
 
 from cheqworld.config_files import load_alert_rules, load_sources, load_taxonomy
 
@@ -26,3 +27,20 @@ def rules():
 @pytest.fixture(scope="session")
 def registry():
     return load_sources(CONFIG)
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture(scope="session")
+def pg_url():
+    """A fresh, fully migrated test database shared by the DB tests in this session."""
+    name = create_fresh_database()
+    url = _url_for(name)
+    try:
+        migrate(url)
+        yield url
+    finally:
+        drop_database(name)

@@ -1,8 +1,33 @@
 # Decisions log
 
+## Database change (approved 3 Nov 2026) — supersedes the original decision 1
+
+**PostgreSQL + PostGIS is the approved and only database.** MongoDB is no longer used: no
+dual-writing, no fallback, no other database. OSRM remains a separate routing service.
+
+- History: the first approved design used MongoDB. That version is preserved as the Git
+  baseline commit `16f8827`, tagged `mongodb-baseline`. The old local MongoDB image and data
+  folder (`Local-Tools/mongodb-data`) were left untouched, not deleted.
+- Data migration: none was needed. The MongoDB database only ever had indexes created and
+  never stored any records. A read-only record count could not run because Docker could no
+  longer read that folder (`Operation not permitted`), so this rests on the operation history.
+- Approach:
+  - **SQLAlchemy 2.0 Core (async) + asyncpg**: explicit SQL, with no ORM lazy-loading in
+    async code.
+  - **Alembic** for versioned migrations.
+  - A small custom column type for `geography(Point,4326)` (no GeoAlchemy2/Shapely needed).
+- Schema: relational tables for raw items, media, events (plus categories, signals, place
+  candidates), review tasks, incidents (plus evidence, state history), evaluation examples,
+  audit log, facilities, places, jobs, sources and notifications. JSONB is used only for
+  flexible provider data (`raw_items.extra`, `events.extra`, `events.model_versions`,
+  `jobs.summary`, `sources.last_summary`, `audit_log.details`).
+- Geospatial: `geography` columns with GiST indexes. `ST_DWithin` and `ST_Distance` serve
+  nearby facilities, duplicate candidates and route-hazard overlays (against the OSRM route
+  line).
+
 ## Approved (3 Nov 2026)
 
-1. **Database:** MongoDB only. Geospatial queries use 2dsphere indexes. No PostgreSQL/PostGIS.
+1. ~~**Database:** MongoDB only.~~ Superseded: see "Database change" above.
 2. **Backend:** Python 3.12 + FastAPI.
 3. **Structure:** `Project-Code/` (Git) and `Local-Tools/` (local-only). Confidential documents
    and secrets stay out of Git.
@@ -10,8 +35,8 @@
    mocked.
 5. **No training/fine-tuning.** Optional pretrained-model interfaces only; no weight download
    without approval.
-6. **Storage/jobs:** local disk for media; a simple asyncio scheduler with MongoDB job records.
-   No Redis, Kafka or Kubernetes.
+6. **Storage/jobs:** local disk for media; a simple asyncio scheduler with job records in the
+   database (`jobs` table). No Redis, Kafka or Kubernetes.
 7. **Event timing:** PRE / LIVE / POST / UNCLEAR. UNCLEAR goes to moderator review. Nearby help,
    facilities and routes are separate response features.
 8. **Publishing:** moderator review for community, uncertain and high-impact items. Official
@@ -24,8 +49,12 @@
 
 ## Implementation choices made within those decisions
 
-- PyMongo's native async client (`AsyncMongoClient`); Motor is not used.
-- String UUIDs for `_id`, to keep the JSON simple.
+- Record ids are UUID hex strings (text primary keys), so the API id format is the same as
+  before.
+- Each API request runs its database work in one transaction. Storing a report's original and
+  creating its event happen atomically.
+- Local database password: the PostgreSQL password in `docker-compose.yml` / `.env.example`
+  is a development-only default, reachable only from this Mac (`127.0.0.1`).
 - Moderator/admin authentication uses API keys stored as SHA-256 hashes in `API_KEYS`. This is
   enough for a local MVP; replace it with proper user accounts before any public deployment.
 - Event times submitted without a timezone are assumed to be Asia/Kolkata, and the item is

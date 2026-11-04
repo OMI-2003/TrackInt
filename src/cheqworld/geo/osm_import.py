@@ -10,13 +10,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from pymongo import UpdateOne
-
 from cheqworld.core.enums import SourceType
 from cheqworld.core.geo import centroid, in_bbox
 from cheqworld.core.text import nfc
 from cheqworld.core.timeutil import utcnow
-from cheqworld.db import Database
+from cheqworld.db import Engine, repo
 from cheqworld.schemas.common import GeoPoint, SourceRef
 from cheqworld.schemas.records import Facility, Place
 
@@ -84,10 +82,13 @@ def parse_features(data: dict[str, Any], retrieved_at: datetime
             continue
         lat, lon = point
         geo = GeoPoint.from_latlon(lat, lon)
+        osm_id = _osm_id(feat)
+        key = f"osm:{osm_id}" if osm_id else f"name:{name}:{lat:.5f},{lon:.5f}"
 
         kind = facility_kind(tags)
         if kind:
             facilities.append(Facility(
+                facility_key=key,
                 name=name,
                 name_hi=tags.get("name:hi"),
                 kind=kind,
@@ -97,13 +98,14 @@ def parse_features(data: dict[str, Any], retrieved_at: datetime
                 website=tags.get("website"),
                 source=OSM_SOURCE,
                 source_retrieved_at=retrieved_at,
-                osm_id=_osm_id(feat),
+                osm_id=osm_id,
                 notes="Mapped by OpenStreetMap contributors; details unverified.",
             ))
         if tags.get("place") in PLACE_KINDS:
             alts = [n for n in (tags.get("name:hi"), tags.get("name:en"), tags.get("alt_name"),
                                 tags.get("old_name")) if n and n != name]
             places.append(Place(
+                place_key=key,
                 name=name,
                 alt_names=alts,
                 names_lower=sorted({nfc(n).casefold() for n in [name, *alts]}),
@@ -115,26 +117,14 @@ def parse_features(data: dict[str, Any], retrieved_at: datetime
     return facilities, places
 
 
-async def import_geojson(db: Database, path: Path, retrieved_at: datetime | None = None
+async def import_geojson(engine: Engine, path: Path, retrieved_at: datetime | None = None
                          ) -> dict[str, int]:
+    """Upsert by stable key (OSM id), in one transaction."""
     data = json.loads(path.read_text(encoding="utf-8"))
     facilities, places = parse_features(data, retrieved_at or utcnow())
-
-    def upsert(record, filt: dict | None) -> UpdateOne:
-        doc = record.to_doc()
-        doc_id = doc.pop("_id")
-        return UpdateOne(filt or {"_id": doc_id},
-                         {"$set": doc, "$setOnInsert": {"_id": doc_id}}, upsert=True)
-
-    if facilities:
-        await db.facilities.bulk_write(
-            [upsert(f, {"osm_id": f.osm_id} if f.osm_id else None) for f in facilities]
-        )
-    if places:  # keyed by name + coordinates
-        await db.places.bulk_write(
-            [upsert(p, {"name": p.name, "location": p.location.model_dump()}) for p in places]
-        )
-    await db.sources.update_one({"_id": "osm_geofabrik"},
-                                {"$set": {"last_import_at": utcnow(), "last_import_file": path.name}},
-                                upsert=True)
+    async with engine.begin() as conn:
+        await repo.upsert_facilities(conn, facilities)
+        await repo.upsert_places(conn, places)
+        await repo.upsert_source_runtime(conn, "osm_geofabrik", last_import_at=utcnow(),
+                                         last_import_file=path.name)
     return {"facilities": len(facilities), "places": len(places)}

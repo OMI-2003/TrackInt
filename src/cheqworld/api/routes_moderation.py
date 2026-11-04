@@ -5,11 +5,13 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import case, exists, select
 
-from cheqworld.api.deps import DB, Rules, SettingsDep, clean
+from cheqworld.api.deps import DB, Rules, SettingsDep
 from cheqworld.auth import Actor, AdminActor, ModeratorActor
 from cheqworld.core.enums import EventTiming, LifecycleState, ReviewDecision, ReviewStatus
-from cheqworld.db import mock_filter
+from cheqworld.db import mock_clause, repo
+from cheqworld.db import tables as t
 from cheqworld.review import service
 from cheqworld.schemas.common import GeoPoint
 from cheqworld.storage.local import UploadRejected, resolve_media_path
@@ -27,71 +29,78 @@ def _http(exc: Exception) -> HTTPException:
 
 @router.get("/events", summary="List normalised events (moderator)")
 async def list_events(
-    db: DB, settings: SettingsDep, actor: Actor = ModeratorActor,
+    engine: DB, settings: SettingsDep, actor: Actor = ModeratorActor,
     timing: EventTiming | None = None,
     review_required: bool | None = None,
     source_id: str | None = None,
     category: str | None = None,
     limit: int = Query(50, le=500),
 ):
-    q: dict = dict(mock_filter(settings.mock_mode))
+    e = t.events
+    q = repo.events_select().where(mock_clause(e.c.is_mock, settings.mock_mode))
     if timing:
-        q["timing.classification"] = timing.value
+        q = q.where(e.c.timing_classification == timing.value)
     if review_required is not None:
-        q["review.required"] = review_required
+        q = q.where(e.c.review_required.is_(review_required))
     if source_id:
-        q["source.id"] = source_id
+        q = q.where(t.raw_items.c.source_id == source_id)
     if category:
-        q["categories.label"] = category
-    docs = await db.events.find(q).sort("timestamps.received_at", -1).limit(limit).to_list(None)
-    return [clean(d) for d in docs]
+        q = q.where(exists().where(t.event_categories.c.event_id == e.c.id,
+                                   t.event_categories.c.label == category))
+    q = q.order_by(t.raw_items.c.received_at.desc()).limit(limit)
+    async with engine.connect() as conn:
+        return await repo.load_events(conn, q)
 
 
 @router.get("/events/{event_id}", summary="Event detail with original raw item (moderator)")
-async def get_event(event_id: str, db: DB, actor: Actor = ModeratorActor):
-    ev = await db.events.find_one({"_id": event_id})
-    if not ev:
-        raise HTTPException(404, "Event not found")
-    raw = await db.raw_items.find_one({"_id": ev["raw_item_id"]})
-    return {"event": clean(ev), "raw_item": clean(raw)}
+async def get_event(event_id: str, engine: DB, actor: Actor = ModeratorActor):
+    async with engine.connect() as conn:
+        ev = await repo.get_event(conn, event_id)
+        if not ev:
+            raise HTTPException(404, "Event not found")
+        raw = await repo.get_raw_item(conn, ev.raw_item_id)
+    return {"event": ev, "raw_item": raw}
 
 
 @router.get("/events/{event_id}/media/{index}", summary="Download original evidence (moderator)")
-async def get_media(event_id: str, index: int, db: DB, settings: SettingsDep,
+async def get_media(event_id: str, index: int, engine: DB, settings: SettingsDep,
                     actor: Actor = ModeratorActor):
-    ev = await db.events.find_one({"_id": event_id}, {"media": 1})
-    if not ev or index < 0 or index >= len(ev.get("media", [])):
+    async with engine.connect() as conn:
+        ev = await repo.get_event(conn, event_id)
+    if not ev or index < 0 or index >= len(ev.media):
         raise HTTPException(404, "Media not found")
-    media = ev["media"][index]
+    media = ev.media[index]
     try:
-        path = resolve_media_path(settings.media_dir, media["stored_path"])
+        path = resolve_media_path(settings.media_dir, media.stored_path)
     except UploadRejected as exc:
         raise HTTPException(400, str(exc)) from exc
     if not path.exists():
         raise HTTPException(404, "Media file missing from store")
-    return FileResponse(path, media_type=media.get("content_type") or "application/octet-stream",
-                        filename=media.get("original_filename") or path.name)
+    return FileResponse(path, media_type=media.content_type or "application/octet-stream",
+                        filename=media.original_filename or path.name)
 
 
 # ---------- Review queue ----------
 
 @router.get("/review/tasks", summary="Review queue (moderator)")
-async def list_tasks(db: DB, settings: SettingsDep, actor: Actor = ModeratorActor,
+async def list_tasks(engine: DB, settings: SettingsDep, actor: Actor = ModeratorActor,
                      status: ReviewStatus | None = ReviewStatus.PENDING,
                      limit: int = Query(50, le=500)):
-    q: dict = dict(mock_filter(settings.mock_mode))
+    rt = t.review_tasks
+    priority_order = case({"high": 0, "normal": 1, "low": 2}, value=rt.c.priority, else_=1)
+    q = select(rt).where(mock_clause(rt.c.is_mock, settings.mock_mode))
     if status:
-        q["status"] = status.value
-    order = {"high": 0, "normal": 1, "low": 2}
-    docs = await db.review_tasks.find(q).sort("created_at", 1).limit(limit).to_list(None)
-    docs.sort(key=lambda d: order.get(d.get("priority"), 1))
-    return [clean(d) for d in docs]
+        q = q.where(rt.c.status == status.value)
+    q = q.order_by(priority_order, rt.c.created_at).limit(limit)
+    async with engine.connect() as conn:
+        return [repo.task_from(r) for r in (await conn.execute(q)).mappings()]
 
 
 @router.post("/review/tasks/{task_id}/claim", summary="Claim a review task")
-async def claim(task_id: str, db: DB, actor: Actor = ModeratorActor):
+async def claim(task_id: str, engine: DB, actor: Actor = ModeratorActor):
     try:
-        return clean((await service.claim_task(db, task_id, actor)).to_doc())
+        async with engine.begin() as conn:
+            return await service.claim_task(conn, task_id, actor)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 
@@ -109,17 +118,18 @@ class DecisionIn(BaseModel):
 
 
 @router.post("/review/tasks/{task_id}/decision", summary="Record a moderator decision")
-async def decide(task_id: str, body: DecisionIn, db: DB, rules: Rules,
+async def decide(task_id: str, body: DecisionIn, engine: DB, rules: Rules,
                  actor: Actor = ModeratorActor):
     location = None
     if body.location_lat is not None and body.location_lon is not None:
         location = GeoPoint.from_latlon(body.location_lat, body.location_lon)
     try:
-        return await service.decide(
-            db, rules, task_id, actor, decision=body.decision, notes=body.notes,
-            incident_id=body.incident_id, stance=body.stance, title=body.title,
-            timing_override=body.timing_override, confirmed_categories=body.confirmed_categories,
-            location_override=location)
+        async with engine.begin() as conn:
+            return await service.decide(
+                conn, rules, task_id, actor, decision=body.decision, notes=body.notes,
+                incident_id=body.incident_id, stance=body.stance, title=body.title,
+                timing_override=body.timing_override,
+                confirmed_categories=body.confirmed_categories, location_override=location)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 
@@ -127,24 +137,27 @@ async def decide(task_id: str, body: DecisionIn, db: DB, rules: Rules,
 # ---------- Incidents ----------
 
 @router.get("/incidents", summary="List incidents (moderator)")
-async def list_incidents(db: DB, settings: SettingsDep, actor: Actor = ModeratorActor,
+async def list_incidents(engine: DB, settings: SettingsDep, actor: Actor = ModeratorActor,
                          state: LifecycleState | None = None, published: bool | None = None,
                          limit: int = Query(50, le=500)):
-    q: dict = dict(mock_filter(settings.mock_mode))
+    i = t.incidents
+    q = select(i).where(mock_clause(i.c.is_mock, settings.mock_mode))
     if state:
-        q["state"] = state.value
+        q = q.where(i.c.state == state.value)
     if published is not None:
-        q["published"] = published
-    docs = await db.incidents.find(q).sort("updated_at", -1).limit(limit).to_list(None)
-    return [clean(d) for d in docs]
+        q = q.where(i.c.published.is_(published))
+    q = q.order_by(i.c.updated_at.desc()).limit(limit)
+    async with engine.connect() as conn:
+        return await repo.load_incidents(conn, q)
 
 
 @router.get("/incidents/{incident_id}", summary="Incident detail with history and evidence")
-async def get_incident(incident_id: str, db: DB, actor: Actor = ModeratorActor):
-    doc = await db.incidents.find_one({"_id": incident_id})
-    if not doc:
+async def get_incident(incident_id: str, engine: DB, actor: Actor = ModeratorActor):
+    async with engine.connect() as conn:
+        inc = await repo.get_incident(conn, incident_id)
+    if not inc:
         raise HTTPException(404, "Incident not found")
-    return clean(doc)
+    return inc
 
 
 class EvidenceIn(BaseModel):
@@ -154,12 +167,12 @@ class EvidenceIn(BaseModel):
 
 
 @router.post("/incidents/{incident_id}/evidence", summary="Link an event as evidence")
-async def add_evidence(incident_id: str, body: EvidenceIn, db: DB,
+async def add_evidence(incident_id: str, body: EvidenceIn, engine: DB,
                        actor: Actor = ModeratorActor):
     try:
-        inc = await service.add_evidence(db, incident_id, body.event_id, actor,
-                                         stance=body.stance, note=body.note)
-        return clean(inc.to_doc())
+        async with engine.begin() as conn:
+            return await service.add_evidence(conn, incident_id, body.event_id, actor,
+                                              stance=body.stance, note=body.note)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 
@@ -173,21 +186,22 @@ class TransitionIn(BaseModel):
 
 
 @router.post("/incidents/{incident_id}/transition", summary="Change lifecycle state")
-async def transition(incident_id: str, body: TransitionIn, db: DB, rules: Rules,
+async def transition(incident_id: str, body: TransitionIn, engine: DB, rules: Rules,
                      actor: Actor = ModeratorActor):
     try:
-        inc = await service.transition(db, rules, incident_id, actor, to_state=body.to_state,
-                                       reason=body.reason,
-                                       verification_basis=body.verification_basis)
-        return clean(inc.to_doc())
+        async with engine.begin() as conn:
+            return await service.transition(conn, rules, incident_id, actor,
+                                            to_state=body.to_state, reason=body.reason,
+                                            verification_basis=body.verification_basis)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 
 
 @router.post("/incidents/{incident_id}/publish", summary="Publish to the public alert feed")
-async def publish(incident_id: str, db: DB, rules: Rules, actor: Actor = ModeratorActor):
+async def publish(incident_id: str, engine: DB, rules: Rules, actor: Actor = ModeratorActor):
     try:
-        return clean((await service.publish(db, rules, incident_id, actor)).to_doc())
+        async with engine.begin() as conn:
+            return await service.publish(conn, rules, incident_id, actor)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 
@@ -197,9 +211,11 @@ class UnpublishIn(BaseModel):
 
 
 @router.post("/incidents/{incident_id}/unpublish", summary="Remove from the public feed")
-async def unpublish(incident_id: str, body: UnpublishIn, db: DB, actor: Actor = ModeratorActor):
+async def unpublish(incident_id: str, body: UnpublishIn, engine: DB,
+                    actor: Actor = ModeratorActor):
     try:
-        return clean((await service.unpublish(db, incident_id, actor, body.reason)).to_doc())
+        async with engine.begin() as conn:
+            return await service.unpublish(conn, incident_id, actor, body.reason)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 
@@ -207,8 +223,11 @@ async def unpublish(incident_id: str, body: UnpublishIn, db: DB, actor: Actor = 
 # ---------- Audit ----------
 
 @router.get("/audit", summary="Audit trail (admin)")
-async def audit_log(db: DB, actor: Actor = AdminActor, target_id: str | None = None,
+async def audit_log(engine: DB, actor: Actor = AdminActor, target_id: str | None = None,
                     limit: int = Query(100, le=1000)):
-    q = {"target_id": target_id} if target_id else {}
-    docs = await db.audit_log.find(q).sort("at", -1).limit(limit).to_list(None)
-    return [clean(d) for d in docs]
+    a = t.audit_log
+    q = select(a).order_by(a.c.at.desc()).limit(limit)
+    if target_id:
+        q = q.where(a.c.target_id == target_id)
+    async with engine.connect() as conn:
+        return [dict(r) for r in (await conn.execute(q)).mappings()]

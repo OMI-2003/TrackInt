@@ -1,6 +1,7 @@
 # API routes
 
 The live, always-current reference is the OpenAPI UI at `/docs` once the server runs.
+Record ids are 32-character hex strings. Responses return `id` (there is no `_id`).
 Auth: moderator/admin routes need the header `X-API-Key: <key>`. Admins can call moderator routes.
 
 ## Public (no key) – for the website
@@ -8,7 +9,7 @@ Auth: moderator/admin routes need the header `X-API-Key: <key>`. Admins can call
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | Liveness, version, mock-mode flag |
-| GET | `/health/ready` | Database reachability (503 if down) |
+| GET | `/health/ready` | 200 only if PostgreSQL is reachable, PostGIS present and migrations at head; 503 otherwise |
 | POST | `/v1/reports` | Submit a community report (multipart form) |
 | GET | `/v1/alerts` | Published incidents + permitted official/satellite items, **with source freshness and coverage notice** |
 | GET | `/v1/sources` | Status/freshness of every data source |

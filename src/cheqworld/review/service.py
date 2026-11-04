@@ -1,8 +1,18 @@
-"""Moderator review queue and incident management (database operations)."""
+"""Moderator review queue and incident management.
+
+Every function takes an open connection; the API layer wraps each call in one transaction, so
+a decision, its incident/evidence rows, its audit entries and notifications commit together.
+
+Concurrency: each action first locks the row it checks (SELECT ... FOR UPDATE) - the review task
+in `decide`, the incident in `add_evidence` / `transition` / `publish` / `unpublish`. A second
+moderator acting on the same row waits, then re-checks against the committed result instead of
+a stale read. Locks are always taken task -> incident, never the reverse, so they cannot deadlock.
+"""
 
 from typing import Any
 
-from pymongo import ReturnDocument
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
 
 from cheqworld.auth import Actor
 from cheqworld.config_files import AlertRules
@@ -15,7 +25,8 @@ from cheqworld.core.enums import (
     ReviewStatus,
 )
 from cheqworld.core.timeutil import utcnow
-from cheqworld.db import Database
+from cheqworld.db import Conn, repo
+from cheqworld.db import tables as t
 from cheqworld.notifications.service import notify_incident
 from cheqworld.review.lifecycle import TransitionError, check_transition
 from cheqworld.schemas.common import GeoPoint
@@ -37,41 +48,54 @@ class Conflict(ValueError):
     pass
 
 
-async def get_event(db: Database, event_id: str) -> Event:
-    doc = await db.events.find_one({"_id": event_id})
-    if not doc:
+EVIDENCE_UNIQUE = "uq_incident_evidence_incident_id_event_id"
+
+
+def is_unique_violation(exc: IntegrityError, constraint: str) -> bool:
+    """True if the database rejected a row because of the named unique constraint."""
+    return constraint in str(exc.orig)
+
+
+async def get_event(conn: Conn, event_id: str) -> Event:
+    ev = await repo.get_event(conn, event_id)
+    if ev is None:
         raise NotFound(f"Event {event_id} not found")
-    return Event.from_doc(doc)
+    return ev
 
 
-async def get_incident(db: Database, incident_id: str) -> Incident:
-    doc = await db.incidents.find_one({"_id": incident_id})
-    if not doc:
+async def get_incident(conn: Conn, incident_id: str, *, lock: bool = False) -> Incident:
+    inc = await repo.get_incident(conn, incident_id, lock=lock)
+    if inc is None:
         raise NotFound(f"Incident {incident_id} not found")
-    return Incident.from_doc(doc)
+    return inc
 
 
-async def get_task(db: Database, task_id: str) -> ReviewTask:
-    doc = await db.review_tasks.find_one({"_id": task_id})
-    if not doc:
+async def get_task(conn: Conn, task_id: str, *, lock: bool = False) -> ReviewTask:
+    task = await repo.get_review_task(conn, task_id, lock=lock)
+    if task is None:
         raise NotFound(f"Review task {task_id} not found")
-    return ReviewTask.from_doc(doc)
+    return task
 
 
-async def claim_task(db: Database, task_id: str, actor: Actor) -> ReviewTask:
-    doc = await db.review_tasks.find_one_and_update(
-        {"_id": task_id, "status": {"$in": [ReviewStatus.PENDING, ReviewStatus.NEEDS_INFO]}},
-        {"$set": {"status": ReviewStatus.IN_REVIEW.value, "assigned_to": actor.id}},
-        return_document=ReturnDocument.AFTER,
-    )
-    if not doc:
-        raise Conflict("Task not found or not claimable (already in review or done).")
-    await audit.record(db, actor, "review.claimed", "review_task", task_id)
-    return ReviewTask.from_doc(doc)
+async def claim_task(conn: Conn, task_id: str, actor: Actor) -> ReviewTask:
+    # Single conditional UPDATE: two moderators cannot claim the same task.
+    row = (await conn.execute(
+        update(t.review_tasks)
+        .where(t.review_tasks.c.id == task_id,
+               t.review_tasks.c.status.in_([ReviewStatus.PENDING.value,
+                                            ReviewStatus.NEEDS_INFO.value]))
+        .values(status=ReviewStatus.IN_REVIEW.value, assigned_to=actor.id)
+        .returning(*t.review_tasks.c)
+    )).mappings().first()
+    if row is None:
+        await get_task(conn, task_id)  # raises NotFound if it does not exist
+        raise Conflict("Task not claimable (already in review or done).")
+    await audit.record(conn, actor, "review.claimed", "review_task", task_id)
+    return repo.task_from(row)
 
 
 async def decide(
-    db: Database,
+    conn: Conn,
     rules: AlertRules,
     task_id: str,
     actor: Actor,
@@ -85,10 +109,10 @@ async def decide(
     confirmed_categories: list[str] | None,
     location_override: GeoPoint | None,
 ) -> dict[str, Any]:
-    task = await get_task(db, task_id)
+    task = await get_task(conn, task_id, lock=True)
     if task.status == ReviewStatus.DONE:
         raise Conflict("Task already decided.")
-    event = await get_event(db, task.event_id)
+    event = await get_event(conn, task.event_id)
     now = utcnow()
     result: dict[str, Any] = {"task_id": task_id, "decision": decision}
 
@@ -118,38 +142,38 @@ async def decide(
                             at=now),
             ],
             created_by=actor.id,
+            created_at=now,
+            updated_at=now,
             is_mock=event.is_mock,
         )
-        await db.incidents.insert_one(incident.to_doc())
-        await db.events.update_one({"_id": event.id}, {"$set": {"incident_id": incident.id}})
-        await audit.record(db, actor, "incident.created", "incident", incident.id,
+        await repo.insert_incident(conn, incident)
+        await conn.execute(update(t.events).where(t.events.c.id == event.id)
+                           .values(incident_id=incident.id))
+        await audit.record(conn, actor, "incident.created", "incident", incident.id,
                            from_event=event.id)
         result["incident_id"] = incident.id
 
     elif decision == ReviewDecision.LINK_TO_INCIDENT:
         if not incident_id:
             raise Conflict("incident_id is required to link evidence.")
-        await add_evidence(db, incident_id, event.id, actor, stance=stance, note=notes)
+        await add_evidence(conn, incident_id, event.id, actor, stance=stance, note=notes)
         result["incident_id"] = incident_id
 
     task_status = ReviewStatus.NEEDS_INFO if decision == ReviewDecision.NEEDS_INFO \
         else ReviewStatus.DONE
-    await db.review_tasks.update_one(
-        {"_id": task_id},
-        {"$set": {"status": task_status.value, "decision": str(decision), "decision_notes": notes,
-                  "decided_by": actor.id, "decided_at": now}},
-    )
-    event_update: dict[str, Any] = {"review.decision": str(decision), "review.decided_by": actor.id,
-                                    "review.decided_at": now}
+    await conn.execute(update(t.review_tasks).where(t.review_tasks.c.id == task_id).values(
+        status=task_status.value, decision=str(decision), decision_notes=notes,
+        decided_by=actor.id, decided_at=now))
+    event_update: dict[str, Any] = {"review_decision": str(decision),
+                                    "review_decided_by": actor.id, "review_decided_at": now}
     if location_override:
-        event_update["location.point"] = location_override.model_dump()
-        event_update["location.method"] = "moderator"
-        event_update["location.quality"] = "approximate"
-    await db.events.update_one({"_id": event.id}, {"$set": event_update})
+        event_update.update(location=location_override.model_dump(), location_method="moderator",
+                            location_quality="approximate")
+    await conn.execute(update(t.events).where(t.events.c.id == event.id).values(**event_update))
 
     if decision != ReviewDecision.NEEDS_INFO:
         # Reviewed outcome stored as an EVALUATION example (never used to train models).
-        example = EvaluationExample(
+        await repo.insert_evaluation_example(conn, EvaluationExample(
             event_id=event.id,
             text=event.text.analysis_text,
             language=event.text.language.get("code"),
@@ -161,35 +185,41 @@ async def decide(
             reviewed_by=actor.id,
             reviewed_at=now,
             is_mock=event.is_mock,
-        )
-        await db.evaluation_examples.insert_one(example.to_doc())
+        ))
 
-    await audit.record(db, actor, "review.decided", "review_task", task_id,
+    await audit.record(conn, actor, "review.decided", "review_task", task_id,
                        decision=str(decision), event_id=event.id, notes=notes)
     return result
 
 
 async def add_evidence(
-    db: Database, incident_id: str, event_id: str, actor: Actor, *, stance: str, note: str | None
+    conn: Conn, incident_id: str, event_id: str, actor: Actor, *, stance: str, note: str | None
 ) -> Incident:
-    incident = await get_incident(db, incident_id)
-    event = await get_event(db, event_id)
+    incident = await get_incident(conn, incident_id, lock=True)
+    event = await get_event(conn, event_id)
     if any(e.event_id == event_id for e in incident.evidence):
         raise Conflict("Event already linked to this incident.")
-    link = EvidenceLink(event_id=event_id, stance=stance, independent=event.duplicate.independent,
-                        added_by=actor.id, added_at=utcnow(), note=note)
-    await db.incidents.update_one(
-        {"_id": incident_id},
-        {"$push": {"evidence": link.model_dump()}, "$set": {"updated_at": utcnow()}},
-    )
-    await db.events.update_one({"_id": event_id}, {"$set": {"incident_id": incident_id}})
-    await audit.record(db, actor, "incident.evidence_added", "incident", incident_id,
+    now = utcnow()
+    try:
+        await repo.insert_evidence(conn, incident_id, EvidenceLink(
+            event_id=event_id, stance=stance, independent=event.duplicate.independent,
+            added_by=actor.id, added_at=now, note=note))
+    except IntegrityError as exc:
+        # Backstop for the unique (incident_id, event_id) rule: report a clear conflict (409)
+        # instead of a server error. The caller's transaction is rolled back.
+        if is_unique_violation(exc, EVIDENCE_UNIQUE):
+            raise Conflict("Event already linked to this incident.") from exc
+        raise
+    await repo.update_incident(conn, incident_id, updated_at=now)
+    await conn.execute(update(t.events).where(t.events.c.id == event_id)
+                       .values(incident_id=incident_id))
+    await audit.record(conn, actor, "incident.evidence_added", "incident", incident_id,
                        event_id=event_id, stance=stance)
-    return await get_incident(db, incident_id)
+    return await get_incident(conn, incident_id)
 
 
 async def transition(
-    db: Database,
+    conn: Conn,
     rules: AlertRules,
     incident_id: str,
     actor: Actor,
@@ -198,7 +228,7 @@ async def transition(
     reason: str,
     verification_basis: str | None,
 ) -> Incident:
-    incident = await get_incident(db, incident_id)
+    incident = await get_incident(conn, incident_id, lock=True)
     try:
         check_transition(incident.state, to_state, actor, reason, len(incident.evidence),
                          verification_basis)
@@ -206,42 +236,41 @@ async def transition(
         raise Conflict(str(exc)) from exc
 
     now = utcnow()
-    change = StateChange(from_state=incident.state, to_state=to_state, actor_id=actor.id,
-                         actor_role=str(actor.role), reason=reason, at=now)
-    update: dict[str, Any] = {"state": LifecycleState(to_state).value, "updated_at": now}
-    if to_state == LifecycleState.VERIFIED:
-        update["verification_basis"] = verification_basis
-    if incident.published and to_state in ACTIVE_STATES:
-        update["publish_label"] = rules.publish_labels.get(str(to_state))
-    await db.incidents.update_one({"_id": incident_id},
-                                  {"$set": update, "$push": {"history": change.model_dump()}})
-    await audit.record(db, actor, "incident.transition", "incident", incident_id,
-                       from_state=incident.state, to_state=str(to_state), reason=reason)
-    updated = await get_incident(db, incident_id)
+    target = LifecycleState(to_state)
+    values: dict[str, Any] = {"state": target.value, "updated_at": now}
+    if target == LifecycleState.VERIFIED:
+        values["verification_basis"] = verification_basis
+    if incident.published and target in ACTIVE_STATES:
+        values["publish_label"] = rules.publish_labels.get(target.value)
+    await repo.update_incident(conn, incident_id, **values)
+    await repo.insert_state_change(conn, incident_id, StateChange(
+        from_state=incident.state, to_state=target, actor_id=actor.id,
+        actor_role=str(actor.role), reason=reason, at=now))
+    await audit.record(conn, actor, "incident.transition", "incident", incident_id,
+                       from_state=incident.state, to_state=target.value, reason=reason)
+    updated = await get_incident(conn, incident_id)
     if incident.published:  # users are notified about material changes/corrections
-        await notify_incident(db, updated, change_kind=f"state:{to_state}")
+        await notify_incident(conn, updated, change_kind=f"state:{target.value}")
     return updated
 
 
-async def publish(db: Database, rules: AlertRules, incident_id: str, actor: Actor) -> Incident:
-    incident = await get_incident(db, incident_id)
+async def publish(conn: Conn, rules: AlertRules, incident_id: str, actor: Actor) -> Incident:
+    incident = await get_incident(conn, incident_id, lock=True)
     if incident.state not in ACTIVE_STATES:
         raise Conflict(f"Only active incidents can be published (state is '{incident.state}').")
+    now = utcnow()
     label = rules.publish_labels.get(str(incident.state))
-    await db.incidents.update_one(
-        {"_id": incident_id},
-        {"$set": {"published": True, "publish_label": label, "published_at": utcnow(),
-                  "published_by": actor.id, "updated_at": utcnow()}},
-    )
-    await audit.record(db, actor, "incident.published", "incident", incident_id, label=label)
-    updated = await get_incident(db, incident_id)
-    await notify_incident(db, updated, change_kind="published")
+    await repo.update_incident(conn, incident_id, published=True, publish_label=label,
+                               published_at=now, published_by=actor.id, updated_at=now)
+    await audit.record(conn, actor, "incident.published", "incident", incident_id, label=label)
+    updated = await get_incident(conn, incident_id)
+    await notify_incident(conn, updated, change_kind="published")
     return updated
 
 
-async def unpublish(db: Database, incident_id: str, actor: Actor, reason: str) -> Incident:
-    await get_incident(db, incident_id)
-    await db.incidents.update_one({"_id": incident_id},
-                                  {"$set": {"published": False, "updated_at": utcnow()}})
-    await audit.record(db, actor, "incident.unpublished", "incident", incident_id, reason=reason)
-    return await get_incident(db, incident_id)
+async def unpublish(conn: Conn, incident_id: str, actor: Actor, reason: str) -> Incident:
+    await get_incident(conn, incident_id, lock=True)
+    await repo.update_incident(conn, incident_id, published=False, updated_at=utcnow())
+    await audit.record(conn, actor, "incident.unpublished", "incident", incident_id,
+                       reason=reason)
+    return await get_incident(conn, incident_id)

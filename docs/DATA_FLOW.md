@@ -61,9 +61,24 @@ use character-trigram Jaccard ≥ `NEAR_DUPLICATE_THRESHOLD` within `DUPLICATE_W
 `DUPLICATE_RADIUS_M`. Duplicates are marked `independent: false` and never count as independent
 corroboration.
 
+## Storage (PostgreSQL + PostGIS)
+
+| Step | Tables |
+|---|---|
+| Original content (never modified) | `raw_items` (source, all timestamps, provider payload), `media_files` |
+| Normalised event | `events` + `event_categories`, `event_signals`, `event_place_candidates` |
+| Review | `review_tasks`, `evaluation_examples` (evaluation only, never training) |
+| Incidents | `incidents` + `incident_evidence` (claims/evidence links), `incident_state_changes` |
+| Trace | `audit_log` (append-only), `jobs`, `sources` (freshness), `notifications` |
+| Response features | `facilities`, `places` (gazetteer) |
+
+Locations are `geography(Point, 4326)` columns with GiST indexes. Distances come from
+PostGIS (`ST_Distance`, `ST_DWithin`) in metres. The schema is created and upgraded only by
+Alembic migrations (`uv run cheqworld migrate`).
+
 ## Background jobs
 
 `jobs/scheduler.py` is a single-process asyncio loop, off by default (`SCHEDULER_ENABLED=false`).
 It runs only enabled, configured connectors and never runs mock fixtures. Each run writes a
-`jobs` record and updates `sources.last_success_at` or `last_error_at`, which drive the
+`jobs` row and updates `sources.last_success_at` or `last_error_at`, which drive the
 freshness shown to users.

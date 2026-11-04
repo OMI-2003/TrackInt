@@ -1,11 +1,15 @@
-"""Nearby facilities (response feature) - MongoDB $geoNear + transparent ranking rules.
+"""Nearby facilities (response feature) - PostGIS distance search + transparent ranking rules.
 
 Never invents availability, capacity or response times.
 """
 
 from typing import Any
 
-from cheqworld.db import Database, mock_filter
+from sqlalchemy import func, select
+
+from cheqworld.db import Conn, mock_clause, repo
+from cheqworld.db import tables as t
+from cheqworld.db.types import geog_point
 
 FACILITY_KINDS = {"hospital", "clinic", "police", "fire_station", "shelter", "pharmacy",
                   "assembly_point"}
@@ -37,7 +41,7 @@ def rank_facilities(rows: list[dict[str, Any]], kind_order: list[str] | None) ->
 
 
 async def nearby_facilities(
-    db: Database,
+    conn: Conn,
     *,
     lat: float,
     lon: float,
@@ -46,23 +50,22 @@ async def nearby_facilities(
     limit: int,
     mock_mode: bool,
 ) -> list[dict[str, Any]]:
-    query: dict[str, Any] = dict(mock_filter(mock_mode))
+    """PostGIS: ST_DWithin (GiST index) + ST_Distance on geography -> metres on the spheroid."""
+    f = t.facilities
+    here = geog_point(lat, lon)
+    distance = func.ST_Distance(f.c.location, here).label("distance_m")
+    query = (select(f, distance)
+             .where(func.ST_DWithin(f.c.location, here, radius_m),
+                    mock_clause(f.c.is_mock, mock_mode))
+             .order_by(distance)
+             .limit(limit * 3))
     if kinds:
-        query["kind"] = {"$in": kinds}
-    pipeline = [
-        {"$geoNear": {
-            "near": {"type": "Point", "coordinates": [lon, lat]},
-            "distanceField": "distance_m",
-            "maxDistance": radius_m,
-            "query": query,
-            "spherical": True,
-        }},
-        {"$limit": limit * 3},
-    ]
-    cursor = await db.facilities.aggregate(pipeline)
-    rows = await cursor.to_list(None)
-    for r in rows:
-        r["id"] = r.pop("_id")
-        r.setdefault("availability", "unknown")
-        r.setdefault("capacity", "unknown")
+        query = query.where(f.c.kind.in_(kinds))
+    rows = []
+    for r in (await conn.execute(query)).mappings():
+        fac = repo.facility_from(r).model_dump()
+        fac["distance_m"] = float(r["distance_m"])
+        fac["availability"] = "unknown"
+        fac["capacity"] = "unknown"
+        rows.append(fac)
     return rank_facilities(rows, kinds)[:limit]

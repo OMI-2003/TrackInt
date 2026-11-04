@@ -9,7 +9,9 @@ dependencies = [
     "uvicorn>=0.30",
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
-    "pymongo>=4.13",          # includes the native async client (AsyncMongoClient)
+    "sqlalchemy[asyncio]>=2.0.30",  # Core + async engine (PostgreSQL/PostGIS access)
+    "asyncpg>=0.29",                # PostgreSQL async driver
+    "alembic>=1.13",                # schema migrations
     "httpx>=0.27",
     "python-multipart>=0.0.9", # required by FastAPI for file uploads / form fields
     "pyyaml>=6.0",
@@ -34,7 +36,7 @@ packages = ["src/cheqworld"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tests"]
 
 [tool.ruff]
 line-length = 100
@@ -42,3 +44,13 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI declares parameters with these calls in argument defaults (standard idiom).
+extend-immutable-calls = ["fastapi.Form", "fastapi.File", "fastapi.Query", "fastapi.Header",
+                          "fastapi.Depends"]
+
+[tool.uv]
+# Only resolve package versions published at least two weeks before the approved cutoff
+# (supply-chain caution). Kept here so every `uv` command uses the same rule.
+exclude-newer = "2026-10-20T18:30:00Z"

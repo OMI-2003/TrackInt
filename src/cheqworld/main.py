@@ -8,13 +8,22 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from cheqworld import __version__
-from cheqworld.api import routes_admin, routes_health, routes_moderation, routes_public, \
-    routes_reports
+from cheqworld.api import (
+    routes_admin,
+    routes_health,
+    routes_moderation,
+    routes_public,
+    routes_reports,
+)
 from cheqworld.auth import parse_api_keys
-from cheqworld.config import Settings, get_settings
-from cheqworld.config_files import load_alert_rules, load_model_register, load_sources, \
-    load_taxonomy
-from cheqworld.db import create_client, ensure_indexes
+from cheqworld.config import PROJECT_ROOT, Settings, get_settings
+from cheqworld.config_files import (
+    load_alert_rules,
+    load_model_register,
+    load_sources,
+    load_taxonomy,
+)
+from cheqworld.db import create_engine, database_status
 from cheqworld.ingestion.pipeline import PipelineContext
 from cheqworld.jobs.scheduler import scheduler_loop
 
@@ -33,28 +42,40 @@ not mean an area is safe. Items marked `is_mock` are development data.
 """
 
 
+def migration_head() -> str | None:
+    """Latest Alembic revision shipped with this code (checked by /health/ready)."""
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    cfg = Config()
+    cfg.set_main_option("script_location", str(PROJECT_ROOT / "migrations"))
+    return ScriptDirectory.from_config(cfg).get_current_head()
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        client = create_client(settings)
-        app.state.client = client
-        app.state.db = client[settings.mongodb_db]
+        engine = create_engine(settings)
+        app.state.engine = engine
         try:
-            await ensure_indexes(app.state.db)
+            status = await database_status(engine)
+            if status["revision"] != app.state.expected_revision:
+                log.warning("Database schema is at %s, expected %s - run `cheqworld migrate`.",
+                            status["revision"], app.state.expected_revision)
         except Exception as exc:  # noqa: BLE001 - start anyway; /health/ready reports the DB
-            log.warning("Could not ensure MongoDB indexes at startup: %s", exc)
+            log.warning("PostgreSQL not reachable at startup: %s", exc.__class__.__name__)
         task = None
         if settings.scheduler_enabled:
-            ctx = PipelineContext(db=app.state.db, settings=settings, taxonomy=app.state.taxonomy)
+            ctx = PipelineContext(engine=engine, settings=settings, taxonomy=app.state.taxonomy)
             task = asyncio.create_task(scheduler_loop(ctx, app.state.source_registry))
         yield
         if task:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
-        await client.close()
+        await engine.dispose()
 
     app = FastAPI(title="CheqWorld Backend API", version=__version__, description=DESCRIPTION,
                   lifespan=lifespan)
@@ -64,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.source_registry = load_sources(settings.config_dir)
     app.state.alert_rules = load_alert_rules(settings.config_dir)
     app.state.model_register = load_model_register(settings.config_dir)
+    app.state.expected_revision = migration_head()
 
     for module in (routes_health, routes_reports, routes_public, routes_moderation, routes_admin):
         app.include_router(module.router)

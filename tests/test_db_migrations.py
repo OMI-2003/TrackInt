@@ -1,0 +1,59 @@
+"""Migrations on a fresh database: upgrade, schema matches the code, downgrade, re-upgrade."""
+
+import asyncio
+
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from dbutil import _url_for, create_fresh_database, drop_database, migrate
+from sqlalchemy import inspect, text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from cheqworld.db.tables import metadata
+
+IGNORED = {"spatial_ref_sys", "alembic_version"}
+
+
+def _include(obj, name, type_, reflected, compare_to):
+    return not (type_ == "table" and name in IGNORED)
+
+
+async def _inspect(url: str):
+    engine = create_async_engine(url)
+    try:
+        async with engine.connect() as conn:
+            def work(sync_conn):
+                ctx = MigrationContext.configure(sync_conn, opts={
+                    "include_object": _include, "compare_type": False})
+                diff = compare_metadata(ctx, metadata)
+                tables = set(inspect(sync_conn).get_table_names())
+                return diff, tables
+            diff, tables = await conn.run_sync(work)
+            revision = (await conn.execute(text("SELECT version_num FROM alembic_version"))) \
+                .scalar_one_or_none()
+            postgis = (await conn.execute(text("SELECT postgis_lib_version()"))).scalar_one()
+    finally:
+        await engine.dispose()
+    return diff, tables, revision, postgis
+
+
+def test_fresh_upgrade_matches_models_and_downgrade_roundtrip():
+    name = create_fresh_database()
+    url = _url_for(name)
+    try:
+        migrate(url)
+        diff, tables, revision, postgis = asyncio.run(_inspect(url))
+        assert revision == "0001"
+        assert postgis  # PostGIS extension installed by the migration
+        assert {t.name for t in metadata.sorted_tables} <= tables
+        assert diff == [], f"Migrations and db/tables.py differ: {diff}"
+
+        migrate(url, "base", downgrade=True)
+        _, tables_after_down, revision, _ = asyncio.run(_inspect(url))
+        assert revision is None
+        assert not ({t.name for t in metadata.sorted_tables} & tables_after_down)
+
+        migrate(url)  # upgrade again from empty
+        diff, _, revision, _ = asyncio.run(_inspect(url))
+        assert revision == "0001" and diff == []
+    finally:
+        drop_database(name)

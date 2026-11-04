@@ -231,6 +231,7 @@ class AuditEntry(Doc):
 
 
 class Facility(Doc):
+    facility_key: str  # stable upsert key: "osm:<id>" or "mock:<name>"
     name: str
     name_hi: str | None = None
     kind: str  # hospital, clinic, police, fire_station, shelter, pharmacy, ...
@@ -249,6 +250,7 @@ class Facility(Doc):
 class Place(Doc):
     """Gazetteer entry used for rule-based place-name resolution."""
 
+    place_key: str  # stable upsert key: "osm:<id>" or "mock:<name>"
     name: str
     alt_names: list[str] = Field(default_factory=list)
     names_lower: list[str] = Field(default_factory=list)

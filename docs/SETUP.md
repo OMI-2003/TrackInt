@@ -1,5 +1,8 @@
 # Setup and running locally
 
+**Database:** PostgreSQL + PostGIS is the approved and only database. MongoDB is no longer
+used; the earlier MongoDB version is kept in Git history as the `mongodb-baseline` tag.
+
 ## 1. Prerequisites (already on the development Mac)
 
 - Python 3.12, [`uv`](https://docs.astral.sh/uv/), Docker Desktop, Git.
@@ -11,11 +14,13 @@ The virtual environment lives in `../Local-Tools/venv`, outside the repository:
 ```bash
 cd CheqWorld/Project-Code
 export UV_PROJECT_ENVIRONMENT="$(pwd)/../Local-Tools/venv"
-uv sync            # creates the venv, installs runtime + dev dependencies, writes uv.lock
+export UV_CACHE_DIR="$(pwd)/../Local-Tools/uv-cache"
+uv sync --locked      # installs exactly the versions in uv.lock
 ```
 
-Add the `export` line to your shell profile, or run it in each new terminal, so `uv` always uses
-that venv. Commit `uv.lock`: it pins exact versions.
+`pyproject.toml` contains a `[tool.uv] exclude-newer` cutoff, so `uv` only chooses package
+versions that had been public for at least two weeks on the approved date. `--locked` makes `uv`
+stop with an error instead of silently changing `uv.lock`.
 
 ## 3. Configure
 
@@ -29,28 +34,44 @@ Edit `.env`:
 
 ```
 API_KEYS=moderator:alice:<hash1>,admin:omar:<hash2>
+POSTGRES_PASSWORD=...             # local dev default is fine on your own machine
+DATABASE_URL=postgresql+asyncpg://cheqworld:<same password>@localhost:5432/cheqworld_dev
 ```
 
-Keep `.env` private. It is ignored by Git.
+Keep `.env` private; it is ignored by Git.
 
-## 4. Start MongoDB
+## 4. Start PostgreSQL + PostGIS
 
 ```bash
-docker compose up -d mongodb     # data stored in ../Local-Tools/mongodb-data
+docker compose up -d postgres          # data stored in ../Local-Tools/postgres-data
+docker compose ps postgres             # wait for "healthy"
 ```
 
-The port is bound to `127.0.0.1` only.
+The port is bound to `127.0.0.1` only. The first start creates the `cheqworld_dev` database
+and the `cheqworld` user.
 
-## 5. Run the API
+## 5. Create / upgrade the schema (Alembic)
+
+```bash
+uv run cheqworld migrate               # same as: uv run alembic upgrade head
+```
+
+Migrations live in `migrations/versions/`. The first one enables the `postgis` extension and
+creates every table and index. Running it again is safe, because Alembic records the applied
+revision in `alembic_version`.
+
+## 6. Run the API
 
 ```bash
 uv run uvicorn cheqworld.main:app --reload
 ```
 
 - Interactive docs: http://127.0.0.1:8000/docs
-- Liveness: `GET /health`, readiness (database): `GET /health/ready`
+- Liveness: `GET /health`
+- Readiness: `GET /health/ready`. Returns 200 only when PostgreSQL is reachable, PostGIS is
+  present and the schema is at the latest migration; otherwise 503 with the reason.
 
-## 6. Mock data (development only)
+## 7. Mock data (development only)
 
 ```bash
 uv run cheqworld seed-mock                      # mock towns, fictional facilities, 5 reports
@@ -63,34 +84,48 @@ uv run cheqworld clear-mock                     # delete everything with is_mock
 Mock data is only served while `MOCK_MODE=true`, and is always labelled
 "MOCK DATA - NOT A REAL ALERT".
 
-## 7. Tests and lint
+## 8. Tests and lint
 
 ```bash
-uv run pytest
+uv run pytest           # unit tests always; DB tests run when local PostgreSQL is up
 uv run ruff check .
 ```
 
-The unit tests need no database and no network.
+- **Unit tests** need no database and no network.
+- **Database tests** (`test_db_*.py`, `test_api_flow.py`) create a throwaway database named
+  `cheqworld_test_<random>` on the local server, apply the migrations, run, and drop it. They
+  never touch `cheqworld_dev`. If PostgreSQL isn't running, they are **skipped** (shown as `s`),
+  not passed. To use another server, set `CHEQWORLD_TEST_ADMIN_URL`.
 
-## 8. Importing OpenStreetMap facilities and places (after approval)
+## 9. Stop / start the database
+
+```bash
+docker compose stop postgres     # stops it; data is kept in ../Local-Tools/postgres-data
+docker compose start postgres
+```
+
+## 10. Importing OpenStreetMap facilities and places (after approval)
 
 1. Download an extract covering Uttarakhand from Geofabrik into `../Local-Tools/map-data/`.
 2. Convert the relevant tags to GeoJSON (for example with `osmium-tool`; installing it needs
    approval).
 3. Run `uv run cheqworld import-geojson ../Local-Tools/map-data/uttarakhand-pois.geojson`.
 
-Attribution "© OpenStreetMap contributors (ODbL)" is stored on every imported record.
+Records are upserted by OSM id, so re-importing updates rather than duplicates. Attribution
+"© OpenStreetMap contributors (ODbL)" is stored on every record.
 
-## 9. Routing (after approval)
+## 11. Routing (after approval)
 
-Self-hosted OSRM: see [PROVIDERS.md](PROVIDERS.md#osrm). After the server is running, set
-`OSRM_URL=http://127.0.0.1:5001`.
+Routing uses self-hosted OSRM, a separate service that PostGIS does not replace. See
+[PROVIDERS.md](PROVIDERS.md#osrm). Once it is running, set `OSRM_URL=http://127.0.0.1:5001`.
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| `/health/ready` returns 503 | MongoDB is not running: `docker compose ps` |
+| `/health/ready` 503 `unavailable` | PostgreSQL isn't running: `docker compose ps postgres` |
+| `/health/ready` 503 `migrations_pending` | Run `uv run cheqworld migrate` |
+| `password authentication failed` | `DATABASE_URL` password ≠ the password the data folder was first created with |
 | 401 on moderator routes | Send `X-API-Key: <plain key>`; check the hash in `API_KEYS` |
 | `ValueError` about API_KEYS at startup | Each entry must be `role:actor:64-hex-hash` |
 | Connector run says `disabled` | Expected until the source is approved, configured and listed in `SOURCES_ENABLED` |

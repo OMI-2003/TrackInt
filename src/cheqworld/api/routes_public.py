@@ -1,65 +1,79 @@
 """Public read endpoints for the website: alerts, nearby help, place lookup, routes, sources."""
 
-import re
-
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
+from sqlalchemy import select, text
 
 from cheqworld.alerts.service import current_alerts
-from cheqworld.api.deps import DB, Registry, Rules, SettingsDep, clean
+from cheqworld.api.deps import DB, Registry, Rules, SettingsDep
 from cheqworld.core.text import nfc
-from cheqworld.db import mock_filter
+from cheqworld.db import mock_clause, repo
+from cheqworld.db import tables as t
 from cheqworld.geo.facilities import FACILITY_KINDS, nearby_facilities
-from cheqworld.geo.routing import (
-    ROUTE_NOTICE,
-    RoutingUnavailable,
-    flag_hazards,
-    hazards_near,
-    osrm_routes,
-)
+from cheqworld.geo.routing import ROUTE_NOTICE, RoutingUnavailable, hazards_near_route, osrm_routes
 from cheqworld.sources.service import source_statuses
 
 router = APIRouter(prefix="/v1", tags=["public"])
 
 
 @router.get("/alerts", summary="Current alerts with source freshness and coverage notice")
-async def alerts(db: DB, settings: SettingsDep, rules: Rules, registry: Registry):
-    return await current_alerts(db, settings, rules, registry)
+async def alerts(engine: DB, settings: SettingsDep, rules: Rules, registry: Registry):
+    async with engine.connect() as conn:
+        return await current_alerts(conn, settings, rules, registry)
 
 
 @router.get("/sources", summary="Status and freshness of every data source")
-async def sources(db: DB, settings: SettingsDep, registry: Registry):
-    return await source_statuses(db, settings, registry)
+async def sources(engine: DB, settings: SettingsDep, registry: Registry):
+    async with engine.connect() as conn:
+        return await source_statuses(conn, settings, registry)
 
 
 @router.get("/facilities/nearby", summary="Nearby hospitals, police, fire, shelters (response)")
 async def facilities_nearby(
-    db: DB, settings: SettingsDep, rules: Rules,
+    engine: DB, settings: SettingsDep, rules: Rules,
     lat: float = Query(..., ge=-90, le=90),
     lon: float = Query(..., ge=-180, le=180),
-    kinds: str | None = Query(None, description=f"Comma list of: {', '.join(sorted(FACILITY_KINDS))}"),
+    kinds: str | None = Query(None,
+                              description=f"Comma list of: {', '.join(sorted(FACILITY_KINDS))}"),
     radius_m: float = Query(20_000, gt=0, le=100_000),
     limit: int = Query(10, ge=1, le=50),
 ):
     kind_list = [k.strip() for k in kinds.split(",")] if kinds else None
     if kind_list and (unknown := set(kind_list) - FACILITY_KINDS):
         raise HTTPException(422, f"Unknown facility kinds: {sorted(unknown)}")
-    results = await nearby_facilities(db, lat=lat, lon=lon, kinds=kind_list, radius_m=radius_m,
-                                      limit=limit, mock_mode=settings.mock_mode)
+    async with engine.connect() as conn:
+        results = await nearby_facilities(conn, lat=lat, lon=lon, kinds=kind_list,
+                                          radius_m=radius_m, limit=limit,
+                                          mock_mode=settings.mock_mode)
     return {"notice": rules.facility_notice, "count": len(results), "facilities": results}
 
 
+def _like_prefix(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return escaped + "%"
+
+
 @router.get("/geo/resolve", summary="Resolve a place name using the gazetteer")
-async def resolve_place(db: DB, settings: SettingsDep,
+async def resolve_place(engine: DB, settings: SettingsDep,
                         q: str = Query(..., min_length=2, max_length=100),
                         limit: int = Query(10, le=50)):
-    pattern = {"$regex": "^" + re.escape(nfc(q.strip()).casefold())}
-    query = {"names_lower": pattern, **mock_filter(settings.mock_mode)}
-    docs = await db.places.find(query).limit(limit).to_list(None)
+    p = t.places
+    name_match = text("EXISTS (SELECT 1 FROM unnest(places.names_lower) AS n "
+                      "WHERE n LIKE :prefix ESCAPE '\\')") \
+        .bindparams(prefix=_like_prefix(nfc(q.strip()).casefold()))
+    query = (select(p).where(name_match, mock_clause(p.c.is_mock, settings.mock_mode))
+             .order_by(p.c.name).limit(limit))
+    async with engine.connect() as conn:
+        rows = (await conn.execute(query)).mappings().all()
+    candidates = []
+    for r in rows:
+        place = {k: v for k, v in r.items() if not k.startswith("source_")}
+        place["source"] = repo.source_from(r)
+        candidates.append(place)
     return {
         "query": q,
-        "ambiguous": len(docs) > 1,
-        "candidates": [clean(d) for d in docs],
+        "ambiguous": len(candidates) > 1,
+        "candidates": candidates,
         "note": "Candidates come from the local gazetteer; verify before relying on them.",
     }
 
@@ -73,22 +87,23 @@ class RouteIn(BaseModel):
 
 
 @router.post("/routes", summary="Route guidance with known-hazard overlay (needs OSRM)")
-async def routes(body: RouteIn, db: DB, settings: SettingsDep, rules: Rules, registry: Registry):
+async def routes(body: RouteIn, engine: DB, settings: SettingsDep, rules: Rules,
+                 registry: Registry):
     try:
         found = await osrm_routes(settings, (body.origin_lat, body.origin_lon),
                                   (body.dest_lat, body.dest_lon), body.alternatives)
     except RoutingUnavailable as exc:
         raise HTTPException(503, str(exc)) from exc
     out = []
-    for r in found:
-        coords = r["geometry"]["coordinates"]
-        hazards = await hazards_near(db, settings, rules, coords)
-        out.append({
-            "distance_m": r.get("distance"),
-            "duration_s": r.get("duration"),
-            "geometry": r["geometry"],
-            "known_hazards_near_route": flag_hazards(coords, hazards,
-                                                     settings.route_hazard_buffer_m),
-        })
-    return {"notice": ROUTE_NOTICE, "sources": await source_statuses(db, settings, registry),
-            "routes": out}
+    async with engine.connect() as conn:
+        for r in found:
+            coords = r["geometry"]["coordinates"]
+            out.append({
+                "distance_m": r.get("distance"),
+                "duration_s": r.get("duration"),
+                "geometry": r["geometry"],
+                "known_hazards_near_route": await hazards_near_route(conn, settings, rules,
+                                                                     coords),
+            })
+        statuses = await source_statuses(conn, settings, registry)
+    return {"notice": ROUTE_NOTICE, "sources": statuses, "routes": out}

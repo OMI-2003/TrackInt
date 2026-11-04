@@ -20,6 +20,8 @@ models/
 map-data/
 media-store/
 data/
+postgres-data/
+mongodb-data/
 *.sqlite
 
 # --- Confidential project documents (keep outside Git) ---

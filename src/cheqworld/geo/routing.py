@@ -1,18 +1,21 @@
-"""Route guidance (response feature): self-hosted OSRM + hazard overlay from known items.
+"""Route guidance (response feature): self-hosted OSRM + PostGIS hazard overlay.
 
-A route is NEVER labelled safe. If OSRM is not configured the API says so (HTTP 503).
+OSRM stays a separate routing service; PostGIS only checks which known hazards lie within
+ROUTE_HAZARD_BUFFER_M of the returned route line. A route is NEVER labelled safe. If OSRM is
+not configured the API says so (HTTP 503).
 """
 
 from typing import Any
 
 import httpx
+from sqlalchemy import func, select
 
+from cheqworld.alerts.service import active_published_incidents, displayable_feed_filter
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules
-from cheqworld.core.enums import ACTIVE_STATES
-from cheqworld.core.geo import bbox_of, point_to_polyline_m
-from cheqworld.db import Database, mock_filter
-from cheqworld.alerts.service import displayable_feed_query
+from cheqworld.db import Conn, repo
+from cheqworld.db import tables as t
+from cheqworld.db.types import geog_linestring
 
 ROUTE_NOTICE = (
     "Route geometry from OSRM on OpenStreetMap data. Hazard flags come only from moderator-"
@@ -46,39 +49,38 @@ async def osrm_routes(settings: Settings, origin: tuple[float, float],
     return data.get("routes", [])
 
 
-def flag_hazards(coords: list[list[float]], hazards: list[dict], buffer_m: float) -> list[dict]:
-    """Pure function: hazards whose point lies within `buffer_m` of the route line."""
-    flagged = []
-    for h in hazards:
-        pt = h.get("point")
-        if not pt:
-            continue
-        lon, lat = pt["coordinates"]
-        dist = point_to_polyline_m(lat, lon, coords)
-        if dist <= buffer_m:
-            flagged.append({**h, "distance_from_route_m": round(dist)})
-    return sorted(flagged, key=lambda h: h["distance_from_route_m"])
-
-
-async def hazards_near(db: Database, settings: Settings, rules: AlertRules,
-                       coords: list[list[float]]) -> list[dict]:
-    lon_min, lat_min, lon_max, lat_max = bbox_of(coords, pad_m=settings.route_hazard_buffer_m)
-    ring = [[lon_min, lat_min], [lon_max, lat_min], [lon_max, lat_max], [lon_min, lat_max],
-            [lon_min, lat_min]]
-    box = {"$geoWithin": {"$geometry": {"type": "Polygon", "coordinates": [ring]}}}
+async def hazards_near_route(conn: Conn, settings: Settings, rules: AlertRules,
+                             coords: list[list[float]]) -> list[dict[str, Any]]:
+    """Known hazards within the buffer of the route line, nearest first (PostGIS)."""
+    line = geog_linestring(coords)
+    buffer_m = settings.route_hazard_buffer_m
     hazards: list[dict[str, Any]] = []
 
-    inc_q = {"published": True, "state": {"$in": [s.value for s in ACTIVE_STATES]},
-             "location": box, **mock_filter(settings.mock_mode)}
-    async for inc in db.incidents.find(inc_q):
-        hazards.append({"kind": "moderated_incident", "id": inc["_id"], "title": inc["title"],
-                        "label": inc.get("publish_label"), "categories": inc.get("categories"),
-                        "point": inc["location"], "is_mock": inc.get("is_mock", False)})
+    i = t.incidents
+    inc_dist = func.ST_Distance(i.c.location, line).label("distance_m")
+    q = (select(i.c.id, inc_dist)
+         .where(active_published_incidents(settings), i.c.location.isnot(None),
+                func.ST_DWithin(i.c.location, line, buffer_m)))
+    dist_by_id = {r.id: float(r.distance_m) for r in await conn.execute(q)}
+    for inc in await repo.load_incidents(conn, select(i).where(i.c.id.in_(list(dist_by_id)))):
+        hazards.append({"kind": "moderated_incident", "id": inc.id, "title": inc.title,
+                        "label": inc.publish_label, "categories": inc.categories,
+                        "point": inc.location, "is_mock": inc.is_mock,
+                        "distance_from_route_m": round(dist_by_id[inc.id])})
 
-    feed_q = {**displayable_feed_query(settings, rules), "location.point": box}
-    async for ev in db.events.find(feed_q):
-        hazards.append({"kind": ev["source"]["type"], "id": ev["_id"],
-                        "title": ev["text"]["cleaned"][:200], "source": ev["source"]["name"],
-                        "categories": [c["label"] for c in ev.get("categories", [])],
-                        "point": ev["location"]["point"], "is_mock": ev.get("is_mock", False)})
-    return hazards
+    e = t.events
+    ev_dist = func.ST_Distance(e.c.location, line).label("distance_m")
+    q = (select(e.c.id, ev_dist)
+         .join(t.raw_items, t.raw_items.c.id == e.c.raw_item_id)
+         .where(displayable_feed_filter(settings, rules), e.c.location.isnot(None),
+                func.ST_DWithin(e.c.location, line, buffer_m)))
+    dist_by_id = {r.id: float(r.distance_m) for r in await conn.execute(q)}
+    for ev in await repo.load_events(conn,
+                                     repo.events_select().where(e.c.id.in_(list(dist_by_id)))):
+        hazards.append({"kind": ev.source.type, "id": ev.id, "title": ev.text.cleaned[:200],
+                        "source": ev.source.name,
+                        "categories": [c.label for c in ev.categories],
+                        "point": ev.location.point, "is_mock": ev.is_mock,
+                        "distance_from_route_m": round(dist_by_id[ev.id])})
+
+    return sorted(hazards, key=lambda h: h["distance_from_route_m"])

@@ -1,19 +1,19 @@
 from typing import Any
 
 from cheqworld.auth import Actor
-from cheqworld.db import Database
+from cheqworld.db import Conn, repo
 from cheqworld.schemas.records import AuditEntry
 
 
 async def record(
-    db: Database,
+    conn: Conn,
     actor: Actor,
     action: str,
     target_type: str,
     target_id: str,
     **details: Any,
 ) -> None:
-    """Append-only audit trail. Never update or delete audit entries."""
+    """Append-only audit trail (written in the caller's transaction). Never update or delete."""
     entry = AuditEntry(
         actor_id=actor.id,
         actor_role=str(actor.role),
@@ -22,4 +22,4 @@ async def record(
         target_id=target_id,
         details=details,
     )
-    await db.audit_log.insert_one(entry.to_doc())
+    await repo.insert_audit(conn, entry)

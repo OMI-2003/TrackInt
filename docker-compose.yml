@@ -1,16 +1,29 @@
-# Local development services. Requires approval before the first `docker compose pull/up`.
+# Local development services. Each image pull / first start requires approval.
+#
+# Database: PostgreSQL + PostGIS (the only approved database). Data is stored outside Git in
+# ../Local-Tools/postgres-data. Port bound to localhost only. The password below is a LOCAL
+# DEVELOPMENT default; override POSTGRES_PASSWORD (and DATABASE_URL) in `.env` for anything else.
 services:
-  mongodb:
-    image: mongo:8.0
-    container_name: cheqworld-mongodb
+  postgres:
+    image: postgis/postgis:17-3.5   # exact image/digest confirmed at the approval gate
+    container_name: cheqworld-postgres
+    environment:
+      POSTGRES_USER: cheqworld
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cheqworld_local_dev}
+      POSTGRES_DB: cheqworld_dev
     ports:
-      - "127.0.0.1:27017:27017"   # bound to localhost only
+      - "127.0.0.1:5432:5432"
     volumes:
-      - ../Local-Tools/mongodb-data:/data/db
+      - ../Local-Tools/postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cheqworld -d cheqworld_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
 
-  # Self-hosted OSRM routing - NOT enabled yet (needs approval for image + map-data download).
-  # See docs/PROVIDERS.md -> OSRM. Start with: docker compose --profile routing up -d osrm
+  # Self-hosted OSRM routing - separate service, NOT replaced by PostGIS. Not enabled yet
+  # (needs approval for image + map-data download). See docs/PROVIDERS.md -> OSRM.
   osrm:
     image: ghcr.io/project-osrm/osrm-backend:v5.27.1
     container_name: cheqworld-osrm
