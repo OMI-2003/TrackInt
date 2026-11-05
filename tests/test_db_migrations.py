@@ -23,7 +23,7 @@ async def _inspect(url: str):
         async with engine.connect() as conn:
             def work(sync_conn):
                 ctx = MigrationContext.configure(sync_conn, opts={
-                    "include_object": _include, "compare_type": False})
+                    "include_object": _include, "compare_type": True})
                 diff = compare_metadata(ctx, metadata)
                 tables = set(inspect(sync_conn).get_table_names())
                 return diff, tables
@@ -55,5 +55,29 @@ def test_fresh_upgrade_matches_models_and_downgrade_roundtrip():
         migrate(url)  # upgrade again from empty
         diff, _, revision, _ = asyncio.run(_inspect(url))
         assert revision == "0001" and diff == []
+    finally:
+        drop_database(name)
+
+
+async def _alter(url: str, sql: str) -> None:
+    engine = create_async_engine(url)
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text(sql))
+    finally:
+        await engine.dispose()
+
+
+def test_schema_check_detects_wrong_geography_type():
+    """The comparison above must catch a location column with the wrong shape or SRID."""
+    name = create_fresh_database()
+    url = _url_for(name)
+    try:
+        migrate(url)
+        asyncio.run(_alter(url, "ALTER TABLE facilities ALTER COLUMN location "
+                                "TYPE geography(Polygon,4326) USING NULL"))
+        diff, _, _, _ = asyncio.run(_inspect(url))
+        changed = [d for d in diff if isinstance(d, list) and d[0][0] == "modify_type"]
+        assert [(d[0][2], d[0][3]) for d in changed] == [("facilities", "location")]
     finally:
         drop_database(name)

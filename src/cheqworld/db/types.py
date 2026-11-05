@@ -3,12 +3,16 @@
 `GeogPoint` stores a `geography(Point, 4326)` and round-trips GeoJSON dicts:
   write: {"type": "Point", "coordinates": [lon, lat]} or a GeoPoint -> ST_GeogFromText(EWKT)
   read:  ST_AsGeoJSON(column) -> {"type": "Point", "coordinates": [lon, lat]}
+
+It is also registered as the reflected type for `geography` columns, so schema comparison
+(Alembic, tests/test_db_migrations.py) sees each column's real subtype and SRID.
 """
 
 import json
 from typing import Any
 
 from sqlalchemy import Text, func, literal
+from sqlalchemy.dialects.postgresql.base import ischema_names
 from sqlalchemy.types import UserDefinedType
 
 
@@ -27,8 +31,13 @@ def point_ewkt(lat: float, lon: float) -> str:
 class GeogPoint(UserDefinedType):
     cache_ok = True
 
+    def __init__(self, geometry_type: str = "Point", srid: int | str = 4326):
+        # Arguments exist for reflection (geography(<type>,<srid>)); models always use the defaults.
+        self.geometry_type = geometry_type
+        self.srid = int(srid)
+
     def get_col_spec(self, **kw: Any) -> str:
-        return "geography(Point,4326)"
+        return f"geography({self.geometry_type},{self.srid})"
 
     def bind_expression(self, bindvalue):
         return func.ST_GeogFromText(bindvalue, type_=self)
@@ -54,6 +63,9 @@ class GeogPoint(UserDefinedType):
                                                      data["coordinates"][1]]}
 
         return process
+
+
+ischema_names["geography"] = GeogPoint
 
 
 def geog_point(lat: float, lon: float):
