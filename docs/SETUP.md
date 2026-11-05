@@ -43,12 +43,21 @@ Keep `.env` private; it is ignored by Git.
 ## 4. Start PostgreSQL + PostGIS
 
 ```bash
-docker compose up -d postgres          # data stored in ../Local-Tools/postgres-data
+docker compose up -d postgres          # data stored in the Docker volume cheqworld-pgdata
 docker compose ps postgres             # wait for "healthy"
 ```
 
 The port is bound to `127.0.0.1` only. The first start creates the `cheqworld_dev` database
 and the `cheqworld` user.
+
+- **Data location:** a Docker named volume (`cheqworld-pgdata`), not a folder under
+  `~/Documents`. macOS can block Docker from reading `~/Documents` (the earlier MongoDB container
+  failed with `Operation not permitted` there). `docker compose down -v` or Docker Desktop's
+  "Clean / Purge data" **deletes the volume**, so keep backups with `pg_dump`.
+- **Apple Silicon:** `postgis/postgis` publishes only a `linux/amd64` image, so compose sets
+  `platform: linux/amd64` and Docker runs it under Rosetta emulation. This is slower than native
+  but fine for development and tests.
+- The container does not restart automatically; start it when you need it.
 
 ## 5. Create / upgrade the schema (Alembic)
 
@@ -100,7 +109,7 @@ uv run ruff check .
 ## 9. Stop / start the database
 
 ```bash
-docker compose stop postgres     # stops it; data is kept in ../Local-Tools/postgres-data
+docker compose stop postgres     # stops it; data is kept in the cheqworld-pgdata volume
 docker compose start postgres
 ```
 

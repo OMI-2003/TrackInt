@@ -1,11 +1,13 @@
 # Local development services. Each image pull / first start requires approval.
 #
-# Database: PostgreSQL + PostGIS (the only approved database). Data is stored outside Git in
-# ../Local-Tools/postgres-data. Port bound to localhost only. The password below is a LOCAL
-# DEVELOPMENT default; override POSTGRES_PASSWORD (and DATABASE_URL) in `.env` for anything else.
+# Database: PostgreSQL + PostGIS (the only approved database). Data is stored outside Git in the
+# Docker named volume `cheqworld-pgdata` (not a ~/Documents folder, which macOS can block Docker
+# from reading). Port bound to localhost only. The password below is a LOCAL DEVELOPMENT default;
+# override POSTGRES_PASSWORD (and DATABASE_URL) in `.env` for anything else.
 services:
   postgres:
     image: postgis/postgis:17-3.5   # exact image/digest confirmed at the approval gate
+    platform: linux/amd64           # no arm64 build is published; runs under Rosetta on Apple Silicon
     container_name: cheqworld-postgres
     environment:
       POSTGRES_USER: cheqworld
@@ -14,13 +16,13 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - ../Local-Tools/postgres-data:/var/lib/postgresql/data
+      - cheqworld-pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cheqworld -d cheqworld_dev"]
       interval: 5s
       timeout: 3s
       retries: 20
-    restart: unless-stopped
+    restart: "no"                   # runs only when started explicitly
 
   # Self-hosted OSRM routing - separate service, NOT replaced by PostGIS. Not enabled yet
   # (needs approval for image + map-data download). See docs/PROVIDERS.md -> OSRM.
@@ -33,3 +35,7 @@ services:
       - "127.0.0.1:5001:5000"
     volumes:
       - ../Local-Tools/osrm:/data
+
+volumes:
+  cheqworld-pgdata:
+    name: cheqworld-pgdata   # fixed name, independent of the project folder name
