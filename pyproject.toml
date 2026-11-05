@@ -38,6 +38,12 @@ packages = ["src/cheqworld"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]
+filterwarnings = [
+    # Starlette's TestClient prefers the separate `httpx2` package and warns when it falls back to
+    # `httpx`. Test-only and harmless; revisit when updating dependencies. Only this exact message
+    # is hidden; every other warning still shows.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+]
 
 [tool.coverage.run]
 source = ["cheqworld"]   # measure the app code only (not tests or the venv)
