@@ -1,5 +1,6 @@
 """Public community-report submission (text, photo, voice, video, document)."""
 
+import asyncio
 from datetime import datetime
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
@@ -66,7 +67,8 @@ async def submit_report(
             ref = await save_upload(file, report_type, s.media_dir, s.max_upload_mb * 1024 * 1024)
         except UploadRejected as exc:
             raise HTTPException(422, str(exc)) from exc
-        ref.extraction = extract_text(ref, s.media_dir)
+        # File reading/parsing runs in a worker thread so it never blocks other requests.
+        ref.extraction = await asyncio.to_thread(extract_text, ref, s.media_dir)
         media.append(ref)
 
     raw = RawItem(

@@ -161,3 +161,15 @@ def test_public_geo_endpoints(settings):
         assert route.status_code == 503 and "not configured" in route.json()["detail"]
         geo = client.get("/v1/geo/resolve", params={"q": "jos"}).json()
         assert geo["candidates"] == [] and geo["ambiguous"] is False
+
+
+def test_document_report_text_is_extracted(settings):
+    note = b"Landslide near Joshimath, road blocked right now"
+    with TestClient(create_app(settings)) as client:
+        r = client.post("/v1/reports", data={"report_type": "document"},
+                        files={"file": ("note.txt", note, "text/plain")})
+        assert r.status_code == 202, r.text
+        event = client.get(f"/v1/events/{r.json()['event_id']}", headers=MOD).json()["event"]
+    assert event["media"][0]["extraction"]["status"] == "ok"
+    assert "road blocked" in event["text"]["analysis_text"]
+    assert event["timing"]["classification"] == "LIVE"  # from the words inside the file
