@@ -41,5 +41,5 @@ def test_parse_api_keys_ignores_placeholders():
 
 
 def test_parse_api_keys_rejects_bad_format():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="role:actor_id:sha256hex"):
         parse_api_keys("moderator:alice")

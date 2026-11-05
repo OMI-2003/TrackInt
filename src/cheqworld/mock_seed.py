@@ -76,8 +76,8 @@ async def seed(ctx: PipelineContext) -> dict[str, int]:
         await repo.upsert_facilities(conn, facilities)
 
     created = 0
-    for text, latlon, hint in REPORTS:
-        text = f"[MOCK] {text}"
+    for report_text, latlon, hint in REPORTS:
+        text = f"[MOCK] {report_text}"
         h = content_hash(text, [], None)
         async with ctx.engine.connect() as conn:
             if await repo.raw_exists_with_hash(conn, h, is_mock=True):
