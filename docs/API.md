@@ -9,8 +9,9 @@ Auth: moderator/admin routes need the header `X-API-Key: <key>`. Admins can call
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | Liveness, version, mock-mode flag |
-| GET | `/health/ready` | 200 only if PostgreSQL is reachable, PostGIS present and migrations at head; 503 otherwise |
-| POST | `/v1/reports` | Submit a community report (multipart form) |
+| GET | `/health/ready` | 200 only if PostgreSQL is reachable, PostGIS present and migrations at head; 503 otherwise. Also shows background-queue counts and a warning when work has waited over 5 minutes (worker not running?) |
+| POST | `/v1/reports` | Submit a community report (multipart form); processed in the background |
+| GET | `/v1/reports/{report_id}` | Processing status of a submitted report (status only) |
 | GET | `/v1/alerts` | Published incidents + permitted official/satellite items, **with source freshness and coverage notice** |
 | GET | `/v1/sources` | Status/freshness of every data source |
 | GET | `/v1/facilities/nearby?lat=&lon=&kinds=&radius_m=&limit=` | Nearby help (hospital, clinic, police, fire_station, shelter, pharmacy, assembly_point) |
@@ -37,7 +38,10 @@ curl -X POST http://127.0.0.1:8000/v1/reports \
   -F report_type=text -F "text=Landslide near Joshimath, road blocked" -F timing_hint=LIVE
 ```
 
-Response `202`: `report_id`, `event_id`, `status` (`received_pending_review`), `timing`, message.
+Response `202`: `report_id`, `status` (`received`), message. The original is stored and queued at
+once; the background worker (`work_queue`) then processes it, so a moderator sees it only after
+the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received` → `processing`
+→ `processed` (or `failed`, in which case the original is kept for moderators).
 
 ## Moderator (`X-API-Key`, role moderator or admin)
 

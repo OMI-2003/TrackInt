@@ -4,41 +4,16 @@ report -> review queue -> incident + evidence -> publish -> human verification -
 import asyncio
 
 import pytest
-from dbutil import truncate_all
+from apiutil import ADMIN_KEY, MOD, drain_worker, event_id_for
+from apiutil import run_db as _run
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from cheqworld.auth import hash_key
-from cheqworld.config import Settings
-from cheqworld.db import create_engine, repo
+from cheqworld.db import repo
 from cheqworld.db import tables as t
 from cheqworld.main import create_app
 from cheqworld.schemas.common import GeoPoint, SourceRef
 from cheqworld.schemas.records import Facility
-
-MOD_KEY, ADMIN_KEY = "test-moderator-key-123", "test-admin-key-456"
-MOD = {"X-API-Key": MOD_KEY}
-
-
-async def _run(settings, fn):
-    engine = create_engine(settings)
-    try:
-        async with engine.begin() as conn:
-            return await fn(conn)
-    finally:
-        await engine.dispose()
-
-
-@pytest.fixture
-def settings(pg_url, tmp_path):
-    asyncio.run(truncate_all(pg_url))
-    return Settings(
-        _env_file=None,
-        database_url=pg_url,
-        mock_mode=False,
-        media_store_dir=tmp_path / "media",
-        api_keys=f"moderator:mod1:{hash_key(MOD_KEY)},admin:adm1:{hash_key(ADMIN_KEY)}",
-    )
 
 
 def test_health_and_readiness(settings):
@@ -58,14 +33,20 @@ def test_report_review_incident_publish_verify_flow(settings):
             "report_type": "text", "text": "Landslide near Joshimath, road blocked right now",
             "lat": "30.555", "lon": "79.565", "accuracy_m": "20", "timing_hint": "LIVE"})
         assert r1.status_code == 202, r1.text
-        assert r1.json()["status"] == "received_pending_review"
+        assert r1.json()["status"] == "received"
         photo = b"\xff\xd8\xff\xe0fake-jpeg-bytes"
         r2 = client.post("/v1/reports",
                          data={"report_type": "photo", "text": "Debris on the highway",
                                "lat": "30.556", "lon": "79.566", "timing_hint": "LIVE"},
                          files={"file": ("road.jpg", photo, "image/jpeg")})
         assert r2.status_code == 202, r2.text
-        ev1, ev2 = r1.json()["event_id"], r2.json()["event_id"]
+        assert client.get("/v1/review/tasks", headers=MOD).json() == []  # not processed yet
+
+        # The background worker processes both reports.
+        assert [j["status"] for j in drain_worker(settings)] == ["succeeded", "succeeded"]
+        report1 = r1.json()["report_id"]
+        assert client.get(f"/v1/reports/{report1}").json()["status"] == "processed"
+        ev1, ev2 = event_id_for(settings, report1), event_id_for(settings, r2.json()["report_id"])
 
         # Nothing is public before moderation; the notice is always present.
         alerts = client.get("/v1/alerts").json()
@@ -169,7 +150,9 @@ def test_document_report_text_is_extracted(settings):
         r = client.post("/v1/reports", data={"report_type": "document"},
                         files={"file": ("note.txt", note, "text/plain")})
         assert r.status_code == 202, r.text
-        event = client.get(f"/v1/events/{r.json()['event_id']}", headers=MOD).json()["event"]
+        drain_worker(settings)  # text is read from the file by the worker
+        event_id = event_id_for(settings, r.json()["report_id"])
+        event = client.get(f"/v1/events/{event_id}", headers=MOD).json()["event"]
     assert event["media"][0]["extraction"]["status"] == "ok"
     assert "road blocked" in event["text"]["analysis_text"]
     assert event["timing"]["classification"] == "LIVE"  # from the words inside the file

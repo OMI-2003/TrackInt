@@ -1,8 +1,8 @@
 """Background worker: takes jobs from `work_queue` and runs the handler for each job's kind.
 
 Runs as its own process (separate from the API). Several workers may run at once; the queue
-guarantees each job is claimed by only one of them. Handlers are registered in HANDLERS by the
-features that need background work and must be safe to repeat (see jobs/queue.py).
+guarantees each job is claimed by only one of them. Handlers (listed in default_handlers) must
+be safe to repeat (see jobs/queue.py).
 """
 
 import asyncio
@@ -23,10 +23,14 @@ log = logging.getLogger(__name__)
 Job = dict[str, Any]
 Handler = Callable[[PipelineContext, Job], Awaitable[None]]
 
-# kind -> handler. Empty until a feature registers its background work.
-HANDLERS: dict[str, Handler] = {}
-
 RELEASE_EVERY_S = 60
+
+
+def default_handlers() -> dict[str, Handler]:
+    """kind -> handler for every kind of background work (imported here to avoid import loops)."""
+    from cheqworld.ingestion.report_job import PROCESS_REPORT, process_report_job
+
+    return {PROCESS_REPORT: process_report_job}
 
 
 class PermanentJobError(Exception):
@@ -40,7 +44,7 @@ def new_worker_id() -> str:
 async def run_once(ctx: PipelineContext, worker_id: str,
                    handlers: dict[str, Handler] | None = None) -> Job | None:
     """Claim and run one job. Returns the job with its final status, or None if none was ready."""
-    handlers = HANDLERS if handlers is None else handlers
+    handlers = default_handlers() if handlers is None else handlers
     async with ctx.engine.begin() as conn:
         job = await queue.claim_next(conn, worker_id)
     if job is None:

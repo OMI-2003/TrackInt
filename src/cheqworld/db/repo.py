@@ -165,6 +165,26 @@ def _raw_from_row(r: Any, media: list[MediaRef], prefix: str = "") -> RawItem:
     )
 
 
+async def save_media_extraction(conn: Conn, raw: RawItem) -> None:
+    """Store derived extraction results on a report's files (the files and their metadata stay
+    unchanged; only the extraction_* columns are filled in)."""
+    for position, m in enumerate(raw.media):
+        if m.extraction is None:
+            continue
+        await conn.execute(
+            update(t.media_files)
+            .where(t.media_files.c.raw_item_id == raw.id, t.media_files.c.position == position)
+            .values(extraction_status=m.extraction.status, extraction_method=m.extraction.method,
+                    extraction_text=m.extraction.text,
+                    extraction_confidence=m.extraction.confidence,
+                    extraction_message=m.extraction.message))
+
+
+async def event_id_for_raw_item(conn: Conn, raw_id: str) -> str | None:
+    q = select(t.events.c.id).where(t.events.c.raw_item_id == raw_id)
+    return (await conn.execute(q)).scalar_one_or_none()
+
+
 async def get_raw_item(conn: Conn, raw_id: str) -> RawItem | None:
     r = (await conn.execute(select(t.raw_items).where(t.raw_items.c.id == raw_id))).mappings() \
         .first()

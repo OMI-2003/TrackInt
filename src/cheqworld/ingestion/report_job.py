@@ -1,0 +1,40 @@
+"""Background processing of a submitted community report (work_queue kind `process_report`).
+
+The upload stores the original and queues this job in one transaction; the worker then reads
+text from attachments and runs the ingestion pipeline. Safe to repeat: a report that already
+has an event is left alone.
+"""
+
+import asyncio
+from typing import Any
+
+from cheqworld.db import repo
+from cheqworld.extraction.extractors import extract_text
+from cheqworld.ingestion.pipeline import PipelineContext, process_raw_item
+from cheqworld.jobs.worker import PermanentJobError
+
+PROCESS_REPORT = "process_report"
+
+
+async def process_report_job(ctx: PipelineContext, job: dict[str, Any]) -> None:
+    raw_id = job["raw_item_id"]
+    if raw_id is None:
+        raise PermanentJobError("process_report job has no raw_item_id.")
+    async with ctx.engine.connect() as conn:
+        raw = await repo.get_raw_item(conn, raw_id)
+        already_done = await repo.event_id_for_raw_item(conn, raw_id) is not None
+    if raw is None:
+        raise PermanentJobError(f"Report {raw_id} no longer exists.")
+    if already_done:
+        return
+
+    for media in raw.media:  # slow file reading/parsing happens here, not in the upload
+        if media.extraction is None:
+            media.extraction = await asyncio.to_thread(extract_text, media,
+                                                       ctx.settings.media_dir)
+
+    async with ctx.engine.begin() as conn:
+        if await repo.event_id_for_raw_item(conn, raw_id) is not None:
+            return  # another run finished first
+        await repo.save_media_extraction(conn, raw)
+        await process_raw_item(conn, ctx, raw)

@@ -34,6 +34,14 @@ def anyio_backend():
     return "asyncio"
 
 
+@pytest.fixture
+def settings(pg_url, tmp_path):
+    """App settings for API tests: an emptied test database plus moderator/admin keys."""
+    from apiutil import api_settings
+
+    return api_settings(pg_url, tmp_path)
+
+
 @pytest.fixture(scope="session")
 def pg_url():
     """A fresh, fully migrated test database shared by the DB tests in this session."""
