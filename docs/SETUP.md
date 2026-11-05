@@ -80,6 +80,22 @@ uv run uvicorn cheqworld.main:app --reload
 - Readiness: `GET /health/ready`. Returns 200 only when PostgreSQL is reachable, PostGIS is
   present and the schema is at the latest migration; otherwise 503 with the reason.
 
+### Run the background worker (in a second terminal)
+
+Submitted reports are stored and queued by the API, then processed by the worker. **Without a
+running worker, new reports never reach the moderator queue.**
+
+```bash
+uv run cheqworld worker            # keeps running; Ctrl+C stops it after the current job
+uv run cheqworld worker --drain    # processes everything waiting now, then exits
+```
+
+- Several workers may run at once; each job is taken by only one of them.
+- Failed jobs are retried with a growing wait (30 s, 1 min, 2 min … up to 1 hour), then marked
+  `dead` after 5 tries. A job left running by a crashed worker is retried after
+  `WORKER_LEASE_MINUTES`.
+- `GET /health/ready` shows the queue and warns when work has waited more than 5 minutes.
+
 ## 7. Mock data (development only)
 
 ```bash

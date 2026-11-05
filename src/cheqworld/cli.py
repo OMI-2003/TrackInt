@@ -3,6 +3,9 @@
 import argparse
 import asyncio
 import json
+import logging
+import signal
+from collections import Counter
 from pathlib import Path
 
 from cheqworld.auth import hash_key
@@ -10,6 +13,7 @@ from cheqworld.config import PROJECT_ROOT, get_settings
 from cheqworld.config_files import load_sources, load_taxonomy
 from cheqworld.db import create_engine
 from cheqworld.ingestion.pipeline import PipelineContext
+from cheqworld.jobs.worker import drain, run_forever
 
 
 def alembic_config(database_url: str | None = None):
@@ -47,6 +51,9 @@ def main() -> None:
     p = sub.add_parser("run-connector", help="Run one connector once")
     p.add_argument("source_id")
     p.add_argument("--mock", action="store_true", help="Use bundled mock fixtures (no network)")
+    p = sub.add_parser("worker", help="Run the background worker (processes queued reports)")
+    p.add_argument("--drain", action="store_true",
+                   help="Process everything that is ready now, then exit")
 
     args = parser.parse_args()
     settings = get_settings()
@@ -82,6 +89,25 @@ def main() -> None:
         result = asyncio.run(_with_ctx(lambda ctx: run_connector(
             ctx, registry, args.source_id, mock=args.mock, triggered_by="cli")))
         print(json.dumps(result, indent=2, default=str))
+        return
+    if args.command == "worker":
+        logging.basicConfig(level=logging.INFO,
+                            format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+        if args.drain:
+            jobs = asyncio.run(_with_ctx(drain))
+            counts = Counter(j["status"] for j in jobs)
+            print(json.dumps({"processed": len(jobs), **counts}, indent=2))
+        else:
+            asyncio.run(_with_ctx(_run_until_signal))
+
+
+async def _run_until_signal(ctx: PipelineContext) -> None:
+    """Run the worker until Ctrl+C or SIGTERM; the job in progress finishes first."""
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(sig, stop.set)
+    await run_forever(ctx, stop=stop)
 
 
 if __name__ == "__main__":

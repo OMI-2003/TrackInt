@@ -71,6 +71,19 @@ async def run_once(ctx: PipelineContext, worker_id: str,
     return {**job, "status": status or "claim_lost", "last_error": error}
 
 
+async def drain(ctx: PipelineContext, *, worker_id: str | None = None,
+                handlers: dict[str, Handler] | None = None) -> list[Job]:
+    """Release abandoned jobs, then run every job that is ready now and return them. Jobs waiting
+    for a later retry are left for the next run."""
+    worker_id = worker_id or new_worker_id()
+    async with ctx.engine.begin() as conn:
+        await queue.release_stale(conn, timedelta(minutes=ctx.settings.worker_lease_minutes))
+    done = []
+    while (job := await run_once(ctx, worker_id, handlers)) is not None:
+        done.append(job)
+    return done
+
+
 async def run_forever(ctx: PipelineContext, *, worker_id: str | None = None,
                       handlers: dict[str, Handler] | None = None,
                       stop: asyncio.Event | None = None) -> None:

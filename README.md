@@ -37,6 +37,7 @@ docker compose up -d postgres              # local PostgreSQL + PostGIS (localho
 uv run cheqworld migrate                   # create/upgrade the schema (Alembic)
 uv run cheqworld seed-mock                 # optional: labelled mock data
 uv run uvicorn cheqworld.main:app --reload
+uv run cheqworld worker                    # second terminal: processes submitted reports
 # open http://127.0.0.1:8000/docs  ·  readiness: http://127.0.0.1:8000/health/ready
 ```
 
