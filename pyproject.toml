@@ -21,6 +21,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.5",
 ]
 
@@ -37,6 +38,12 @@ packages = ["src/cheqworld"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]
+
+[tool.coverage.run]
+source = ["cheqworld"]   # measure the app code only (not tests or the venv)
+
+[tool.coverage.report]
+skip_empty = true
 
 [tool.ruff]
 line-length = 100
