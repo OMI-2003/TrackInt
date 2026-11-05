@@ -6,7 +6,8 @@
 # override POSTGRES_PASSWORD (and DATABASE_URL) in `.env` for anything else.
 services:
   postgres:
-    image: postgis/postgis:17-3.5   # exact image/digest confirmed at the approval gate
+    # Pinned by digest (PostgreSQL 17.5, PostGIS 3.5.2), approved and pulled on 5 Nov 2026.
+    image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
     platform: linux/amd64           # no arm64 build is published; runs under Rosetta on Apple Silicon
     container_name: cheqworld-postgres
     environment:
