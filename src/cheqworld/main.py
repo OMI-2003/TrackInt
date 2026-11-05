@@ -1,7 +1,5 @@
 """FastAPI application factory. Run with:  uvicorn cheqworld.main:app --reload"""
 
-import asyncio
-import contextlib
 import logging
 from contextlib import asynccontextmanager
 
@@ -24,8 +22,6 @@ from cheqworld.config_files import (
     load_taxonomy,
 )
 from cheqworld.db import create_engine, database_status
-from cheqworld.ingestion.pipeline import PipelineContext
-from cheqworld.jobs.scheduler import scheduler_loop
 
 log = logging.getLogger("cheqworld")
 
@@ -66,15 +62,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             status["revision"], app.state.expected_revision)
         except Exception as exc:  # noqa: BLE001 - start anyway; /health/ready reports the DB
             log.warning("PostgreSQL not reachable at startup: %s", exc.__class__.__name__)
-        task = None
-        if settings.scheduler_enabled:
-            ctx = PipelineContext(engine=engine, settings=settings, taxonomy=app.state.taxonomy)
-            task = asyncio.create_task(scheduler_loop(ctx, app.state.source_registry))
+        # Source polling runs in the background worker (`cheqworld worker`), never in the API:
+        # with several API processes every one would poll every provider.
         yield
-        if task:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
         await engine.dispose()
 
     app = FastAPI(title="CheqWorld Backend API", version=__version__, description=DESCRIPTION,

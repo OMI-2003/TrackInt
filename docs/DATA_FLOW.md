@@ -78,7 +78,18 @@ Alembic migrations (`uv run cheqworld migrate`).
 
 ## Background jobs
 
-`jobs/scheduler.py` is a single-process asyncio loop, off by default (`SCHEDULER_ENABLED=false`).
-It runs only enabled, configured connectors and never runs mock fixtures. Each run writes a
-`jobs` row and updates `sources.last_success_at` or `last_error_at`, which drive the
-freshness shown to users.
+Background work runs in the **worker** (`cheqworld worker`), a process separate from the API,
+using the `work_queue` table (`jobs/queue.py`, `jobs/worker.py`). Several workers may run; each
+job is claimed by exactly one (`FOR UPDATE SKIP LOCKED`).
+
+| Job kind | Queued by | Does |
+|---|---|---|
+| `process_report` | `POST /v1/reports` (with the original, in one transaction) | Reads attachment text, runs the pipeline above, creates the event and review task |
+| `poll_source` | The worker's schedule (`jobs/scheduler.py`) when `SCHEDULER_ENABLED=true` | Runs one live connector poll |
+
+Source polling: every `SCHEDULER_TICK_SECONDS` one worker (PostgreSQL advisory lock) queues a
+poll for each enabled, configured connector whose `poll_interval_minutes` has passed, unless one
+is already queued or running. A failed poll is not retried quickly; the source is tried again at
+its next interval, so providers are never polled faster than agreed. Mock fixtures are never
+polled. Each run writes a `jobs` row and updates `sources.last_success_at` or `last_error_at`,
+which drive the freshness shown to users. The API process never polls.

@@ -29,8 +29,18 @@ RELEASE_EVERY_S = 60
 def default_handlers() -> dict[str, Handler]:
     """kind -> handler for every kind of background work (imported here to avoid import loops)."""
     from cheqworld.ingestion.report_job import PROCESS_REPORT, process_report_job
+    from cheqworld.jobs.scheduler import POLL_SOURCE, poll_source_job
 
-    return {PROCESS_REPORT: process_report_job}
+    return {PROCESS_REPORT: process_report_job, POLL_SOURCE: poll_source_job}
+
+
+async def _schedule_polls(ctx: PipelineContext) -> None:
+    from cheqworld.config_files import load_sources
+    from cheqworld.jobs.scheduler import schedule_due_sources
+
+    queued = await schedule_due_sources(ctx, load_sources(ctx.settings.config_dir))
+    if queued:
+        log.info("Queued polls for: %s", ", ".join(queued))
 
 
 class PermanentJobError(Exception):
@@ -87,14 +97,23 @@ async def drain(ctx: PipelineContext, *, worker_id: str | None = None,
 async def run_forever(ctx: PipelineContext, *, worker_id: str | None = None,
                       handlers: dict[str, Handler] | None = None,
                       stop: asyncio.Event | None = None) -> None:
-    """Run jobs until `stop` is set. Waits WORKER_POLL_SECONDS when idle and regularly returns
-    jobs abandoned by crashed workers to the queue."""
+    """Run jobs until `stop` is set. Waits WORKER_POLL_SECONDS when idle, regularly returns jobs
+    abandoned by crashed workers to the queue and, if SCHEDULER_ENABLED, queues due source polls
+    every SCHEDULER_TICK_SECONDS."""
     worker_id = worker_id or new_worker_id()
     stop = stop or asyncio.Event()
     lease = timedelta(minutes=ctx.settings.worker_lease_minutes)
-    last_release = float("-inf")
-    log.info("Worker %s started", worker_id)
+    last_release = last_schedule = float("-inf")
+    log.info("Worker %s started (source polling %s)", worker_id,
+             "on" if ctx.settings.scheduler_enabled else "off")
     while not stop.is_set():
+        if ctx.settings.scheduler_enabled and \
+                time.monotonic() - last_schedule >= ctx.settings.scheduler_tick_seconds:
+            last_schedule = time.monotonic()
+            try:
+                await _schedule_polls(ctx)
+            except Exception:  # noqa: BLE001 - keep the worker alive
+                log.exception("Scheduling source polls failed")
         if time.monotonic() - last_release >= RELEASE_EVERY_S:
             last_release = time.monotonic()
             try:

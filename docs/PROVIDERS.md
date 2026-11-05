@@ -35,7 +35,8 @@ checked at each provider's approval gate.
 5. Only once reuse/display terms are confirmed **in writing**, add it to
    `SOURCES_USE_PERMITTED`. Until then its items are stored and reviewable but not shown
    publicly.
-6. Optionally set `SCHEDULER_ENABLED=true` for periodic polling.
+6. Optionally set `SCHEDULER_ENABLED=true` for periodic polling. Polling is done by the
+   background worker (`uv run cheqworld worker`), never by the API.
 
 ## OSRM
 
