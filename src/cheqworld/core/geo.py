@@ -49,15 +49,3 @@ def centroid(coords: list[list[float]]) -> tuple[float, float]:
     lon = sum(c[0] for c in coords) / len(coords)
     lat = sum(c[1] for c in coords) / len(coords)
     return lat, lon
-
-
-def bbox_of(coords: list[list[float]], pad_m: float = 0) -> tuple[float, float, float, float]:
-    pad_lat = pad_m / 111_320
-    lat_mid = sum(c[1] for c in coords) / len(coords)
-    pad_lon = pad_m / (111_320 * max(math.cos(math.radians(lat_mid)), 0.01))
-    return (
-        min(c[0] for c in coords) - pad_lon,
-        min(c[1] for c in coords) - pad_lat,
-        max(c[0] for c in coords) + pad_lon,
-        max(c[1] for c in coords) + pad_lat,
-    )

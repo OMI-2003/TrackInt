@@ -110,7 +110,7 @@ sources:
     source_type: recognized_org
     task: Facilities (hospital, police, fire, shelter), gazetteer, road network
     access: dataset_download
-    implemented: true   # via `cheqworld import-facilities` / `import-places` from a GeoJSON file
+    implemented: true   # via `cheqworld import-geojson <file>` (facilities + places)
     attribution: "(c) OpenStreetMap contributors, ODbL 1.0"
     reference: https://download.geofabrik.de/asia/india.html
     pending: Approval to download the extract and the conversion tool.

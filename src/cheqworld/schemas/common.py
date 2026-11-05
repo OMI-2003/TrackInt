@@ -12,7 +12,7 @@ def new_id() -> str:
 
 
 class Model(BaseModel):
-    # use_enum_values: enums are stored as plain strings, which BSON encodes directly.
+    # use_enum_values: enums are kept as plain strings, matching the TEXT columns in PostgreSQL.
     model_config = ConfigDict(populate_by_name=True, use_enum_values=True, validate_default=True)
 
 
