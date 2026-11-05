@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = False
     scheduler_tick_seconds: int = 60
 
+    worker_poll_seconds: float = 2
+    worker_lease_minutes: float = 10
+
     sources_enabled: str = ""
     sources_use_permitted: str = ""
 
