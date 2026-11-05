@@ -59,6 +59,41 @@ def test_fresh_upgrade_matches_models_and_downgrade_roundtrip():
         drop_database(name)
 
 
+CHECK_NAMES_SQL = """
+    SELECT conrelid::regclass::text, conname FROM pg_constraint
+    WHERE contype = 'c' AND connamespace = 'public'::regnamespace
+      AND conrelid::regclass::text <> 'spatial_ref_sys'
+"""
+
+
+async def _check_constraints(url: str) -> set[tuple[str, str]]:
+    engine = create_async_engine(url)
+    try:
+        async with engine.connect() as conn:
+            return {(r[0], r[1]) for r in await conn.execute(text(CHECK_NAMES_SQL))}
+    finally:
+        await engine.dispose()
+
+
+def test_check_constraint_names_follow_the_naming_convention():
+    """Every check constraint is named ck_<table>_<rule>, with no doubled prefix (see 0003)."""
+    name = create_fresh_database()
+    url = _url_for(name)
+    try:
+        migrate(url)
+        found = asyncio.run(_check_constraints(url))
+        assert len(found) == 11
+        for table, conname in found:
+            assert conname.startswith(f"ck_{table}_"), conname
+            assert not conname.startswith(f"ck_{table}_ck_"), conname
+
+        migrate(url, "0002", downgrade=True)  # the undo puts the old names back exactly
+        undone = asyncio.run(_check_constraints(url))
+        assert sum(c.startswith(f"ck_{t}_ck_") for t, c in undone) == 9
+    finally:
+        drop_database(name)
+
+
 def test_downgrade_0002_removes_only_the_work_queue():
     """The documented undo for 0002 (`alembic downgrade 0001`) leaves every 0001 table."""
     name = create_fresh_database()
