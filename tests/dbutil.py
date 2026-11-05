@@ -31,12 +31,19 @@ def _url_for(db_name: str) -> str:
 
 
 def create_fresh_database() -> str:
-    """Create an empty throwaway database; skip the test if PostgreSQL is unreachable."""
+    """Create an empty throwaway database.
+
+    If PostgreSQL is unreachable the test is skipped, or FAILS when CHEQWORLD_REQUIRE_DB=1
+    (use that whenever the database is expected to be up, so a run can't pass by skipping).
+    """
     name = f"cheqworld_test_{uuid.uuid4().hex[:10]}"
     try:
         asyncio.run(_admin(f'CREATE DATABASE "{name}"'))
     except Exception as exc:  # noqa: BLE001
-        pytest.skip(f"PostgreSQL/PostGIS not available for DB tests ({exc.__class__.__name__})")
+        reason = f"PostgreSQL/PostGIS not available for DB tests ({exc.__class__.__name__})"
+        if os.environ.get("CHEQWORLD_REQUIRE_DB") == "1":
+            pytest.fail(reason + " and CHEQWORLD_REQUIRE_DB=1", pytrace=False)
+        pytest.skip(reason)
     return name
 
 

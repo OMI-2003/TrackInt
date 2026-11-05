@@ -105,6 +105,9 @@ uv run ruff check .
   `cheqworld_test_<random>` on the local server, apply the migrations, run, and drop it. They
   never touch `cheqworld_dev`. If PostgreSQL isn't running, they are **skipped** (shown as `s`),
   not passed. To use another server, set `CHEQWORLD_TEST_ADMIN_URL`.
+- **When the database should be up, require it:** `CHEQWORLD_REQUIRE_DB=1 uv run pytest`. Then
+  an unreachable database makes the DB tests **fail** instead of skip, so a run can't look
+  green while testing nothing.
 
 ## 9. Stop / start the database
 
