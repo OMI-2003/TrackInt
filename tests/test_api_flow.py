@@ -47,7 +47,7 @@ def test_health_and_readiness(settings):
         ready = client.get("/health/ready")
         assert ready.status_code == 200, ready.text
         body = ready.json()
-        assert body["status"] == "ready" and body["schema_revision"] == "0001"
+        assert body["status"] == "ready" and body["schema_revision"] == body["expected_revision"]
         assert body["postgis"]
 
 

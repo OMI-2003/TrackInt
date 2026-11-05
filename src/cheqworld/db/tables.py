@@ -2,7 +2,7 @@
 `tests/test_db_migrations.py` checks that the migrations and this file stay in sync.
 
 JSONB is used only for flexible/provider-specific data: raw_items.extra, events.extra,
-events.model_versions, jobs.summary, sources.last_summary, audit_log.details.
+events.model_versions, jobs.summary, sources.last_summary, audit_log.details, work_queue.payload.
 """
 
 from sqlalchemy import (
@@ -385,3 +385,34 @@ notifications = Table(
     ts("created_at", nullable=False),
     Column("is_mock", Boolean, nullable=False, server_default=text("false")),
 )
+
+# ---------------------------------------------------------------- background work queue
+# Work for the background worker (claimed with SELECT ... FOR UPDATE SKIP LOCKED).
+# queued -> running -> succeeded. On an error the job returns to queued with a later run_after,
+# until max_attempts is reached (dead). failed = an error that retrying cannot fix.
+# Not the same as `jobs`, which is the run log of connector executions.
+WORK_STATUSES = "('queued','running','succeeded','failed','dead')"
+
+work_queue = Table(
+    "work_queue", metadata,
+    Column("id", Text, primary_key=True),
+    Column("kind", Text, nullable=False),
+    Column("raw_item_id", Text, ForeignKey("raw_items.id", ondelete="CASCADE")),
+    Column("payload", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("status", Text, nullable=False, server_default=text("'queued'")),
+    Column("attempts", Integer, nullable=False, server_default=text("0")),
+    Column("max_attempts", Integer, nullable=False, server_default=text("5")),
+    ts("run_after", nullable=False, server_default=text("now()")),
+    Column("locked_by", Text),
+    ts("locked_at"),
+    Column("last_error", Text),
+    ts("created_at", nullable=False, server_default=text("now()")),
+    ts("updated_at", nullable=False, server_default=text("now()")),
+    ts("finished_at"),
+    CheckConstraint(f"status IN {WORK_STATUSES}", name="status"),
+    CheckConstraint("attempts >= 0 AND max_attempts >= 1", name="attempts"),
+)
+Index("ix_work_queue_ready", work_queue.c.run_after,
+      postgresql_where=work_queue.c.status == "queued")
+Index("uq_work_queue_kind_raw_item_id", work_queue.c.kind, work_queue.c.raw_item_id,
+      unique=True, postgresql_where=work_queue.c.raw_item_id.isnot(None))

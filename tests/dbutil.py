@@ -68,6 +68,15 @@ def drop_database(name: str) -> None:
     asyncio.run(_admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
 
 
+def head_revision() -> str:
+    """Latest migration revision shipped with the code (so tests never hard-code it)."""
+    from alembic.script import ScriptDirectory
+
+    from cheqworld.cli import alembic_config
+
+    return ScriptDirectory.from_config(alembic_config()).get_current_head()
+
+
 def migrate(url: str, target: str = "head", downgrade: bool = False) -> None:
     from alembic import command
 

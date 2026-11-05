@@ -4,7 +4,7 @@ import asyncio
 
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from dbutil import _url_for, create_fresh_database, drop_database, migrate
+from dbutil import _url_for, create_fresh_database, drop_database, head_revision, migrate
 from sqlalchemy import inspect, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -42,7 +42,7 @@ def test_fresh_upgrade_matches_models_and_downgrade_roundtrip():
     try:
         migrate(url)
         diff, tables, revision, postgis = asyncio.run(_inspect(url))
-        assert revision == "0001"
+        assert revision == head_revision()
         assert postgis  # PostGIS extension installed by the migration
         assert {t.name for t in metadata.sorted_tables} <= tables
         assert diff == [], f"Migrations and db/tables.py differ: {diff}"
@@ -54,7 +54,22 @@ def test_fresh_upgrade_matches_models_and_downgrade_roundtrip():
 
         migrate(url)  # upgrade again from empty
         diff, _, revision, _ = asyncio.run(_inspect(url))
-        assert revision == "0001" and diff == []
+        assert revision == head_revision() and diff == []
+    finally:
+        drop_database(name)
+
+
+def test_downgrade_0002_removes_only_the_work_queue():
+    """The documented undo for 0002 (`alembic downgrade 0001`) leaves every 0001 table."""
+    name = create_fresh_database()
+    url = _url_for(name)
+    try:
+        migrate(url)
+        migrate(url, "0001", downgrade=True)
+        _, tables, revision, _ = asyncio.run(_inspect(url))
+        assert revision == "0001"
+        assert "work_queue" not in tables
+        assert {t.name for t in metadata.sorted_tables} - tables == {"work_queue"}
     finally:
         drop_database(name)
 
