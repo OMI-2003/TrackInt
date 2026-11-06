@@ -26,6 +26,15 @@ def alembic_config(database_url: str | None = None):
     return cfg
 
 
+def configure_logging(fmt: str) -> None:
+    """Show our own INFO messages. HTTP libraries log warnings only: their INFO lines contain the
+    full request URL, and some providers put secrets in it (the FIRMS MAP_KEY is part of its URL).
+    """
+    logging.basicConfig(level=logging.INFO, format=fmt)
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
 async def _with_ctx(fn):
     settings = get_settings()
     engine = create_engine(settings)
@@ -88,7 +97,7 @@ def main() -> None:
         from cheqworld.connectors.base import ConnectorError
         from cheqworld.jobs.runner import ConnectorNotRunnable, run_connector
 
-        logging.basicConfig(level=logging.INFO, format="%(message)s")  # e.g. "kept X of Y"
+        configure_logging("%(message)s")  # shows e.g. GDELT's "kept X of Y"
         registry = load_sources(settings.config_dir)
         try:
             result = asyncio.run(_with_ctx(lambda ctx: run_connector(
@@ -99,8 +108,7 @@ def main() -> None:
         print(json.dumps(result, indent=2, default=str))
         return
     if args.command == "worker":
-        logging.basicConfig(level=logging.INFO,
-                            format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+        configure_logging("%(asctime)s %(levelname)s %(name)s: %(message)s")
         if args.drain:
             jobs = asyncio.run(_with_ctx(drain))
             counts = Counter(j["status"] for j in jobs)
