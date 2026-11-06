@@ -83,11 +83,18 @@ def main() -> None:
         print(json.dumps(result, indent=2))
         return
     if args.command == "run-connector":
-        from cheqworld.jobs.runner import run_connector
+        import httpx
+
+        from cheqworld.connectors.base import ConnectorError
+        from cheqworld.jobs.runner import ConnectorNotRunnable, run_connector
 
         registry = load_sources(settings.config_dir)
-        result = asyncio.run(_with_ctx(lambda ctx: run_connector(
-            ctx, registry, args.source_id, mock=args.mock, triggered_by="cli")))
+        try:
+            result = asyncio.run(_with_ctx(lambda ctx: run_connector(
+                ctx, registry, args.source_id, mock=args.mock, triggered_by="cli")))
+        except (ConnectorNotRunnable, ConnectorError, httpx.HTTPError, ValueError) as exc:
+            # Already recorded in the jobs/sources tables; show one clear line, not a traceback.
+            raise SystemExit(f"{args.source_id}: run failed - {exc}") from None
         print(json.dumps(result, indent=2, default=str))
         return
     if args.command == "worker":

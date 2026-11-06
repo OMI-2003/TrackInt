@@ -8,8 +8,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 PROJECT_ROOT = Path(__file__).resolve().parents[2]  # .../Project-Code
 DEFAULT_LOCAL_TOOLS = PROJECT_ROOT.parent / "Local-Tools"
 
+# GDELT also matches Hindi articles from these English words (its search covers translations).
+# Headlines are filtered for relevance afterwards (connectors/gdelt.py: is_relevant).
 DEFAULT_GDELT_QUERY = (
-    '(Uttarakhand OR Dehradun OR Chamoli OR Uttarkashi OR Rudraprayag OR Pithoragarh) '
+    '(Uttarakhand OR Dehradun OR Chamoli OR Uttarkashi OR Rudraprayag OR Pithoragarh OR Tehri '
+    'OR Nainital OR Almora OR Bageshwar OR Kedarnath OR Badrinath OR Joshimath) '
     '(landslide OR flood OR cloudburst OR "forest fire" OR earthquake OR avalanche)'
 )
 
