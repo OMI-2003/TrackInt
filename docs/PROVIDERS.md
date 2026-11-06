@@ -19,6 +19,7 @@ checked at each provider's approval gate.
 | Landslide reference | **GSI** | Not implemented | Identify dataset; confirm terms | — | Static reference only |
 | Forest-fire detections | **NASA FIRMS** | Implemented, disabled; mock fixture | Approval to register a free MAP_KEY | Free key | Satellite detection only, never ground confirmation; attribution |
 | News discovery | **GDELT DOC 2.0** | Implemented, disabled; mock fixture | Approval to connect | Free | Discovery only; cite GDELT; always reviewed |
+| Earthquakes | **USGS** (past-day M2.5+ GeoJSON feed) | Implemented, disabled; mock fixture | Approval for the first live fetch | Free, no key | Public domain, credit USGS; within 300 km of Uttarakhand; not India's official authority, so always reviewed. NCS (India) is the official source, terms to check |
 | Facilities, gazetteer | **OpenStreetMap (Geofabrik)** | Importer implemented | Approval to download extract and conversion tool | Free | ODbL: attribution + share-alike on the database |
 | Routing | **OSRM** (self-hosted) | Client implemented | Approval to pull Docker image and build routing data | Free (runs locally) | BSD-2 software; OSM attribution |
 | Web push | **Firebase Cloud Messaging** | Records only (`not_sent_channel_disabled`) | Approval to create Firebase project | Free messaging | Organisation-owned project |

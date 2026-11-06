@@ -5,6 +5,7 @@
 #
 # access values:
 #   public_terms_unconfirmed  - reachable without account; production/reuse terms not yet confirmed
+#   public_open_data          - reachable without account; open terms (e.g. public domain, credit)
 #   free_key_required         - free account/key needed (approval gate before sign-up)
 #   access_request_required   - provider must grant access (formal request)
 #   no_confirmed_api          - no stable API/feed confirmed; no scraping without permission
@@ -92,6 +93,18 @@ sources:
     attribution: "NASA FIRMS (LANCE). Satellite detection - not ground confirmation."
     reference: https://firms.modaps.eosdis.nasa.gov/
     pending: Approval to register a free MAP_KEY; document rate limits.
+
+  - id: usgs_earthquakes
+    name: USGS earthquakes (past day, M2.5+)
+    source_type: recognized_org
+    task: Earthquakes within 300 km of Uttarakhand (magnitude, place, depth, time); always reviewed
+    access: public_open_data
+    implemented: true
+    poll_interval_minutes: 15
+    stale_after_minutes: 60
+    attribution: "Source: U.S. Geological Survey (USGS). Not India's official authority."
+    reference: https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php
+    pending: Approval for the first live fetch. India's National Center for Seismology (NCS) is the official source for small local quakes; its terms are still to be checked.
 
   - id: gdelt
     name: GDELT DOC 2.0 API

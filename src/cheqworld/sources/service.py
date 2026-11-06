@@ -9,7 +9,8 @@ from cheqworld.core.enums import ConnectorState, Freshness
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, repo
 
-LIVE_ACCESS = {"public_terms_unconfirmed", "free_key_required", "access_request_required"}
+LIVE_ACCESS = {"public_terms_unconfirmed", "public_open_data", "free_key_required",
+               "access_request_required"}
 
 
 def config_problems(source_id: str, settings: Settings) -> list[str]:

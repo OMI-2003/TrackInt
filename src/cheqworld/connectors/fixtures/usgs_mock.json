@@ -1,0 +1,36 @@
+{
+  "_comment": "MOCK FIXTURE FOR DEVELOPMENT ONLY - NOT REAL EARTHQUAKES. Same shape as the USGS summary GeoJSON feed; times are ISO text here (the live feed uses epoch milliseconds).",
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "mock-us7000uk01",
+      "properties": {"mag": 4.3, "place": "MOCK 35 km NE of Uttarkashi, India",
+                     "time": "{{now-1h}}", "updated": "{{now-30m}}",
+                     "url": "https://earthquake.example.invalid/eventpage/mock-us7000uk01",
+                     "felt": 12, "tsunami": 0, "alert": null, "status": "reviewed",
+                     "magType": "mb"},
+      "geometry": {"type": "Point", "coordinates": [78.70, 30.95, 10.0]}
+    },
+    {
+      "type": "Feature",
+      "id": "mock-us7000hp02",
+      "properties": {"mag": 3.8, "place": "MOCK 15 km N of Shimla, India",
+                     "time": "{{now-3h}}", "updated": "{{now-2h}}",
+                     "url": "https://earthquake.example.invalid/eventpage/mock-us7000hp02",
+                     "felt": null, "tsunami": 0, "alert": null, "status": "automatic",
+                     "magType": "mb"},
+      "geometry": {"type": "Point", "coordinates": [77.17, 31.10, 15.0]}
+    },
+    {
+      "type": "Feature",
+      "id": "mock-us7000jp03",
+      "properties": {"mag": 5.1, "place": "MOCK off the east coast of Honshu, Japan",
+                     "time": "{{now-2h}}", "updated": "{{now-1h}}",
+                     "url": "https://earthquake.example.invalid/eventpage/mock-us7000jp03",
+                     "felt": null, "tsunami": 0, "alert": "green", "status": "reviewed",
+                     "magType": "mww"},
+      "geometry": {"type": "Point", "coordinates": [142.5, 38.1, 30.0]}
+    }
+  ]
+}
