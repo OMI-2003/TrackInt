@@ -88,6 +88,7 @@ def main() -> None:
         from cheqworld.connectors.base import ConnectorError
         from cheqworld.jobs.runner import ConnectorNotRunnable, run_connector
 
+        logging.basicConfig(level=logging.INFO, format="%(message)s")  # e.g. "kept X of Y"
         registry = load_sources(settings.config_dir)
         try:
             result = asyncio.run(_with_ctx(lambda ctx: run_connector(

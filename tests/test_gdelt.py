@@ -16,13 +16,14 @@ from cheqworld.connectors.gdelt import RATE_LIMITED, GdeltConnector, is_relevant
 TAXONOMY = load_taxonomy(PROJECT_ROOT / "config")
 NOW = datetime(2026, 11, 6, 8, 0, tzinfo=UTC)
 
-# Headlines returned by the first live GDELT call on 6 Nov 2026 (shown truncated). None is an
-# Uttarakhand incident: national weather round-ups and a glacier explainer.
+# Headlines (first 90 characters) returned by the first live GDELT call on 6 Nov 2026: national
+# weather round-ups and a glacier explainer, none an Uttarakhand incident. A fourth round-up is
+# not listed: its full headline names Uttarakhand with "heavy rain", so it is kept as a warning
+# lead (borderline; moderators decide).
 REAL_IRRELEVANT = [
     "From Badrinath to Alaknanda : What Are Hanging Glaciers , How Do They Form , and Why Are T",
     "Aaj Ka Mausam 06 Nov : दिल्ली में AQI 400 पार , तमिलनाडु समेत 13 राज्यों में बारिश का अलर्",
     "आज का मौसम 6 नवंबरः दिवाली से पहले 12 राज्यों में होगी झमाझम बारिश , चलेंगी तेज हवाएं",
-    "आज का मौसम 6 नवंबर : 13 राज्यों में भारी बारिश और आंधी का अलर्ट , 70 की स्पीड से हवा ; पहा",
 ]
 RELEVANT = [
     "Cloudburst in Uttarkashi village, three people missing",
