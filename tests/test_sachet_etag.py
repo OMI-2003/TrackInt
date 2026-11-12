@@ -75,7 +75,9 @@ class FakeSachet:
             return httpx.Response(500, text="error")
         if identifier in self.broken:
             return httpx.Response(200, text="<html><body>Service temporarily busy</body></html>")
-        doc = cap_xml(identifier, sent=T0 + timedelta(minutes=self.listed.index(identifier)))
+        # As on the live feed, the CAP identifier inside the file differs from the link's.
+        doc = cap_xml(f"IN-{identifier}_9",
+                      sent=T0 + timedelta(minutes=self.listed.index(identifier)))
         return httpx.Response(200, text=prefixed(doc) if self.prefix else doc,
                               headers={"ETag": f'"{identifier}-1"'})
 

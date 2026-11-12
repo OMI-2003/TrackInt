@@ -43,8 +43,8 @@ class FetchState(Protocol):
     def remember_etag(self, url: str, etag: str | None, status: int) -> None:
         """Saved only once every item of this run has been stored."""
 
-    async def is_known(self, external_id: str) -> bool:
-        """True if this provider item is already stored (so it need not be downloaded)."""
+    async def has_fetched(self, url: str) -> bool:
+        """True if this URL was downloaded and stored in an earlier complete run."""
 
     def report(self, key: str, value: int) -> None:
         """Add a count to the run summary (e.g. rejected_documents), shown in the jobs log."""

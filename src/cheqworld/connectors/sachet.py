@@ -7,8 +7,9 @@ document is also accepted.
 
 Follows NDMA's "CAP XML Feed Integration Guide for Agencies" (mandatory for consumers): the feed
 is requested with If-None-Match and its last ETag; 304 means nothing changed and nothing is
-downloaded. Each CAP document is downloaded once: identifiers already stored are never fetched
-again. The feed ETag is kept only when every listed document was fetched (see jobs/runner.py).
+downloaded. Each CAP document is downloaded once: document URLs fetched and stored before (kept
+in http_cache) are never requested again. The feed ETag is kept only when every listed document
+was fetched (see jobs/runner.py).
 """
 
 import logging
@@ -190,12 +191,16 @@ class SachetConnector(Connector):
                 complete = False  # the rest are fetched on the next run
             rejected: list[str] = []
             for link in links[:MAX_CAP_DOCS_PER_RUN]:
-                identifier = cap_identifier(link)
-                if state and identifier and await state.is_known(identifier):
+                # Keyed on the document URL: the CAP identifier inside the file differs from the
+                # one in the link (e.g. IN-1793546659345009_9 vs 1793546659345009).
+                if state and await state.has_fetched(link):
                     continue  # downloaded before: never request it again
+                identifier = cap_identifier(link)
                 r = await client.get(link)
                 if r.status_code == 200 and is_cap_document(r.text):
                     docs.append(r.text)
+                    if state:  # kept only once this run is fully stored
+                        state.remember_etag(link, r.headers.get("ETag"), 200)
                 else:
                     reason = f"HTTP {r.status_code}" if r.status_code != 200 else "not a CAP alert"
                     rejected.append(f"{identifier or link}: {reason}")

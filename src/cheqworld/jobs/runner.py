@@ -47,9 +47,10 @@ class DbFetchState:
     def remember_etag(self, url: str, etag: str | None, status: int) -> None:
         self.pending[url] = (etag, status)
 
-    async def is_known(self, external_id: str) -> bool:
+    async def has_fetched(self, url: str) -> bool:
         async with self.engine.connect() as conn:
-            return await repo.raw_item_exists(conn, self.source_id, external_id, False)
+            return (await conn.execute(
+                select(t.http_cache.c.url).where(t.http_cache.c.url == url))).first() is not None
 
     async def save(self) -> None:
         if not self.pending:
