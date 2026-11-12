@@ -24,7 +24,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
-from cheqworld.db.types import GeogPoint
+from cheqworld.db.types import GeogArea, GeogPoint
 
 metadata = MetaData(naming_convention={
     "ix": "ix_%(table_name)s_%(column_0_N_name)s",
@@ -416,3 +416,40 @@ Index("ix_work_queue_ready", work_queue.c.run_after,
       postgresql_where=work_queue.c.status == "queued")
 Index("uq_work_queue_kind_raw_item_id", work_queue.c.kind, work_queue.c.raw_item_id,
       unique=True, postgresql_where=work_queue.c.raw_item_id.isnot(None))
+
+# ---------------------------------------------------------------- official CAP warning chains
+# One row per CAP message (official warnings such as SACHET). Alert -> Update(s) -> Cancel form a
+# chain (thread_key = sender,identifier of its first message). Only a message that is neither
+# superseded nor withdrawn, and is not itself a Cancel, may ever be displayed (ingestion/cap.py).
+CAP_MSG_TYPES = "('Alert','Update','Cancel','Ack','Error')"
+
+cap_messages = Table(
+    "cap_messages", metadata,
+    Column("raw_item_id", Text, ForeignKey("raw_items.id", ondelete="CASCADE"),
+           primary_key=True),
+    Column("sender", Text, nullable=False),
+    Column("identifier", Text, nullable=False),
+    ts("sent_at"),
+    Column("msg_type", Text, nullable=False),
+    Column("thread_key", Text, nullable=False),
+    Column("superseded_by", Text, ForeignKey("raw_items.id", ondelete="SET NULL")),
+    Column("withdrawn", Boolean, nullable=False, server_default=text("false")),
+    Column("area", GeogArea()),
+    ts("created_at", nullable=False, server_default=text("now()")),
+    UniqueConstraint("sender", "identifier"),
+    CheckConstraint(f"msg_type IN {CAP_MSG_TYPES}", name="msg_type"),
+)
+Index("ix_cap_messages_thread_key", cap_messages.c.thread_key)
+Index("ix_cap_messages_area", cap_messages.c.area, postgresql_using="gist")
+
+cap_references = Table(
+    "cap_references", metadata,
+    Column("raw_item_id", Text, ForeignKey("cap_messages.raw_item_id", ondelete="CASCADE"),
+           nullable=False),
+    Column("position", Integer, nullable=False),
+    Column("ref_sender", Text, nullable=False),
+    Column("ref_identifier", Text, nullable=False),
+    ts("ref_sent_at"),
+    PrimaryKeyConstraint("raw_item_id", "position"),
+)
+Index("ix_cap_references_target", cap_references.c.ref_sender, cap_references.c.ref_identifier)

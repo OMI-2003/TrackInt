@@ -2,6 +2,7 @@
 
 import asyncio
 
+import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from dbutil import _url_for, create_fresh_database, drop_database, head_revision, migrate
@@ -82,7 +83,7 @@ def test_check_constraint_names_follow_the_naming_convention():
     try:
         migrate(url)
         found = asyncio.run(_check_constraints(url))
-        assert len(found) == 11
+        assert len(found) == 12  # 9 from 0001 (renamed by 0003), 2 work_queue, 1 cap_messages
         for table, conname in found:
             assert conname.startswith(f"ck_{table}_"), conname
             assert not conname.startswith(f"ck_{table}_ck_"), conname
@@ -94,17 +95,20 @@ def test_check_constraint_names_follow_the_naming_convention():
         drop_database(name)
 
 
-def test_downgrade_0002_removes_only_the_work_queue():
-    """The documented undo for 0002 (`alembic downgrade 0001`) leaves every 0001 table."""
+@pytest.mark.parametrize("target, removed", [
+    ("0003", {"cap_messages", "cap_references"}),
+    ("0001", {"work_queue", "cap_messages", "cap_references"}),
+])
+def test_downgrade_removes_only_the_later_tables(target, removed):
+    """Each documented undo (`alembic downgrade <target>`) leaves every earlier table."""
     name = create_fresh_database()
     url = _url_for(name)
     try:
         migrate(url)
-        migrate(url, "0001", downgrade=True)
+        migrate(url, target, downgrade=True)
         _, tables, revision, _ = asyncio.run(_inspect(url))
-        assert revision == "0001"
-        assert "work_queue" not in tables
-        assert {t.name for t in metadata.sorted_tables} - tables == {"work_queue"}
+        assert revision == target
+        assert {t.name for t in metadata.sorted_tables} - tables == removed
     finally:
         drop_database(name)
 

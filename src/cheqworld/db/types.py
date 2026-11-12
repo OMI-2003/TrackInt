@@ -29,10 +29,13 @@ def point_ewkt(lat: float, lon: float) -> str:
 
 
 class GeogPoint(UserDefinedType):
+    """geography(<type>,4326). Points (the default) round-trip GeoJSON points as described above;
+    other types (warning areas: GeogArea) are written as EWKT text and read back as GeoJSON."""
+
     cache_ok = True
 
     def __init__(self, geometry_type: str = "Point", srid: int | str = 4326):
-        # Arguments exist for reflection (geography(<type>,<srid>)); models always use the defaults.
+        # Arguments also serve reflection (geography(<type>,<srid>)).
         self.geometry_type = geometry_type
         self.srid = int(srid)
 
@@ -46,23 +49,36 @@ class GeogPoint(UserDefinedType):
         return func.ST_AsGeoJSON(col, type_=self)
 
     def bind_processor(self, dialect):
+        is_point = self.geometry_type == "Point"
+
         def process(value):
             if value is None:
                 return None
+            if not is_point:  # EWKT text, e.g. "SRID=4326;MULTIPOLYGON(((...)))"
+                return value if value.startswith("SRID=") else f"SRID=4326;{value}"
             lon, lat = _lonlat(value)
             return point_ewkt(lat, lon)
 
         return process
 
     def result_processor(self, dialect, coltype):
+        is_point = self.geometry_type == "Point"
+
         def process(value):
             if value is None:
                 return None
             data = json.loads(value) if isinstance(value, str) else value
+            if not is_point:
+                return data
             return {"type": "Point", "coordinates": [data["coordinates"][0],
                                                      data["coordinates"][1]]}
 
         return process
+
+
+def GeogArea() -> GeogPoint:  # noqa: N802 - reads like a type in table definitions
+    """geography(MultiPolygon,4326), e.g. the area a warning covers."""
+    return GeogPoint("MultiPolygon")
 
 
 ischema_names["geography"] = GeogPoint
