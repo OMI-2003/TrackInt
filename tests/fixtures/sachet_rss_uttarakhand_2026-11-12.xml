@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<?xml-stylesheet title="XSL_formatting" type="text/xsl" href="feed.xsl"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Uttarakhand: CAP Disaster Alert Feeds</title>
+    <description>CAP Integrated Alert System Warning Updates</description>
+    <language>en</language>
+    <link>https://sachet.ndma.gov.in/cap_public_website/rss/rss_uttarakhand.xml</link>
+    <atom:link href="https://sachet.ndma.gov.in/cap_public_website/rss/rss_uttarakhand.xml" rel="self" type="application/rss+xml"/>
+    <copyright>public domain</copyright>
+    <pubDate>Tue, 10 Nov 2026 08:54:15 GMT</pubDate>
+    <item>
+      <title>कहीं-कहीं हल्की वर्षा के साथ गर्जन /आकाशीय बिजली चमकने / झोंकेदार हवाएं (30-40 kmph) चलने की संभावना है।</title>
+      <description/>
+      <category>Met</category>
+      <link>https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1794140496544009</link>
+      <author>controlroom@ndma.gov.in (IMD Dehradun)</author>
+      <guid isPermaLink="false">1794140496544009</guid>
+      <pubDate>Sun, 08 Nov 2026 12:23:46 GMT</pubDate>
+    </item>
+    <item>
+      <title>[2026/11/02 20:57] अगले 03 घंटो में, आपके जनपद  में, कहीं-कहीं गर्जन के साथ आकाशीय बिजली चमकने/ झोंकेदार हवाएं (30-40 Kmph) चलने एवं हल्की वर्षा होने की संभावना है |</title>
+      <description/>
+      <category>Met</category>
+      <link>https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1793633458345009</link>
+      <author>controlroom@ndma.gov.in (IMD Dehradun)</author>
+      <guid isPermaLink="false">1793633458345009</guid>
+      <pubDate>Mon, 02 Nov 2026 15:34:07 GMT</pubDate>
+    </item>
+    <item>
+      <title>[2026/11/02 18:50] उक्त जनपदों में कहीं-कहीं गर्जन के साथ आकाशीय बिजली चमकने / झोंकेदार हवाएं (30-40 कि.मी प्रति घंटा)/ बहुत हल्की से हल्की वर्षा होने  की संभावना है |</title>
+      <description/>
+      <category>Met</category>
+      <link>https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1793625908006009</link>
+      <author>controlroom@ndma.gov.in (IMD Dehradun)</author>
+      <guid isPermaLink="false">1793625908006009</guid>
+      <pubDate>Mon, 02 Nov 2026 13:28:35 GMT</pubDate>
+    </item>
+    <item>
+      <title>16:06 अगले 3 घंटों में अल्मोडा, बागेश्वर, चमोली, पौडी गढ़वाल, पिथोरागढ़, रुद्रप्रयाग, टेहरी गढ़वाल, उत्तरकाशी में अलग-अलग स्थानों पर बिजली चमकने, तेज हवा  के साथ आंधी आने की संभावना है।</title>
+      <description/>
+      <category>Met</category>
+      <link>https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1793615893053009</link>
+      <author>controlroom@ndma.gov.in (IMD Dehradun)</author>
+      <guid isPermaLink="false">1793615893053009</guid>
+      <pubDate>Mon, 02 Nov 2026 10:41:30 GMT</pubDate>
+    </item>
+    <item>
+      <title>अगले 24 घंटो में अल्मोड़ा, बागेश्वर, चमोली,चम्पावत,नैनीताल,पिथौरागढ़,रुद्रप्रयाग,उत्तरकाशी में कहीं-कहीं गर्जन के साथ आकाशीय बिजली चमकने एवं झोंकेदार हवाएं (30-40 किमी/घंटा) चलने की संभावना है |</title>
+      <description/>
+      <category>Met</category>
+      <link>https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1793608219989009</link>
+      <author>controlroom@ndma.gov.in (IMD Dehradun)</author>
+      <guid isPermaLink="false">1793608219989009</guid>
+      <pubDate>Mon, 02 Nov 2026 08:31:46 GMT</pubDate>
+    </item>
+    <item>
+      <title>अगले तीन घंटो में आपके जनपद में कही-कही  गर्जन /आकाशीय बिजली चमकने / झोंकेदार हवाएं (30-40 कि.मी.) चलने / हल्की वर्षा / बर्फ़बारी (3200 मी. व उससे अधिक ) होने की संभावना |</title>
+      <description/>
+      <category>Met</category>
+      <link>https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1793605790688009</link>
+      <author>controlroom@ndma.gov.in (IMD Dehradun)</author>
+      <guid isPermaLink="false">1793605790688009</guid>
+      <pubDate>Mon, 02 Nov 2026 07:51:48 GMT</pubDate>
+    </item>
+    <item>
+      <title>कहीं-कहीं हल्की  से मध्यम  वर्षा के साथ गर्जन /आकाशीय बिजली चमकने / झोंकेदार हवाएं (30-40 kmph) चलने की संभावना है।</title>
+      <description/>
+      <category>Met</category>
+      <link>https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1793579795469009</link>
+      <author>controlroom@ndma.gov.in (IMD Dehradun)</author>
+      <guid isPermaLink="false">1793579795469009</guid>
+      <pubDate>Mon, 02 Nov 2026 00:37:41 GMT</pubDate>
+    </item>
+    <item>
+      <title>कहीं-कहीं हल्की  से मध्यम  वर्षा के साथ गर्जन /आकाशीय बिजली चमकने / झोंकेदार हवाएं (30-40 kmph) चलने की संभावना है।</title>
+      <description/>
+      <category>Met</category>
+      <link>https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1793569136501009</link>
+      <author>controlroom@ndma.gov.in (IMD Dehradun)</author>
+      <guid isPermaLink="false">1793569136501009</guid>
+      <pubDate>Sun, 01 Nov 2026 21:40:28 GMT</pubDate>
+    </item>
+    <item>
+      <title>कहीं-कहीं हल्की  से मध्यम  वर्षा के साथ गर्जन /आकाशीय बिजली चमकने / झोंकेदार हवाएं (30-40 kmph) चलने की संभावना है।</title>
+      <description/>
+      <category>Met</category>
+      <link>https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1793557846541009</link>
+      <author>controlroom@ndma.gov.in (IMD Dehradun)</author>
+      <guid isPermaLink="false">1793557846541009</guid>
+      <pubDate>Sun, 01 Nov 2026 18:32:08 GMT</pubDate>
+    </item>
+    <item>
+      <title>कहीं-कहीं हल्की से मध्यम वर्षा के साथ गर्जन /आकाशीय बिजली चमकने / झोंकेदार हवाएं (30-40 kmph) चलने की संभावना है।</title>
+      <description/>
+      <category>Met</category>
+      <link>https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1793546659345009</link>
+      <author>controlroom@ndma.gov.in (IMD Dehradun)</author>
+      <guid isPermaLink="false">1793546659345009</guid>
+      <pubDate>Sun, 01 Nov 2026 15:25:46 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

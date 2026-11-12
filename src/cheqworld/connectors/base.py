@@ -46,6 +46,9 @@ class FetchState(Protocol):
     async def is_known(self, external_id: str) -> bool:
         """True if this provider item is already stored (so it need not be downloaded)."""
 
+    def report(self, key: str, value: int) -> None:
+        """Add a count to the run summary (e.g. rejected_documents), shown in the jobs log."""
+
 
 class Connector(ABC):
     source_id: str

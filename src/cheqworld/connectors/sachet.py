@@ -11,6 +11,7 @@ downloaded. Each CAP document is downloaded once: identifiers already stored are
 again. The feed ETag is kept only when every listed document was fetched (see jobs/runner.py).
 """
 
+import logging
 from datetime import datetime
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -27,6 +28,8 @@ from cheqworld.core.hashing import content_hash
 from cheqworld.core.timeutil import parse_datetime
 from cheqworld.schemas.common import GeoPoint, SourceRef, Timestamps
 from cheqworld.schemas.records import RawItem
+
+log = logging.getLogger(__name__)
 
 ATTRIBUTION = "Source: National Disaster Management Authority (NDMA) SACHET"
 MAX_CAP_DOCS_PER_RUN = 50
@@ -111,6 +114,15 @@ def parse_rss_links(xml: str | bytes) -> list[str]:
             if link is not None and link.text and link.text.strip()]
 
 
+def is_cap_document(text: str) -> bool:
+    """True if the text is XML whose root element is a CAP <alert>, prefixed (<cap:alert>) or
+    not. Parsed safely; anything else (HTML error pages, broken XML) is False."""
+    try:
+        return _strip_ns(SafeET.fromstring(text)).tag == "alert"
+    except (SafeET.ParseError, ValueError):
+        return False
+
+
 def cap_identifier(link: str) -> str | None:
     """CAP identifier from a .../FetchXMLFile?identifier=... link, if present."""
     values = parse_qs(urlparse(link).query).get("identifier")
@@ -176,15 +188,23 @@ class SachetConnector(Connector):
             links = parse_rss_links(body)
             if len(links) > MAX_CAP_DOCS_PER_RUN:
                 complete = False  # the rest are fetched on the next run
+            rejected: list[str] = []
             for link in links[:MAX_CAP_DOCS_PER_RUN]:
                 identifier = cap_identifier(link)
                 if state and identifier and await state.is_known(identifier):
                     continue  # downloaded before: never request it again
                 r = await client.get(link)
-                if r.status_code == 200 and "<alert" in r.text:
+                if r.status_code == 200 and is_cap_document(r.text):
                     docs.append(r.text)
                 else:
+                    reason = f"HTTP {r.status_code}" if r.status_code != 200 else "not a CAP alert"
+                    rejected.append(f"{identifier or link}: {reason}")
                     complete = False  # keep the old ETag so this document is tried again
+            if rejected:
+                log.warning("SACHET: %d CAP document(s) rejected: %s", len(rejected),
+                            "; ".join(rejected[:5]))
+                if state:
+                    state.report("rejected_documents", len(rejected))
         if state and complete:
             state.remember_etag(feed_url, resp.headers.get("ETag"), resp.status_code)
         items = []

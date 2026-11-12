@@ -34,6 +34,10 @@ class DbFetchState:
     def __init__(self, engine, source_id: str):
         self.engine, self.source_id = engine, source_id
         self.pending: dict[str, tuple[str | None, int]] = {}
+        self.notes: dict[str, int] = {}
+
+    def report(self, key: str, value: int) -> None:
+        self.notes[key] = self.notes.get(key, 0) + value
 
     async def etag_for(self, url: str) -> str | None:
         async with self.engine.connect() as conn:
@@ -96,6 +100,7 @@ async def run_connector(
                     items = await connector.fetch_live(client, ctx.settings, now, state=state)
                 else:
                     items = await connector.fetch_live(client, ctx.settings, now)
+        summary.update(state.notes)  # e.g. rejected_documents, visible in the jobs log
         summary["fetched"] = len(items)
         for raw in items:
             async with ctx.engine.connect() as conn:
