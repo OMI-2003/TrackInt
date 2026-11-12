@@ -14,6 +14,18 @@ def test_multilabel_english(taxonomy):
     assert {"heavy_rain", "landslide", "road_blockage"} <= got
 
 
+def test_thunderstorm_lightning_from_real_sachet_headlines(taxonomy):
+    """Headlines of live IMD Dehradun / Uttarakhand SDMA warnings (12 Nov 2026)."""
+    english = ("Light rain accompanied with thunder/lightning/gusty wind(30-40kmph) is very "
+               "likely to occur at isolated places over Bageshwar, Chamoli, Pithoragarh")
+    hindi = ("कहीं-कहीं हल्की वर्षा के साथ गर्जन /आकाशीय बिजली चमकने / झोंकेदार हवाएं "
+             "(30-40 kmph) चलने की संभावना है।")
+    event = "Thunderstorm with Lightning"
+    for text in (english, hindi, event):
+        assert "thunderstorm_lightning" in labels(text, taxonomy), text
+    assert not taxonomy.is_high_impact("thunderstorm_lightning")  # frequent: normal priority
+
+
 def test_hindi_keywords(taxonomy):
     assert "cloudburst" in labels("रुद्रप्रयाग में बादल फटा", taxonomy)
     assert "landslide" in labels("भूस्खलन से मलबा आया", taxonomy)

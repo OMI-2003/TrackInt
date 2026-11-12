@@ -1,7 +1,7 @@
 # Versioned incident taxonomy (hierarchical: group -> category).
 # Keyword rules give ADVISORY category suggestions only. Moderators confirm labels.
 # English keywords match on word boundaries; Hindi (Devanagari) keywords match as substrings.
-version: "2026.11-r1"
+version: "2026.11-r2"
 fallback_category: other
 categories:
   - id: heavy_rain
@@ -10,6 +10,15 @@ categories:
     keywords:
       en: [heavy rain, heavy rainfall, downpour, torrential, red alert, orange alert]
       hi: [भारी बारिश, भारी वर्षा, मूसलाधार, रेड अलर्ट, ऑरेंज अलर्ट]
+  # r2 (12 Nov 2026): the most frequent official Uttarakhand nowcast (IMD / SDMA via SACHET).
+  # Normal priority because it is so frequent; moderators can still escalate.
+  - id: thunderstorm_lightning
+    group: weather
+    high_impact: false
+    keywords:
+      en: [thunderstorm, thunderstorms, thundershower, thunder, lightning, gusty wind,
+           gusty winds, squall, hailstorm]
+      hi: [गर्जन, आकाशीय बिजली, वज्रपात, झोंकेदार हवा, तड़ित, ओलावृष्टि]
   - id: cloudburst
     group: weather
     high_impact: true
