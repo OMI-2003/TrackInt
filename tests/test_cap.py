@@ -7,8 +7,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from dbutil import truncate_all
-from sqlalchemy import select
+from sqlalchemy import select, update
 
+from cheqworld.alerts.service import current_alerts, warnings_covering
 from cheqworld.config import Settings
 from cheqworld.connectors.sachet import cap_to_raw_item, parse_cap
 from cheqworld.db import create_engine
@@ -153,6 +154,59 @@ async def test_warning_area_is_stored_as_a_multipolygon(ctx):
     assert rows["A1"]["area"]["coordinates"][0][0][0] == [79.2, 30.3]  # lon, lat order
     assert rows["A2"]["area"]["type"] == "MultiPolygon"  # circle -> polygon
     assert rows["A3"]["area"] is None
+
+
+async def public_warnings(ctx, rules, registry) -> list[str]:
+    """Titles of official warnings in the public alert feed (SACHET permitted for display)."""
+    settings = Settings(_env_file=None, database_url=ctx.settings.database_url, mock_mode=False,
+                        sources_use_permitted="sachet")
+    async with ctx.engine.connect() as conn:
+        feed = await current_alerts(conn, settings, rules, registry)
+    return [a["title"] for a in feed["alerts"] if a["kind"] == "official_warning"]
+
+
+async def test_public_feed_shows_only_the_current_version(ctx, rules, registry):
+    await receive(ctx, cap_xml("A1"))
+    shown = await public_warnings(ctx, rules, registry)
+    assert len(shown) == 1 and "(Alert)" in shown[0]
+
+    await receive(ctx, cap_xml("U1", "Update", T0 + timedelta(hours=1), ref("A1")))
+    shown = await public_warnings(ctx, rules, registry)
+    assert len(shown) == 1 and "(Update)" in shown[0]  # the update replaces the alert
+
+    await receive(ctx, cap_xml("C1", "Cancel", T0 + timedelta(hours=2), ref("A1")))
+    assert await public_warnings(ctx, rules, registry) == []  # withdrawn, cancel not shown
+
+
+async def test_update_flagged_as_near_duplicate_is_still_shown(ctx, rules, registry):
+    """An Update often reads like the warning it replaces. If the near-duplicate check flags it,
+    the chain still decides: the current version must be shown."""
+    a1 = await receive(ctx, cap_xml("A1"))
+    u1 = await receive(ctx, cap_xml("U1", "Update", T0 + timedelta(hours=1), ref("A1")))
+    e = t.events
+    async with ctx.engine.begin() as conn:
+        alert_event = (await conn.execute(select(e.c.id).where(e.c.raw_item_id == a1))).scalar()
+        await conn.execute(update(e).where(e.c.raw_item_id == u1)
+                           .values(duplicate_of=alert_event, duplicate_method="near_text"))
+    shown = await public_warnings(ctx, rules, registry)
+    assert len(shown) == 1 and "(Update)" in shown[0]
+
+
+async def test_point_inside_a_current_warning_area(ctx):
+    a1 = await receive(ctx, cap_xml("A1"))  # Chamoli polygon
+    async with ctx.engine.connect() as conn:
+        assert await warnings_covering(conn, 30.55, 79.56) == [a1]  # Joshimath: inside
+        assert await warnings_covering(conn, 30.32, 78.03) == []  # Dehradun: outside
+
+    u1 = await receive(ctx, cap_xml("U1", "Update", T0 + timedelta(hours=1), ref("A1"),
+                                    polygon="30.00,78.00 30.00,78.20 30.20,78.20 30.00,78.00"))
+    async with ctx.engine.connect() as conn:
+        assert await warnings_covering(conn, 30.55, 79.56) == []  # old area no longer counts
+        assert await warnings_covering(conn, 30.10, 78.10) == [u1]  # the updated area does
+
+    await receive(ctx, cap_xml("C1", "Cancel", T0 + timedelta(hours=2), ref("A1")))
+    async with ctx.engine.connect() as conn:
+        assert await warnings_covering(conn, 30.10, 78.10) == []
 
 
 def test_parse_references():

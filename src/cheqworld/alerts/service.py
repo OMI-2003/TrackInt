@@ -6,7 +6,7 @@ Never implies safety: every response carries the coverage notice and per-source 
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import and_, false, or_, select
+from sqlalchemy import and_, exists, false, func, or_, select
 
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, SourceConfig
@@ -14,6 +14,7 @@ from cheqworld.core.enums import ACTIVE_STATES, AlertKind, EventTiming
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, mock_clause, repo
 from cheqworld.db import tables as t
+from cheqworld.db.types import geog_point
 from cheqworld.sources.service import source_statuses
 
 
@@ -22,24 +23,48 @@ def _label(text: str, is_mock: bool, rules: AlertRules) -> str:
 
 
 def displayable_feed_filter(settings: Settings, rules: AlertRules):
-    """SQL condition (events JOIN raw_items) for feed events shown without moderator review."""
+    """SQL condition (events JOIN raw_items) for feed events shown without moderator review.
+
+    Official CAP warnings show only the current version of their chain (ingestion/cap.py): never
+    a superseded or withdrawn message, never a Cancel. For them the chain, not the near-duplicate
+    check, decides which message counts (an Update usually reads like the warning it replaces).
+    """
     now = utcnow()
-    e, r = t.events, t.raw_items
+    e, r, c = t.events, t.raw_items, t.cap_messages
     permitted = sorted(settings.permitted_source_ids)
     permission = and_(r.c.source_id.in_(permitted), e.c.is_mock.is_(False)) if permitted \
         else false()
     if settings.mock_mode:
         permission = or_(permission, e.c.is_mock.is_(True))  # mock items are labelled
+    is_cap = exists().where(c.c.raw_item_id == r.c.id)
+    current_cap = exists().where(c.c.raw_item_id == r.c.id, c.c.superseded_by.is_(None),
+                                 c.c.withdrawn.is_(False), c.c.msg_type.in_(["Alert", "Update"]))
     return and_(
         r.c.source_type.in_([rule["source_type"] for rule in rules.auto_display]),
         e.c.review_required.is_(False),
         e.c.timing_classification.in_([EventTiming.PRE.value, EventTiming.LIVE.value]),
-        e.c.duplicate_of.is_(None),
+        or_(and_(~is_cap, e.c.duplicate_of.is_(None)), current_cap),
         permission,
         or_(r.c.expires_at > now,
             and_(r.c.expires_at.is_(None),
                  r.c.retrieved_at >= now - timedelta(hours=settings.live_window_hours))),
     )
+
+
+async def warnings_covering(conn: Conn, lat: float, lon: float) -> list[str]:
+    """raw_item ids of current, unexpired official CAP warnings whose area covers the point.
+
+    A building block for location checks ("is this place / route under a warning?"); callers
+    still apply display permission (displayable_feed_filter) before showing anything.
+    """
+    c, r = t.cap_messages, t.raw_items
+    q = (select(c.c.raw_item_id).join(r, r.c.id == c.c.raw_item_id)
+         .where(c.c.superseded_by.is_(None), c.c.withdrawn.is_(False),
+                c.c.msg_type.in_(["Alert", "Update"]), c.c.area.isnot(None),
+                or_(r.c.expires_at.is_(None), r.c.expires_at > utcnow()),
+                func.ST_Covers(c.c.area, geog_point(lat, lon)))
+         .order_by(c.c.sent_at.desc().nulls_last()))
+    return list((await conn.execute(q)).scalars())
 
 
 def active_published_incidents(settings: Settings):

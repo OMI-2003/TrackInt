@@ -54,6 +54,25 @@ The allowed transitions are in `review/lifecycle.py`. Only a human moderator or 
 state. `verified` needs a written human verification basis and at least one linked evidence
 item. Every change goes into the incident history, the audit log and a notification record.
 
+## Official warning chains (CAP: Alert → Update → Cancel)
+
+Official CAP warnings (SACHET) arrive as chains: an Alert, later Updates, and possibly a Cancel,
+each listing the earlier messages it refers to. Every CAP message is stored in `cap_messages`
+(with its references in `cap_references` and its warning area as a `geography(MultiPolygon)`;
+CAP circles are approximated as polygons). Linking (`ingestion/cap.py`) runs in the same
+transaction that stores the message:
+
+- messages linked by references form one chain; **only its newest message (by `sent`) is
+  current**, every other message is marked as superseded by it;
+- a chain that contains a **Cancel is withdrawn as a whole**, the Cancel included;
+- messages may arrive in any order (an Update before its Alert, an older Update after a newer
+  one); the result is the same.
+
+The public feed shows only the current, non-withdrawn, unexpired version of a chain, never a
+Cancel. For these items the chain, not the near-duplicate check, decides what counts.
+`warnings_covering(lat, lon)` (`alerts/service.py`) lists current warnings whose area covers a
+point, as a building block for location and route checks.
+
 ## Duplicates and corroboration
 
 Exact duplicates are matched on a hash of canonical text, media hashes and URL. Near duplicates
