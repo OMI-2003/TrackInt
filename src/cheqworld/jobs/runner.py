@@ -5,7 +5,8 @@ import logging
 from typing import Any
 
 import httpx
-from sqlalchemy import update
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 
 from cheqworld.config_files import SourceConfig
@@ -24,6 +25,36 @@ log = logging.getLogger(__name__)
 
 class ConnectorNotRunnable(RuntimeError):
     pass
+
+
+class DbFetchState:
+    """FetchState for one live run. ETags are kept in memory and written to `http_cache` only by
+    save(), after every item has been stored: otherwise a later 304 could hide unstored items."""
+
+    def __init__(self, engine, source_id: str):
+        self.engine, self.source_id = engine, source_id
+        self.pending: dict[str, tuple[str | None, int]] = {}
+
+    async def etag_for(self, url: str) -> str | None:
+        async with self.engine.connect() as conn:
+            return (await conn.execute(
+                select(t.http_cache.c.etag).where(t.http_cache.c.url == url))).scalar()
+
+    def remember_etag(self, url: str, etag: str | None, status: int) -> None:
+        self.pending[url] = (etag, status)
+
+    async def is_known(self, external_id: str) -> bool:
+        async with self.engine.connect() as conn:
+            return await repo.raw_item_exists(conn, self.source_id, external_id, False)
+
+    async def save(self) -> None:
+        if not self.pending:
+            return
+        async with self.engine.begin() as conn:
+            for url, (etag, status) in self.pending.items():
+                values = {"etag": etag, "last_status": status, "checked_at": func.now()}
+                await conn.execute(pg_insert(t.http_cache).values(url=url, **values)
+                                   .on_conflict_do_update(index_elements=["url"], set_=values))
 
 
 async def run_connector(
@@ -54,13 +85,17 @@ async def run_connector(
         await repo.insert_job(conn, job)
     now = utcnow()
     summary = {"fetched": 0, "new": 0, "skipped_existing": 0, "review_required": 0}
+    state = DbFetchState(ctx.engine, source_id)
     try:
         if mock:
             items = connector.fetch_mock(ctx.settings, now)
         else:
             async with httpx.AsyncClient(timeout=ctx.settings.http_timeout_s,
                                          headers={"User-Agent": "CheqWorld-MVP/0.1"}) as client:
-                items = await connector.fetch_live(client, ctx.settings, now)
+                if connector.uses_fetch_state:
+                    items = await connector.fetch_live(client, ctx.settings, now, state=state)
+                else:
+                    items = await connector.fetch_live(client, ctx.settings, now)
         summary["fetched"] = len(items)
         for raw in items:
             async with ctx.engine.connect() as conn:
@@ -76,6 +111,7 @@ async def run_connector(
                 continue
             summary["new"] += 1
             summary["review_required"] += int(event.review.required)
+        await state.save()  # every item is stored: now the provider's ETags may be kept
     except (ConnectorError, httpx.HTTPError, ValueError) as exc:
         message = f"{exc.__class__.__name__}: {exc}"[:500]
         async with ctx.engine.begin() as conn:

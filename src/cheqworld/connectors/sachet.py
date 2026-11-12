@@ -1,19 +1,26 @@
 """NDMA SACHET connector - Common Alerting Protocol (CAP 1.2) parser.
 
 Status: DISABLED until production-use/redistribution terms are confirmed and SACHET_FEED_URL is
-set. The exact feed format (RSS of CAP links vs CAP documents) must be verified against the live
-feed at the approval gate; both are handled here.
+set (e.g. the Uttarakhand feed .../cap_public_website/rss/rss_uttarakhand.xml). The feed is an
+RSS list whose items link to CAP documents (.../FetchXMLFile?identifier=...); a single CAP
+document is also accepted.
+
+Follows NDMA's "CAP XML Feed Integration Guide for Agencies" (mandatory for consumers): the feed
+is requested with If-None-Match and its last ETag; 304 means nothing changed and nothing is
+downloaded. Each CAP document is downloaded once: identifiers already stored are never fetched
+again. The feed ETag is kept only when every listed document was fetched (see jobs/runner.py).
 """
 
 from datetime import datetime
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 from xml.etree.ElementTree import Element
 
 import httpx
 from defusedxml import ElementTree as SafeET
 
 from cheqworld.config import Settings
-from cheqworld.connectors.base import Connector, ConnectorError, load_fixture
+from cheqworld.connectors.base import Connector, ConnectorError, FetchState, load_fixture
 from cheqworld.core.enums import ReportType, SourceType
 from cheqworld.core.geo import centroid
 from cheqworld.core.hashing import content_hash
@@ -97,8 +104,17 @@ def parse_cap(xml: str | bytes) -> dict[str, Any]:
 
 
 def parse_rss_links(xml: str | bytes) -> list[str]:
+    """Links of the feed's items (the channel's own website link is not a CAP document)."""
     root = _strip_ns(SafeET.fromstring(xml))
-    return [link.text.strip() for link in root.iter("link") if link.text and link.text.strip()]
+    links = (item.find("link") for item in root.iter("item"))
+    return [link.text.strip() for link in links
+            if link is not None and link.text and link.text.strip()]
+
+
+def cap_identifier(link: str) -> str | None:
+    """CAP identifier from a .../FetchXMLFile?identifier=... link, if present."""
+    values = parse_qs(urlparse(link).query).get("identifier")
+    return values[0] if values else None
 
 
 def cap_to_raw_item(cap: dict[str, Any], xml: str, now: datetime, is_mock: bool) -> RawItem:
@@ -138,20 +154,39 @@ def cap_to_raw_item(cap: dict[str, Any], xml: str, now: datetime, is_mock: bool)
 
 class SachetConnector(Connector):
     source_id = "sachet"
+    uses_fetch_state = True
 
-    async def fetch_live(self, client: httpx.AsyncClient, settings: Settings, now: datetime):
-        resp = await client.get(settings.sachet_feed_url)
+    async def fetch_live(self, client: httpx.AsyncClient, settings: Settings, now: datetime,
+                         state: FetchState | None = None):
+        feed_url = settings.sachet_feed_url
+        etag = await state.etag_for(feed_url) if state else None
+        resp = await client.get(feed_url, headers={"If-None-Match": etag} if etag else None)
+        if resp.status_code == 304:  # unchanged since our last complete run: download nothing
+            if state:
+                state.remember_etag(feed_url, etag, 304)
+            return []
         resp.raise_for_status()
         body = resp.text
         root_tag = _strip_ns(SafeET.fromstring(body)).tag
+        complete = True  # every listed CAP document is now stored or downloaded
         if root_tag == "alert":
             docs = [body]
         else:
             docs = []
-            for link in parse_rss_links(body)[:MAX_CAP_DOCS_PER_RUN]:
+            links = parse_rss_links(body)
+            if len(links) > MAX_CAP_DOCS_PER_RUN:
+                complete = False  # the rest are fetched on the next run
+            for link in links[:MAX_CAP_DOCS_PER_RUN]:
+                identifier = cap_identifier(link)
+                if state and identifier and await state.is_known(identifier):
+                    continue  # downloaded before: never request it again
                 r = await client.get(link)
                 if r.status_code == 200 and "<alert" in r.text:
                     docs.append(r.text)
+                else:
+                    complete = False  # keep the old ETag so this document is tried again
+        if state and complete:
+            state.remember_etag(feed_url, resp.headers.get("ETag"), resp.status_code)
         items = []
         for doc in docs:
             cap = parse_cap(doc)

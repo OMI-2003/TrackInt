@@ -11,7 +11,7 @@ checked at each provider's approval gate.
 
 | Task | Source | Status in code | Needed before enabling | Cost (free-first) | Conditions |
 |---|---|---|---|---|---|
-| Official disaster warnings | **NDMA SACHET CAP** | Implemented, disabled; mock fixture; Update/Cancel chains and warning areas handled | Written confirmation of production polling and redistribution; confirm feed URL/format | No fee stated in project docs | Attribute NDMA; label as warning |
+| Official disaster warnings | **NDMA SACHET CAP** (Uttarakhand RSS feed) | Implemented, disabled; mock fixture; Update/Cancel chains and warning areas handled; follows NDMA's integration guide (ETag / If-None-Match, 304, each CAP document downloaded once) | Written confirmation of production polling and redistribution (the guide covers technical use only); one test fetch to confirm the live format | No fee stated in project docs | Attribute NDMA; label as warning |
 | Weather warnings/forecasts | **IMD API** | Not implemented | Formal access request; terms, quota, permitted use | To confirm with IMD | Official source |
 | State advisories | **USDMA** | Not implemented | Approved data channel; no scraping without permission | — | Reuse terms unconfirmed |
 | Road closures | **Uttarakhand PWD** | Not implemented | Official channel and permission | — | Reuse terms unconfirmed |

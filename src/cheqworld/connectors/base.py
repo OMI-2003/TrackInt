@@ -4,6 +4,7 @@ import re
 from abc import ABC, abstractmethod
 from datetime import datetime
 from pathlib import Path
+from typing import Protocol
 
 import httpx
 
@@ -33,8 +34,22 @@ class ConnectorError(RuntimeError):
     """Raised for provider failures. Messages must never contain secrets."""
 
 
+class FetchState(Protocol):
+    """What a connector may know about earlier runs (provided by jobs/runner.py)."""
+
+    async def etag_for(self, url: str) -> str | None:
+        """ETag saved after the last complete run, to send as If-None-Match."""
+
+    def remember_etag(self, url: str, etag: str | None, status: int) -> None:
+        """Saved only once every item of this run has been stored."""
+
+    async def is_known(self, external_id: str) -> bool:
+        """True if this provider item is already stored (so it need not be downloaded)."""
+
+
 class Connector(ABC):
     source_id: str
+    uses_fetch_state: bool = False  # True: fetch_live(..., state=FetchState)
 
     @abstractmethod
     async def fetch_live(self, client: httpx.AsyncClient, settings: Settings, now: datetime):

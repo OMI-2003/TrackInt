@@ -26,7 +26,9 @@ sources:
     stale_after_minutes: 30
     attribution: "Source: National Disaster Management Authority (NDMA) SACHET"
     reference: https://sachet.ndma.gov.in/CapFeed
-    pending: Written confirmation of production polling, retention and redistribution terms; confirm feed URL/format.
+    # Uttarakhand feed: https://sachet.ndma.gov.in/cap_public_website/rss/rss_uttarakhand.xml (RSS -> FetchXMLFile?identifier=...).
+    # NDMA "CAP XML Feed Integration Guide for Agencies": ETag / If-None-Match and 304 handling are mandatory (implemented).
+    pending: Written confirmation of production polling, retention and redistribution terms (the integration guide covers technical use only); confirm the live feed format with one test fetch.
 
   - id: imd
     name: India Meteorological Department API
