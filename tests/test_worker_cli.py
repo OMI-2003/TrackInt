@@ -61,3 +61,4 @@ def test_worker_runs_until_stopped(settings):
             proc.kill()
     assert proc.returncode == 0, err
     assert "started" in err and "stopped" in err
+    assert "source polling off" in err  # never polls providers during tests, whatever .env says

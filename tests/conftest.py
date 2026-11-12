@@ -1,10 +1,24 @@
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
-import pytest
-from dbutil import _url_for, create_fresh_database, drop_database, migrate
+# Tests never go online, whatever a developer's local `.env` says. Environment variables take
+# precedence over `.env`, and processes started by tests inherit them. Set before any app import.
+OFFLINE_ENV = {
+    "SOURCES_ENABLED": "",
+    "SCHEDULER_ENABLED": "false",
+    "SOURCES_USE_PERMITTED": "",
+    "SACHET_FEED_URL": "",
+    "FIRMS_MAP_KEY": "",
+    "OSRM_URL": "",
+    "FCM_ENABLED": "false",
+}
+os.environ.update(OFFLINE_ENV)
 
-from cheqworld.config_files import load_alert_rules, load_sources, load_taxonomy
+import pytest  # noqa: E402
+from dbutil import _url_for, create_fresh_database, drop_database, migrate  # noqa: E402
+
+from cheqworld.config_files import load_alert_rules, load_sources, load_taxonomy  # noqa: E402
 
 CONFIG = Path(__file__).resolve().parents[1] / "config"
 
