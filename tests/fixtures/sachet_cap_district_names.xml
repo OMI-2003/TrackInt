@@ -1,0 +1,63 @@
+<cap:alert xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">
+<cap:identifier>IN-1793605790688009_9</cap:identifier>
+<cap:sender>Uttarakhand-SDMA</cap:sender>
+<cap:sent>2026-11-02T13:21:46+05:30</cap:sent>
+<cap:status>Actual</cap:status>
+<cap:msgType>Update</cap:msgType>
+<cap:scope>Public</cap:scope>
+<cap:restriction/>
+<cap:addresses/>
+<cap:note/>
+<cap:references>IMD-Dehradun,IN-1793605790688009_65,2026-11-02T13:19:31+05:30</cap:references>
+<cap:incidents/>
+<cap:info>
+<cap:language>HI</cap:language>
+<cap:category>Met</cap:category>
+<cap:event>Thunderstorm with Lightning</cap:event>
+<cap:urgency>Expected</cap:urgency>
+<cap:severity>Moderate</cap:severity>
+<cap:certainty>Likely</cap:certainty>
+<cap:audience>1</cap:audience>
+<cap:effective>2026-11-02T13:13:00+05:30</cap:effective>
+<cap:onset>2026-11-02T13:21:46+05:30</cap:onset>
+<cap:expires>2026-11-02T16:13:00+05:30</cap:expires>
+<cap:headline>अगले तीन घंटो में आपके जनपद में कही-कही  गर्जन /आकाशीय बिजली चमकने / झोंकेदार हवाएं (30-40 कि.मी.) चलने / हल्की वर्षा / बर्फ़बारी (3200 मी. व उससे अधिक ) होने की संभावना |</cap:headline>
+<cap:description/>
+<cap:instruction>Please follow SDMA guidelines.</cap:instruction>
+<cap:contact/>
+<cap:parameter>
+<cap:valueName>Polygon URL</cap:valueName>
+<cap:value>https://sachet.ndma.gov.in/cap_public_website/FetchPolygonXMLFile?identifier=1793605790688009</cap:value>
+</cap:parameter>
+<cap:area>
+<cap:areaDesc>Uttarkashi, Tehri, Rudraprayag, Bageshwer, Chamoli, Nainital, Champawat, Almora, Pauri, Pithoragarh</cap:areaDesc>
+<cap:altitude>0</cap:altitude>
+<cap:ceiling>0</cap:ceiling>
+</cap:area>
+</cap:info>
+<cap:info>
+<cap:language>en-IN</cap:language>
+<cap:category>Met</cap:category>
+<cap:event>Thunderstorm with Lightning</cap:event>
+<cap:urgency>Expected</cap:urgency>
+<cap:severity>Moderate</cap:severity>
+<cap:certainty>Likely</cap:certainty>
+<cap:audience>1</cap:audience>
+<cap:effective>2026-11-02T13:13:00+05:30</cap:effective>
+<cap:onset>2026-11-02T13:21:46+05:30</cap:onset>
+<cap:expires>2026-11-02T16:13:00+05:30</cap:expires>
+<cap:headline>Thunderstorm with Lightning/Gusty wind (30-40 kmph) / light rain / snow (3200 mts and above) is very likely to occur at isolated places over Almora, Nainital, Champawat, Pauri, Bageshwar, Chamoli, Pithoragarh, Rudraprayag, Tehri Garhwal, Uttarkashi in next 3 hours.</cap:headline>
+<cap:description/>
+<cap:instruction>Please follow SDMA guidelines.</cap:instruction>
+<cap:contact/>
+<cap:parameter>
+<cap:valueName>Polygon URL</cap:valueName>
+<cap:value>https://sachet.ndma.gov.in/cap_public_website/FetchPolygonXMLFile?identifier=1793605790688009</cap:value>
+</cap:parameter>
+<cap:area>
+<cap:areaDesc>Uttarkashi, Tehri, Rudraprayag, Bageshwer, Chamoli, Nainital, Champawat, Almora, Pauri, Pithoragarh</cap:areaDesc>
+<cap:altitude>0</cap:altitude>
+<cap:ceiling>0</cap:ceiling>
+</cap:area>
+</cap:info>
+</cap:alert>

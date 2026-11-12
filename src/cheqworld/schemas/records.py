@@ -74,8 +74,10 @@ class PlaceCandidate(Model):
 class LocationInfo(Model):
     point: GeoPoint | None = None
     accuracy_m: float | None = None
-    method: Literal["submitted_gps", "feed", "gazetteer", "moderator", "none"] = "none"
-    quality: Literal["good", "approximate", "ambiguous", "missing", "outside_coverage"] = "missing"
+    method: Literal["submitted_gps", "feed", "feed_area", "gazetteer", "moderator", "none"] = "none"
+    # "area": an official warning for named districts / the whole state (no single point).
+    quality: Literal["good", "approximate", "area", "ambiguous", "missing",
+                     "outside_coverage"] = "missing"
     place_text: str | None = None
     area_description: str | None = None
     candidates: list[PlaceCandidate] = Field(default_factory=list)

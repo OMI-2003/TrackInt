@@ -64,6 +64,14 @@ async def resolve_location(conn: Conn, raw: RawItem, text: str, mock_mode: bool)
         return LocationInfo(point=point, accuracy_m=raw.location_accuracy_m, method=method,
                             quality=quality, place_text=raw.place_text, area_description=area)
 
+    # Official warnings that name districts (or the whole state) instead of giving a shape.
+    if raw.extra.get("area_scope") in {"districts", "state"}:
+        districts = raw.extra.get("affected_districts") or []
+        described = (", ".join(districts) + " (Uttarakhand)") if districts \
+            else "Uttarakhand (districts not specified)"
+        return LocationInfo(method="feed_area", quality="area", place_text=raw.place_text,
+                            area_description=described)
+
     search_text = " ".join(x for x in (raw.place_text, text, area) if x)
     p = t.places
     rows = await conn.execute(

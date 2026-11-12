@@ -27,6 +27,7 @@ from cheqworld.core.enums import ReportType, SourceType
 from cheqworld.core.geo import centroid
 from cheqworld.core.hashing import content_hash
 from cheqworld.core.timeutil import parse_datetime
+from cheqworld.geo.districts import districts_from_lgd, districts_named_in, mentions_state, ordered
 from cheqworld.schemas.common import GeoPoint, SourceRef, Timestamps
 from cheqworld.schemas.records import RawItem
 
@@ -68,13 +69,17 @@ def parse_cap(xml: str | bytes) -> dict[str, Any]:
     infos = root.findall("info")
     first = infos[0] if infos else None
 
-    polygons, circles, area_descs = [], [], []
+    polygons, circles, area_descs, district_codes = [], [], [], []
     for info in infos[:1]:  # all <info> blocks of one alert describe the same area
         for area in info.findall("area"):
             if desc := _text(area, "areaDesc"):
                 area_descs.append(desc)
             polygons += [_parse_polygon(p.text) for p in area.findall("polygon") if p.text]
             circles += [c.text.strip() for c in area.findall("circle") if c.text]
+            for geocode in area.findall("geocode"):  # SACHET: "LGD District Code" = "45"
+                value_name = (_text(geocode, "valueName") or "").casefold()
+                if "lgd" in value_name and "district" in value_name and _text(geocode, "value"):
+                    district_codes.append(_text(geocode, "value"))
 
     texts = []
     for info in infos:
@@ -103,8 +108,23 @@ def parse_cap(xml: str | bytes) -> dict[str, Any]:
         "area_description": "; ".join(area_descs) or None,
         "polygons": polygons,
         "circles": circles,
+        "district_codes": district_codes,
         "text": "\n\n".join(texts),
     }
+
+
+def affected_area(cap: dict[str, Any]) -> dict[str, Any]:
+    """Districts a warning covers, from LGD codes and district names in its area or text.
+
+    area_scope: "districts" (named districts), "state" (only Uttarakhand as a whole, e.g. "hills
+    of Uttarakhand") or None (no usable area, e.g. "isolated places"; goes to review).
+    """
+    text = " ".join(t for t in (cap.get("area_description"), cap.get("text")) if t)
+    from_codes, unused_codes = districts_from_lgd(cap.get("district_codes") or [])
+    districts = ordered(from_codes + districts_named_in(text))
+    scope = "districts" if districts else ("state" if mentions_state(text) else None)
+    return {"affected_districts": districts, "area_scope": scope,
+            "unused_district_codes": unused_codes}
 
 
 def parse_rss_links(xml: str | bytes) -> list[str]:
@@ -159,9 +179,11 @@ def cap_to_raw_item(cap: dict[str, Any], xml: str, now: datetime, is_mock: bool)
         raw_payload=xml[:MAX_PAYLOAD_CHARS],
         content_hash=content_hash(text, [], cap["identifier"]),
         is_mock=is_mock,
-        extra={k: cap[k] for k in ("sender", "status", "msg_type", "references", "category",
-                                   "event", "urgency", "severity", "certainty",
-                                   "area_description", "polygons", "circles")},
+        extra={**{k: cap[k] for k in ("sender", "status", "msg_type", "references", "category",
+                                      "event", "urgency", "severity", "certainty",
+                                      "area_description", "polygons", "circles",
+                                      "district_codes")},
+               **affected_area(cap)},
     )
 
 

@@ -68,6 +68,12 @@ transaction that stores the message:
 - messages may arrive in any order (an Update before its Alert, an older Update after a newer
   one); the result is the same.
 
+SACHET warnings usually carry no polygon: their area is given as LGD District Codes and/or
+district names in the text (English or Hindi). These become a list of affected districts
+(`geo/districts.py`; only verified LGD codes are trusted) and the event's location quality is
+`area` (method `feed_area`), which does not by itself require review. "Uttarakhand" alone gives
+a state-wide area; vague wording ("isolated places") leaves the location missing (reviewed).
+
 The public feed shows only the current, non-withdrawn, unexpired version of a chain, never a
 Cancel. For these items the chain, not the near-duplicate check, decides what counts.
 `warnings_covering(lat, lon)` (`alerts/service.py`) lists current warnings whose area covers a
