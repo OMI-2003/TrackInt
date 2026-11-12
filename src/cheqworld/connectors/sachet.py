@@ -130,9 +130,9 @@ def cap_to_raw_item(cap: dict[str, Any], xml: str, now: datetime, is_mock: bool)
         raw_payload=xml[:MAX_PAYLOAD_CHARS],
         content_hash=content_hash(text, [], cap["identifier"]),
         is_mock=is_mock,
-        extra={k: cap[k] for k in ("status", "msg_type", "references", "category", "event",
-                                   "urgency", "severity", "certainty", "area_description",
-                                   "polygons", "circles")},
+        extra={k: cap[k] for k in ("sender", "status", "msg_type", "references", "category",
+                                   "event", "urgency", "severity", "certainty",
+                                   "area_description", "polygons", "circles")},
     )
 
 

@@ -14,6 +14,7 @@ from cheqworld.core.enums import ReportType
 from cheqworld.core.text import detect_script, guess_language, normalize_text
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, Engine, repo
+from cheqworld.ingestion.cap import is_cap_message, link_cap_message
 from cheqworld.ingestion.dedupe import find_duplicate
 from cheqworld.ingestion.location import resolve_location
 from cheqworld.ingestion.quality import assess
@@ -48,7 +49,10 @@ async def ingest(ctx: PipelineContext, raw: RawItem) -> Event:
     and its event exist, or neither does."""
     async with ctx.engine.begin() as conn:
         await repo.insert_raw_item(conn, raw)
-        return await process_raw_item(conn, ctx, raw)
+        event = await process_raw_item(conn, ctx, raw)
+        if is_cap_message(raw):  # official warning: link Update/Cancel into its chain
+            await link_cap_message(conn, raw)
+        return event
 
 
 async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Event:
