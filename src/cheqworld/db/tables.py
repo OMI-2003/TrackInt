@@ -453,3 +453,14 @@ cap_references = Table(
     PrimaryKeyConstraint("raw_item_id", "position"),
 )
 Index("ix_cap_references_target", cap_references.c.ref_sender, cap_references.c.ref_identifier)
+
+# ---------------------------------------------------------------- provider HTTP caching
+# ETag per provider URL, sent back as If-None-Match (required by the SACHET integration guide).
+# Saved only after a fetch has been fully stored, so a 304 never hides unstored items.
+http_cache = Table(
+    "http_cache", metadata,
+    Column("url", Text, primary_key=True),
+    Column("etag", Text),
+    Column("last_status", Integer),
+    ts("checked_at", nullable=False, server_default=text("now()")),
+)

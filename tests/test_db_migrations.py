@@ -96,8 +96,9 @@ def test_check_constraint_names_follow_the_naming_convention():
 
 
 @pytest.mark.parametrize("target, removed", [
-    ("0003", {"cap_messages", "cap_references"}),
-    ("0001", {"work_queue", "cap_messages", "cap_references"}),
+    ("0004", {"http_cache"}),
+    ("0003", {"cap_messages", "cap_references", "http_cache"}),
+    ("0001", {"work_queue", "cap_messages", "cap_references", "http_cache"}),
 ])
 def test_downgrade_removes_only_the_later_tables(target, removed):
     """Each documented undo (`alembic downgrade <target>`) leaves every earlier table."""
