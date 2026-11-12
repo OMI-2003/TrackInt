@@ -17,7 +17,7 @@ checked at each provider's approval gate.
 | Road closures | **Uttarakhand PWD** | Not implemented | Official channel and permission | — | Reuse terms unconfirmed |
 | River/flood forecasts | **CWC FFS** | Not implemented | Coverage, format, terms | — | — |
 | Landslide reference | **GSI** | Not implemented | Identify dataset; confirm terms | — | Static reference only |
-| Forest-fire detections | **NASA FIRMS** | Implemented, disabled; mock fixture | Approval to register a free MAP_KEY | Free key | Satellite detection only, never ground confirmation; attribution |
+| Forest-fire detections | **NASA FIRMS** (VIIRS on SNPP, NOAA-20, NOAA-21) | Implemented; key in `.env`; live test pending | One live test, then mark verified | Free key | Satellite detection only, never ground confirmation; attribution. Every detection is reviewed until real state borders exist (see below) |
 | News discovery | **GDELT DOC 2.0** | Implemented, disabled; mock fixture | Approval to connect | Free | Discovery only; cite GDELT; always reviewed |
 | Earthquakes | **USGS** (past-day M2.5+ GeoJSON feed) | Implemented, disabled; mock fixture | Approval for the first live fetch | Free, no key | Public domain, credit USGS; within 300 km of Uttarakhand; not India's official authority, so always reviewed. NCS (India) is the official source, terms to check |
 | Facilities, gazetteer | **OpenStreetMap (Geofabrik)** | Importer implemented | Approval to download extract and conversion tool | Free | ODbL: attribution + share-alike on the database |
@@ -25,6 +25,20 @@ checked at each provider's approval gate.
 | Web push | **Firebase Cloud Messaging** | Records only (`not_sent_channel_disabled`) | Approval to create Firebase project | Free messaging | Organisation-owned project |
 | — | OpenWeather, Google Maps, NewsData.io, MSG91, HF inference | Not implemented | Out of scope (paid/billing) | Paid | — |
 | — | Open-Meteo | Not used | Free tier is non-commercial only | — | — |
+
+## NASA FIRMS notes
+
+- The download area is a rough rectangle that also covers parts of UP, Haryana, Himachal and
+  Nepal (many farm fires in Oct-Nov). Each detection gets the nearest district headquarters and
+  its distance as a hint (`place_text`), and the review reason `satellite_border_unchecked`.
+  Remove that reason once real state boundaries (OSM) are loaded.
+- One fire lights several pixels and is seen again by the next pass: detections of the same
+  source within 1 km and 3 hours are grouped under the first one (`nearby_detection`); only the
+  first gets a review task. Text similarity is not used for satellite items (their texts all
+  read alike).
+- Low-confidence detections (VIIRS `l`, MODIS below 30) get low review priority.
+- Errors (rejected key, rate limit, bad product) are explained in one line; the key is part of
+  the request URL, so URLs are never logged or shown.
 
 ## Enabling a source (after approval)
 

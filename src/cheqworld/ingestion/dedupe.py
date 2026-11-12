@@ -33,6 +33,13 @@ def best_near_duplicate(
     return best
 
 
+# Satellite detections: one fire often lights several neighbouring pixels (VIIRS ~375 m) and is
+# seen again by the next satellite pass. Detections of the same source this close in space and
+# time are grouped under the first one.
+DETECTION_GROUP_RADIUS_M = 1_000
+DETECTION_GROUP_HOURS = 3
+
+
 def _root(row) -> str:
     return row["duplicate_of"] or row["id"]
 
@@ -48,7 +55,10 @@ async def find_duplicate(
     window_hours: float,
     radius_m: float,
     threshold: float,
+    compare_text: bool = True,
 ) -> DuplicateInfo:
+    """compare_text=False: exact copies only (e.g. satellite detections, whose generated texts all
+    read alike; those are grouped by find_nearby_detection instead)."""
     e = t.events
     exact = (await conn.execute(
         select(e.c.id, e.c.duplicate_of)
@@ -59,7 +69,7 @@ async def find_duplicate(
         return DuplicateInfo(duplicate_of=_root(exact), method="exact_hash", similarity=1.0,
                              independent=False)
 
-    if len(cleaned_text) < 20:  # too short for meaningful text similarity
+    if not compare_text or len(cleaned_text) < 20:  # too short for text similarity
         return DuplicateInfo()
 
     query = (
@@ -80,3 +90,29 @@ async def find_duplicate(
         return DuplicateInfo(duplicate_of=_root(source_row), method="near_text",
                              similarity=round(match[1], 3), independent=False)
     return DuplicateInfo()
+
+
+async def find_nearby_detection(
+    conn: Conn,
+    *,
+    source_id: str,
+    point: GeoPoint,
+    event_time: datetime,
+    is_mock: bool,
+    radius_m: float = DETECTION_GROUP_RADIUS_M,
+    window_hours: float = DETECTION_GROUP_HOURS,
+) -> DuplicateInfo:
+    """Earlier detection from the same source within radius_m and window_hours, if any."""
+    e, r = t.events, t.raw_items
+    window = timedelta(hours=window_hours)
+    row = (await conn.execute(
+        select(e.c.id, e.c.duplicate_of)
+        .join(r, r.c.id == e.c.raw_item_id)
+        .where(r.c.source_id == source_id, e.c.is_mock.is_(is_mock),
+               r.c.event_time.between(event_time - window, event_time + window),
+               func.ST_DWithin(e.c.location, geog_point(point.lat, point.lon), radius_m))
+        .order_by(r.c.event_time, e.c.id).limit(1)
+    )).mappings().first()
+    if not row:
+        return DuplicateInfo()
+    return DuplicateInfo(duplicate_of=_root(row), method="nearby_detection", independent=False)

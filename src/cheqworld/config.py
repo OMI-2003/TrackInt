@@ -59,7 +59,7 @@ class Settings(BaseSettings):
 
     sachet_feed_url: str = ""
     firms_map_key: str = ""
-    firms_sources: str = "VIIRS_SNPP_NRT"
+    firms_sources: str = "VIIRS_SNPP_NRT,VIIRS_NOAA20_NRT,VIIRS_NOAA21_NRT"
     firms_day_range: int = 1
     gdelt_query: str = DEFAULT_GDELT_QUERY
 

@@ -94,7 +94,7 @@ sources:
     stale_after_minutes: 360
     attribution: "NASA FIRMS (LANCE). Satellite detection - not ground confirmation."
     reference: https://firms.modaps.eosdis.nasa.gov/
-    pending: Approval to register a free MAP_KEY; document rate limits.
+    pending: One live test, then mark verified. Every detection reviewed until real state borders (OSM) exist. Rate limit is per MAP_KEY per 10 minutes; we use 3 requests per hourly poll.
 
   - id: usgs_earthquakes
     name: USGS earthquakes (past day, M2.5+)

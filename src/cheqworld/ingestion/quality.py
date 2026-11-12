@@ -37,7 +37,11 @@ def assess(
     taxonomy: Taxonomy,
     now: datetime,
     post_after_hours: float,
+    source_review_reasons: list[str] | None = None,
+    priority_hint: str | None = None,
 ) -> tuple[QualityAssessment, ReviewState]:
+    """source_review_reasons: a connector may ADD review reasons (never remove any).
+    priority_hint "low": the provider itself marked the item low confidence."""
     signals: list[Signal] = []
     review_reasons: list[str] = []
     authoritative = source.type in AUTHORITATIVE_TYPES
@@ -110,8 +114,13 @@ def assess(
                                   message=f"{m.kind} attachment not machine-processed; "
                                           "moderator must view the original."))
 
+    # --- Reasons the source itself asks for (e.g. satellite detection, border not checked) ---
+    review_reasons.extend(source_review_reasons or [])
+
     reasons = list(dict.fromkeys(review_reasons))  # de-duplicate, keep order
     priority = "high" if high_impact else ("low" if duplicate.duplicate_of else "normal")
+    if priority_hint == "low":
+        priority = "low"
     return (
         QualityAssessment(signals=signals, high_impact=high_impact),
         ReviewState(required=bool(reasons), reasons=reasons, priority=priority),

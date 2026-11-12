@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 
+from cheqworld.core.geo import haversine_m
 from cheqworld.core.text import nfc
 
 
@@ -41,6 +42,23 @@ DISTRICTS: tuple[District, ...] = (
              ("ऊधम सिंह नगर", "उधम सिंह नगर", "ऊधमसिंह नगर")),
     District("Uttarkashi", "57", True, ("Uttarkashi",), ("उत्तरकाशी",)),
 )
+# Approximate (lat, lon) of each district headquarters town. Used only for a "nearest district"
+# hint on satellite detections; it is NOT a border check (real boundaries come with OSM).
+DISTRICT_HQ: dict[str, tuple[float, float]] = {
+    "Almora": (29.597, 79.659),
+    "Bageshwar": (29.840, 79.769),
+    "Chamoli": (30.409, 79.321),  # Gopeshwar
+    "Champawat": (29.336, 80.091),
+    "Dehradun": (30.317, 78.032),
+    "Haridwar": (29.946, 78.164),
+    "Nainital": (29.380, 79.464),
+    "Pauri Garhwal": (30.152, 78.777),  # Pauri
+    "Pithoragarh": (29.583, 80.218),
+    "Rudraprayag": (30.284, 78.981),
+    "Tehri Garhwal": (30.378, 78.432),  # New Tehri
+    "Udham Singh Nagar": (28.985, 79.400),  # Rudrapur
+    "Uttarkashi": (30.727, 78.435),
+}
 STATE_NAMES_EN = ("Uttarakhand", "Uttaranchal")
 STATE_NAMES_HI = ("उत्तराखंड", "उत्तराखण्ड")
 
@@ -77,6 +95,13 @@ def mentions_state(text: str) -> bool:
     lowered = text.casefold()
     return (any(re.search(r"\b" + n.casefold() + r"\b", lowered) for n in STATE_NAMES_EN)
             or any(nfc(n) in text for n in STATE_NAMES_HI))
+
+
+def nearest_district(lat: float, lon: float) -> tuple[str, float]:
+    """(district whose headquarters is closest, distance in km). A hint, not a border check."""
+    name, (h_lat, h_lon) = min(DISTRICT_HQ.items(),
+                               key=lambda kv: haversine_m(lat, lon, *kv[1]))
+    return name, round(haversine_m(lat, lon, h_lat, h_lon) / 1000, 1)
 
 
 def ordered(names: list[str]) -> list[str]:

@@ -100,7 +100,7 @@ class CategorySuggestion(Model):
 
 class DuplicateInfo(Model):
     duplicate_of: str | None = None
-    method: Literal["exact_hash", "near_text", "semantic_model"] | None = None
+    method: Literal["exact_hash", "near_text", "nearby_detection", "semantic_model"] | None = None
     similarity: float | None = None
     independent: bool = True  # duplicates/copies never count as independent corroboration
 

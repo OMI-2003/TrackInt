@@ -10,12 +10,12 @@ from cheqworld.classification.keywords import suggest_categories
 from cheqworld.config import Settings
 from cheqworld.config_files import Taxonomy
 from cheqworld.core import audit
-from cheqworld.core.enums import ReportType
+from cheqworld.core.enums import ReportType, SourceType
 from cheqworld.core.text import detect_script, guess_language, normalize_text
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, Engine, repo
 from cheqworld.ingestion.cap import is_cap_message, link_cap_message
-from cheqworld.ingestion.dedupe import find_duplicate
+from cheqworld.ingestion.dedupe import find_duplicate, find_nearby_detection
 from cheqworld.ingestion.location import resolve_location
 from cheqworld.ingestion.quality import assess
 from cheqworld.ingestion.timing import classify_timing
@@ -74,6 +74,7 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
     )
     categories = suggest_categories(analysis_text, ctx.taxonomy)
     location = await resolve_location(conn, raw, analysis_text, s.mock_mode)
+    satellite = raw.source.type == SourceType.SATELLITE
     duplicate = await find_duplicate(
         conn,
         content_hash=raw.content_hash,
@@ -84,7 +85,17 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         window_hours=s.duplicate_window_hours,
         radius_m=s.duplicate_radius_m,
         threshold=s.near_duplicate_threshold,
+        compare_text=not satellite,
     )
+    if (not duplicate.duplicate_of and satellite
+            and location.point and raw.timestamps.event_time):
+        duplicate = await find_nearby_detection(
+            conn, source_id=raw.source.id, point=location.point,
+            event_time=raw.timestamps.event_time, is_mock=raw.is_mock)
+    # The first detection of a group carries the source's review request; later pixels of the
+    # same fire are never displayed on their own (duplicates are hidden), so they add no task.
+    source_reasons = [] if duplicate.method == "nearby_detection" \
+        else list(raw.extra.get("review_reasons") or [])
     quality, review = assess(
         source=raw.source,
         timestamps=raw.timestamps,
@@ -97,6 +108,8 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         taxonomy=ctx.taxonomy,
         now=now,
         post_after_hours=s.post_after_hours,
+        source_review_reasons=source_reasons,
+        priority_hint=raw.extra.get("review_priority"),
     )
 
     event = Event(
