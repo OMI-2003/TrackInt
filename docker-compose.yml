@@ -37,6 +37,45 @@ services:
     volumes:
       - ../Local-Tools/osrm:/data
 
+  # pgAdmin: a browser viewer for the database (approved 13 Nov 2026). Optional, runs only when
+  # started:  docker compose --profile admin up -d pgadmin   ->  http://localhost:5050
+  # Logs in to pgAdmin with PGADMIN_EMAIL / PGADMIN_PASSWORD from .env, then connects to
+  # cheqworld_dev as the READ-ONLY role cheqworld_readonly (docs/SETUP.md, section 12).
+  pgadmin:
+    # Pinned by digest (pgAdmin 9.19.0, multi-arch; native arm64 on Apple Silicon).
+    image: dpage/pgadmin4:9.19.0@sha256:3591b3d02910dcd817dec6fcaa681c278ba6966945283dd0ea0042731c330c83
+    container_name: cheqworld-pgadmin
+    profiles: ["admin"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@cheqworld.app}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-}   # empty -> pgAdmin refuses to start
+      PGADMIN_SERVER_JSON_FILE: /pgadmin4/cheqworld-servers.json
+      PGADMIN_CONFIG_UPGRADE_CHECK_ENABLED: "False"      # no calls home
+      PGADMIN_DISABLE_POSTFIX: "true"                    # no mail server inside
+    configs:
+      - source: pgadmin_servers
+        target: /pgadmin4/cheqworld-servers.json
+    ports:
+      - "127.0.0.1:5050:80"
+    volumes:
+      - cheqworld-pgadmin:/var/lib/pgadmin   # named volume (not a ~/Documents folder)
+    restart: "no"
+
+configs:
+  # Pre-registered connection, written inline so nothing is read from ~/Documents.
+  pgadmin_servers:
+    content: |
+      {"Servers": {"1": {
+        "Name": "CheQworld dev (read-only)", "Group": "CheQworld",
+        "Host": "postgres", "Port": 5432, "MaintenanceDB": "cheqworld_dev",
+        "Username": "cheqworld_readonly", "ConnectionParameters": {"sslmode": "prefer"}
+      }}}
+
 volumes:
   cheqworld-pgdata:
     name: cheqworld-pgdata   # fixed name, independent of the project folder name
+  cheqworld-pgadmin:
+    name: cheqworld-pgadmin

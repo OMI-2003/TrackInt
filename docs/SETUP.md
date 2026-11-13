@@ -153,6 +153,45 @@ Records are upserted by OSM id, so re-importing updates rather than duplicates. 
 Routing uses self-hosted OSRM, a separate service that PostGIS does not replace. See
 [PROVIDERS.md](PROVIDERS.md#osrm). Once it is running, set `OSRM_URL=http://127.0.0.1:5001`.
 
+## 12. Viewing the database in the browser (pgAdmin, optional)
+
+pgAdmin connects as `cheqworld_readonly`, a role that can only read: its sessions are
+read-only by default, and it has no write permission on any table (two separate safeguards).
+
+One-time setup (done 13 Nov 2026 for `cheqworld_dev`; repeat only for a new database volume).
+`.env` holds `PGADMIN_EMAIL`, `PGADMIN_PASSWORD` and `PGADMIN_READONLY_DB_PASSWORD`:
+
+```bash
+PW=$(grep '^PGADMIN_READONLY_DB_PASSWORD=' .env | cut -d= -f2)
+{ printf "\\set pw '%s'\n" "$PW"; cat <<'SQL'
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'cheqworld_readonly') THEN
+    CREATE ROLE cheqworld_readonly LOGIN;
+  END IF;
+END $$;
+ALTER ROLE cheqworld_readonly WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'pw';
+ALTER ROLE cheqworld_readonly SET default_transaction_read_only = on;
+GRANT CONNECT ON DATABASE cheqworld_dev TO cheqworld_readonly;
+GRANT USAGE ON SCHEMA public TO cheqworld_readonly;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO cheqworld_readonly;
+ALTER DEFAULT PRIVILEGES FOR ROLE cheqworld IN SCHEMA public
+  GRANT SELECT ON TABLES TO cheqworld_readonly;
+SQL
+} | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U cheqworld -d cheqworld_dev
+```
+
+Use:
+
+```bash
+docker compose --profile admin up -d pgadmin   # then open http://localhost:5050
+docker compose stop pgadmin                     # when done
+```
+
+Log in with `PGADMIN_EMAIL` / `PGADMIN_PASSWORD`, open **CheQworld > CheQworld dev
+(read-only)** and enter `PGADMIN_READONLY_DB_PASSWORD`. Maps: open a table with a geography
+column (e.g. `admin_boundaries`, `events`) and use the Geometry Viewer on the `area` /
+`location` column. pgAdmin settings live in the Docker volume `cheqworld-pgadmin`.
+
 ## Troubleshooting
 
 | Symptom | Fix |

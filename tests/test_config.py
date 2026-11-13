@@ -8,7 +8,9 @@ import sys
 from cheqworld.config import PROJECT_ROOT, Settings
 
 EXAMPLE = PROJECT_ROOT / ".env.example"
-COMPOSE_ONLY = {"POSTGRES_PASSWORD"}  # read by docker-compose.yml, not by the app
+# Read by docker-compose.yml (database, pgAdmin viewer), not by the app.
+COMPOSE_ONLY = {"POSTGRES_PASSWORD", "PGADMIN_EMAIL", "PGADMIN_PASSWORD",
+                "PGADMIN_READONLY_DB_PASSWORD"}
 
 
 def example_keys() -> set[str]:
