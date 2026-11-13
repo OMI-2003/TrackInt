@@ -69,6 +69,11 @@ Migrations live in `migrations/versions/`. The first one enables the `postgis` e
 creates every table and index. Running it again is safe, because Alembic records the applied
 revision in `alembic_version`.
 
+`uv run alembic check` compares the database with `db/tables.py` and should print "No new
+upgrade operations detected". Alembic only looks at the `public` schema (set in
+`migrations/env.py`): the PostGIS image also installs the `tiger` geocoder and `topology`
+schemas, which are not ours. Never accept a generated migration that drops their tables.
+
 ## 6. Run the API
 
 ```bash

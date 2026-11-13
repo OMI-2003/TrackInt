@@ -47,7 +47,11 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-    engine = create_async_engine(database_url())
+    # Our tables live only in `public`. The PostGIS image puts `topology` and `tiger` (US Census
+    # geocoder) on the search path, so without this Alembic would see their ~34 tables and
+    # propose dropping them. Never accept a migration that drops tiger/topology objects.
+    engine = create_async_engine(database_url(),
+                                 connect_args={"server_settings": {"search_path": "public"}})
     async with engine.connect() as connection:
         await connection.run_sync(do_run_migrations)
     await engine.dispose()
