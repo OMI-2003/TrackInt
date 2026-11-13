@@ -20,7 +20,7 @@ checked at each provider's approval gate.
 | Forest-fire detections | **NASA FIRMS** (VIIRS on SNPP, NOAA-20, NOAA-21) | Implemented; key in `.env`; live test pending | One live test, then mark verified | Free key | Satellite detection only, never ground confirmation; attribution. Every detection is reviewed until real state borders exist (see below) |
 | News discovery | **GDELT DOC 2.0** | Implemented, disabled; mock fixture | Approval to connect | Free | Discovery only; cite GDELT; always reviewed |
 | Earthquakes | **USGS** (past-day M2.5+ GeoJSON feed) | Implemented, disabled; mock fixture | Approval for the first live fetch | Free, no key | Public domain, credit USGS; within 300 km of Uttarakhand; not India's official authority, so always reviewed. NCS (India) is the official source, terms to check |
-| Facilities, gazetteer | **OpenStreetMap (Geofabrik)** | Importer implemented | Approval to download extract and conversion tool | Free | ODbL: attribution + share-alike on the database |
+| State + district boundaries, facilities, gazetteer | **OpenStreetMap (Geofabrik Central Zone)** | Extract downloaded and clipped (13 Nov 2026); boundary importer implemented | Approval to load into the dev DB | Free | ODbL: attribution + share-alike on the database. Approximate, not Survey of India lines |
 | Routing | **OSRM** (self-hosted) | Client implemented | Approval to pull Docker image and build routing data | Free (runs locally) | BSD-2 software; OSM attribution |
 | Web push | **Firebase Cloud Messaging** | Records only (`not_sent_channel_disabled`) | Approval to create Firebase project | Free messaging | Organisation-owned project |
 | — | OpenWeather, Google Maps, NewsData.io, MSG91, HF inference | Not implemented | Out of scope (paid/billing) | Paid | — |
@@ -31,7 +31,9 @@ checked at each provider's approval gate.
 - The download area is a rough rectangle that also covers parts of UP, Haryana, Himachal and
   Nepal (many farm fires in Oct-Nov). Each detection gets the nearest district headquarters and
   its distance as a hint (`place_text`), and the review reason `satellite_border_unchecked`.
-  Remove that reason once real state boundaries (OSM) are loaded.
+  When OSM boundaries are loaded, the pipeline drops that reason for points clearly inside
+  Uttarakhand (district filled in) or clearly outside (`outside_coverage`); points within
+  `max(1 km, pixel size)` of the state line keep it, so a moderator decides.
 - One fire lights several pixels and is seen again by the next pass: detections of the same
   source within 1 km and 3 hours are grouped under the first one (`nearby_detection`); only the
   first gets a review task. Text similarity is not used for satellite items (their texts all
@@ -52,6 +54,29 @@ checked at each provider's approval gate.
    publicly.
 6. Optionally set `SCHEDULER_ENABLED=true` for periodic polling. Polling is done by the
    background worker (`uv run cheqworld worker`), never by the API.
+
+## OpenStreetMap boundaries
+
+Uttarakhand is in Geofabrik's **Central Zone** extract (not "Northern Zone"). Steps used:
+
+```bash
+cd ../Local-Tools/map-data
+curl -LO https://download.geofabrik.de/asia/india/central-zone-latest.osm.pbf   # + .md5 check
+osmium extract -b 77.2,28.4,81.4,31.8 --strategy=smart -S types=multipolygon,boundary \
+  --set-bounds -o uttarakhand.osm.pbf central-zone-latest.osm.pbf
+rm central-zone-latest.osm.pbf     # the clipped file is all we need (also used by OSRM)
+osmium fileinfo -e -g data.timestamp.last uttarakhand.osm.pbf   # -> --data-as-of
+osmium tags-filter -O -o boundaries.osm.pbf uttarakhand.osm.pbf r/boundary=administrative
+osmium export -f geojsonseq -u type_id --geometry-types=polygon -O \
+  -o boundaries.geojsonseq boundaries.osm.pbf
+cd ../../Project-Code
+uv run cheqworld import-boundaries ../Local-Tools/map-data/boundaries.geojsonseq \
+  --data-as-of 2026-11-12T21:13:18+00:00
+```
+
+The import replaces all stored boundaries in one transaction and refuses a file without the
+Uttarakhand state (`IN-UK`). The clip contains Uttarakhand, Uttar Pradesh and their districts;
+Himachal and Nepal are not in the Central Zone file (not needed for inside/outside checks).
 
 ## OSRM
 

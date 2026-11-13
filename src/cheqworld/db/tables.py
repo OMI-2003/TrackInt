@@ -35,6 +35,7 @@ metadata = MetaData(naming_convention={
 })
 
 TIMING = "('PRE','LIVE','POST','UNCLEAR')"
+BORDER_CHECKS = "('unchecked','inside','outside','near_border')"
 STATES = ("('candidate','preliminary','verified','updated','corrected','resolved','expired',"
           "'retracted')")
 SOURCE_TYPES = ("('official_agency','recognized_org','publisher','satellite','user_report',"
@@ -179,6 +180,8 @@ events = Table(
     Column("location_quality", Text, nullable=False),
     Column("location_place_text", Text),
     Column("area_description", Text),
+    Column("location_district", Text),
+    Column("location_border_check", Text, nullable=False, server_default=text("'unchecked'")),
     Column("timing_classification", Text, nullable=False),
     Column("timing_confidence", Text, nullable=False),
     text_array("timing_reasons"),
@@ -202,6 +205,7 @@ events = Table(
     Column("extra", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     ts("created_at", nullable=False, server_default=text("now()")),
     CheckConstraint(f"timing_classification IN {TIMING}", name="timing"),
+    CheckConstraint(f"location_border_check IN {BORDER_CHECKS}", name="border_check"),
 )
 Index("ix_events_location", events.c.location, postgresql_using="gist")
 Index("ix_events_content_hash", events.c.content_hash)
@@ -464,3 +468,24 @@ http_cache = Table(
     Column("last_status", Integer),
     ts("checked_at", nullable=False, server_default=text("now()")),
 )
+
+# ---------------------------------------------------------------- state / district boundaries
+# OpenStreetMap administrative boundaries: admin_level 4 = state, 5 = district. Approximate
+# (not Survey of India); used to tell inside / outside / near the Uttarakhand border.
+admin_boundaries = Table(
+    "admin_boundaries", metadata,
+    Column("id", Text, primary_key=True),  # e.g. "osm:relation:9987086"
+    Column("admin_level", Integer, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("name_hi", Text),
+    Column("iso_code", Text),    # states only, e.g. "IN-UK"
+    Column("state_name", Text),  # districts only: the state that contains it
+    Column("area", GeogArea(), nullable=False),
+    Column("attribution", Text, nullable=False),
+    Column("licence", Text, nullable=False),
+    ts("data_as_of"),
+    ts("imported_at", nullable=False, server_default=text("now()")),
+    CheckConstraint("admin_level IN (4, 5)", name="admin_level"),
+)
+Index("ix_admin_boundaries_area", admin_boundaries.c.area, postgresql_using="gist")
+Index("ix_admin_boundaries_iso_code", admin_boundaries.c.iso_code)

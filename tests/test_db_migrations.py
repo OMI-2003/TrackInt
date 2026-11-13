@@ -83,7 +83,8 @@ def test_check_constraint_names_follow_the_naming_convention():
     try:
         migrate(url)
         found = asyncio.run(_check_constraints(url))
-        assert len(found) == 12  # 9 from 0001 (renamed by 0003), 2 work_queue, 1 cap_messages
+        # 9 from 0001 (renamed by 0003), 2 work_queue, 1 cap_messages, 2 from 0006
+        assert len(found) == 14
         for table, conname in found:
             assert conname.startswith(f"ck_{table}_"), conname
             assert not conname.startswith(f"ck_{table}_ck_"), conname
@@ -96,9 +97,11 @@ def test_check_constraint_names_follow_the_naming_convention():
 
 
 @pytest.mark.parametrize("target, removed", [
-    ("0004", {"http_cache"}),
-    ("0003", {"cap_messages", "cap_references", "http_cache"}),
-    ("0001", {"work_queue", "cap_messages", "cap_references", "http_cache"}),
+    ("0005", {"admin_boundaries"}),
+    ("0004", {"http_cache", "admin_boundaries"}),
+    ("0003", {"cap_messages", "cap_references", "http_cache", "admin_boundaries"}),
+    ("0001", {"work_queue", "cap_messages", "cap_references", "http_cache",
+              "admin_boundaries"}),
 ])
 def test_downgrade_removes_only_the_later_tables(target, removed):
     """Each documented undo (`alembic downgrade <target>`) leaves every earlier table."""

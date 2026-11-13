@@ -6,6 +6,7 @@ import json
 import logging
 import signal
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 from cheqworld.auth import hash_key
@@ -57,6 +58,12 @@ def main() -> None:
     sub.add_parser("clear-mock", help="Delete all MOCK records (is_mock=true)")
     p = sub.add_parser("import-geojson", help="Import OSM-derived GeoJSON (facilities + places)")
     p.add_argument("path", type=Path)
+    p = sub.add_parser("import-boundaries",
+                       help="Replace state/district boundaries from OSM GeoJSON (osmium export)")
+    p.add_argument("path", type=Path)
+    p.add_argument("--data-as-of", type=datetime.fromisoformat, default=None,
+                   help="Time the OSM data is valid up to (osmium fileinfo), e.g. "
+                        "2026-11-12T21:13:18+00:00")
     p = sub.add_parser("run-connector", help="Run one connector once")
     p.add_argument("source_id")
     p.add_argument("--mock", action="store_true", help="Use bundled mock fixtures (no network)")
@@ -89,6 +96,16 @@ def main() -> None:
         from cheqworld.geo.osm_import import import_geojson
 
         result = asyncio.run(_with_ctx(lambda ctx: import_geojson(ctx.engine, args.path)))
+        print(json.dumps(result, indent=2))
+        return
+    if args.command == "import-boundaries":
+        from cheqworld.geo.boundaries import import_boundaries
+
+        try:
+            result = asyncio.run(_with_ctx(lambda ctx: import_boundaries(
+                ctx.engine, args.path, args.data_as_of)))
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"import-boundaries failed - {exc}") from None
         print(json.dumps(result, indent=2))
         return
     if args.command == "run-connector":

@@ -83,7 +83,6 @@ def test_detections_carry_hints_and_ask_for_review(now):
     uttarkashi, saharanpur = items
     assert uttarkashi.extra["nearest_district"] == "Uttarkashi"
     assert uttarkashi.place_text.startswith("Nearest district HQ: Uttarkashi")
-    assert "border not checked" in uttarkashi.place_text
     assert all(i.extra["review_reasons"] == [BORDER_REASON] for i in items)
     assert uttarkashi.extra["review_priority"] is None
     assert saharanpur.extra["low_confidence"] and saharanpur.extra["review_priority"] == "low"

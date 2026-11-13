@@ -81,6 +81,10 @@ class LocationInfo(Model):
     place_text: str | None = None
     area_description: str | None = None
     candidates: list[PlaceCandidate] = Field(default_factory=list)
+    # From the OSM boundaries (geo/boundaries.py): the district that contains the point, and
+    # where the point is relative to the Uttarakhand border ("unchecked" = no boundaries loaded).
+    district: str | None = None
+    border_check: Literal["unchecked", "inside", "outside", "near_border"] = "unchecked"
 
 
 class TimingResult(Model):

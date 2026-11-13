@@ -14,6 +14,7 @@ from cheqworld.core.enums import ReportType, SourceType
 from cheqworld.core.text import detect_script, guess_language, normalize_text
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, Engine, repo
+from cheqworld.geo.boundaries import BORDER_REASON
 from cheqworld.ingestion.cap import is_cap_message, link_cap_message
 from cheqworld.ingestion.dedupe import find_duplicate, find_nearby_detection
 from cheqworld.ingestion.location import resolve_location
@@ -96,6 +97,8 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
     # same fire are never displayed on their own (duplicates are hidden), so they add no task.
     source_reasons = [] if duplicate.method == "nearby_detection" \
         else list(raw.extra.get("review_reasons") or [])
+    if location.border_check in {"inside", "outside"}:  # the boundary check settled it
+        source_reasons = [r for r in source_reasons if r != BORDER_REASON]
     quality, review = assess(
         source=raw.source,
         timestamps=raw.timestamps,

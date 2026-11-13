@@ -8,6 +8,7 @@ from cheqworld.core.geo import haversine_m, in_bbox
 from cheqworld.core.text import nfc
 from cheqworld.db import Conn, mock_clause
 from cheqworld.db import tables as t
+from cheqworld.geo.boundaries import BORDER_MARGIN_M, check_point
 from cheqworld.schemas.common import GeoPoint
 from cheqworld.schemas.records import LocationInfo, PlaceCandidate, RawItem
 
@@ -55,14 +56,20 @@ async def resolve_location(conn: Conn, raw: RawItem, text: str, mock_mode: bool)
     if raw.submitted_location:
         point = raw.submitted_location
         method = "submitted_gps" if raw.source.type == "user_report" else "feed"
-        if not in_bbox(point.lat, point.lon):
+        # Real state boundary when loaded (OSM); otherwise the rough rectangle as before.
+        margin = max(BORDER_MARGIN_M, raw.location_accuracy_m or 0)
+        border = await check_point(conn, point.lat, point.lon, margin_m=margin)
+        outside = (border.status == "outside") if border else not in_bbox(point.lat, point.lon)
+        if outside:
             quality = "outside_coverage"
         elif raw.location_accuracy_m is not None and raw.location_accuracy_m <= GOOD_ACCURACY_M:
             quality = "good"
         else:
             quality = "approximate"
         return LocationInfo(point=point, accuracy_m=raw.location_accuracy_m, method=method,
-                            quality=quality, place_text=raw.place_text, area_description=area)
+                            quality=quality, place_text=raw.place_text, area_description=area,
+                            district=border.district if border else None,
+                            border_check=border.status if border else "unchecked")
 
     # Official warnings that name districts (or the whole state) instead of giving a shape.
     if raw.extra.get("area_scope") in {"districts", "state"}:

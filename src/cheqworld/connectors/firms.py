@@ -5,9 +5,10 @@ Needs a free MAP_KEY in FIRMS_MAP_KEY (.env). The key is part of the request URL
 never logged or put in error messages.
 
 The download area is a rough rectangle around Uttarakhand that also covers parts of UP, Haryana,
-Himachal and Nepal (many farm fires in Oct-Nov). Until real state boundaries exist (OSM), every
-detection goes to a moderator with the nearest district as a hint, and low-confidence
-detections get low review priority.
+Himachal and Nepal (many farm fires in Oct-Nov). Every detection asks for a border check
+(BORDER_REASON); when the OSM state boundary is loaded the pipeline drops that request for
+points clearly inside or outside Uttarakhand, and keeps it for points near the border.
+Low-confidence detections get low review priority.
 """
 
 import csv
@@ -21,6 +22,7 @@ from cheqworld.connectors.base import Connector, ConnectorError, load_fixture
 from cheqworld.core.enums import ReportType, SourceType
 from cheqworld.core.geo import UTTARAKHAND_BBOX
 from cheqworld.core.hashing import content_hash
+from cheqworld.geo.boundaries import BORDER_REASON
 from cheqworld.geo.districts import nearest_district
 from cheqworld.schemas.common import GeoPoint, SourceRef, Timestamps
 from cheqworld.schemas.records import RawItem
@@ -28,7 +30,6 @@ from cheqworld.schemas.records import RawItem
 API_BASE = "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
 ATTRIBUTION = "NASA FIRMS (LANCE). Satellite detection - not ground confirmation."
 PIXEL_ACCURACY_M = {"VIIRS": 375, "MODIS": 1000}
-BORDER_REASON = "satellite_border_unchecked"  # removed once real boundaries are available
 
 
 def is_low_confidence(confidence: str) -> bool:
@@ -81,7 +82,7 @@ def parse_firms_csv(text: str, product: str, now: datetime, is_mock: bool) -> li
             external_id=ext_id,
             original_text=text_,
             submitted_location=GeoPoint.from_latlon(lat, lon),
-            place_text=f"Nearest district HQ: {district} (~{km:g} km); state border not checked",
+            place_text=f"Nearest district HQ: {district} (~{km:g} km)",
             location_accuracy_m=PIXEL_ACCURACY_M.get(instrument.upper()[:5], 1000),
             timestamps=Timestamps(received_at=now, retrieved_at=now, event_time=acq),
             raw_payload=",".join(f"{k}={v}" for k, v in row.items()),
