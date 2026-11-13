@@ -28,6 +28,8 @@ BORDER_MARGIN_M = 1_000  # OSM lines are approximate; closer than this = a moder
 # Review reason a connector adds when it cannot tell which side of the border a point is on.
 # Dropped by the pipeline once the boundary check decides "inside" or "outside".
 BORDER_REASON = "satellite_border_unchecked"
+# Inside Uttarakhand, while SATELLITE_INSIDE_REVIEW=true (MVP): a moderator confirms the fire.
+INSIDE_CONFIRM_REASON = "satellite_needs_confirmation"
 
 BorderStatus = Literal["inside", "outside", "near_border"]
 

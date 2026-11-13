@@ -18,6 +18,7 @@ from cheqworld.db import create_engine, repo
 from cheqworld.db import tables as t
 from cheqworld.geo.boundaries import (
     BORDER_REASON,
+    INSIDE_CONFIRM_REASON,
     check_point,
     import_boundaries,
     multipolygon_ewkt,
@@ -168,19 +169,48 @@ async def ingest_fire(ctx, lat, lon):
 
 
 @pytest.mark.anyio
-async def test_fire_clearly_inside_needs_no_border_check(ctx, loaded):
+async def test_fire_clearly_inside_is_confirmed_by_a_moderator_in_the_mvp(ctx, loaded):
     event = await ingest_fire(ctx, 30.5, 78.5)
     assert event.location.border_check == "inside" and event.location.district == "Dehradun"
     assert event.location.quality == "approximate"
-    assert BORDER_REASON not in event.review.reasons and not event.review.required
+    assert event.review.required and event.review.reasons == [INSIDE_CONFIRM_REASON]
 
 
 @pytest.mark.anyio
-async def test_fire_clearly_outside_is_marked_outside(ctx, loaded):
+async def test_inside_review_can_be_switched_off_later(ctx, loaded):
+    ctx.settings.satellite_inside_review = False
+    event = await ingest_fire(ctx, 30.5, 78.5)
+    assert event.location.border_check == "inside" and not event.review.required
+
+
+@pytest.mark.anyio
+async def test_fire_clearly_outside_is_stored_without_a_moderator_task(ctx, loaded):
     event = await ingest_fire(ctx, 28.5, 77.5)
     assert event.location.border_check == "outside" and event.location.district is None
     assert event.location.quality == "outside_coverage"
-    assert event.review.reasons == ["outside_coverage"]
+    assert not event.review.required and event.review.reasons == []
+    assert "outside_coverage" in {s.code for s in event.quality.signals}  # still flagged
+    async with ctx.engine.connect() as conn:
+        assert (await conn.execute(select(func.count()).select_from(t.review_tasks))
+                ).scalar_one() == 0
+
+
+@pytest.mark.anyio
+async def test_outside_items_are_never_displayed(ctx, loaded):
+    from cheqworld.alerts.service import displayable_feed_filter
+    from cheqworld.config_files import load_alert_rules
+
+    ctx.settings.sources_use_permitted = "nasa_firms"
+    ctx.settings.satellite_inside_review = False  # so the inside fire is displayable at all
+    inside = await ingest_fire(ctx, 30.5, 78.5)
+    outside = await ingest_fire(ctx, 28.5, 77.5)
+    rules = load_alert_rules(ctx.settings.config_dir)
+    async with ctx.engine.connect() as conn:
+        shown = set((await conn.execute(
+            select(t.events.c.id).select_from(t.events.join(
+                t.raw_items, t.events.c.raw_item_id == t.raw_items.c.id))
+            .where(displayable_feed_filter(ctx.settings, rules)))).scalars())
+    assert inside.id in shown and outside.id not in shown
 
 
 @pytest.mark.anyio

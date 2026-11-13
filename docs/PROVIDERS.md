@@ -31,9 +31,11 @@ checked at each provider's approval gate.
 - The download area is a rough rectangle that also covers parts of UP, Haryana, Himachal and
   Nepal (many farm fires in Oct-Nov). Each detection gets the nearest district headquarters and
   its distance as a hint (`place_text`), and the review reason `satellite_border_unchecked`.
-  When OSM boundaries are loaded, the pipeline drops that reason for points clearly inside
-  Uttarakhand (district filled in) or clearly outside (`outside_coverage`); points within
-  `max(1 km, pixel size)` of the state line keep it, so a moderator decides.
+  When OSM boundaries are loaded, the pipeline drops that reason for points clearly inside or
+  clearly outside Uttarakhand; points within `max(1 km, pixel size)` of the state line keep it.
+  Decided 13 Nov 2026 (MVP): fires clearly inside still get a moderator check
+  (`satellite_needs_confirmation`; `SATELLITE_INSIDE_REVIEW=false` turns that off later), and
+  fires clearly outside are stored with no review task and are never displayed.
 - One fire lights several pixels and is seen again by the next pass: detections of the same
   source within 1 km and 3 hours are grouped under the first one (`nearby_detection`); only the
   first gets a review task. Text similarity is not used for satellite items (their texts all

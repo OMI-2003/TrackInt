@@ -42,6 +42,7 @@ def displayable_feed_filter(settings: Settings, rules: AlertRules):
     return and_(
         r.c.source_type.in_([rule["source_type"] for rule in rules.auto_display]),
         e.c.review_required.is_(False),
+        e.c.location_quality != "outside_coverage",  # outside Uttarakhand: never shown
         e.c.timing_classification.in_([EventTiming.PRE.value, EventTiming.LIVE.value]),
         or_(and_(~is_cap, e.c.duplicate_of.is_(None)), current_cap),
         permission,

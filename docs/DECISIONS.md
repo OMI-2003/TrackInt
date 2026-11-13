@@ -66,6 +66,16 @@ dual-writing, no fallback, no other database. OSRM remains a separate routing se
 - Uploaded media is stored unchanged, which keeps EXIF/location metadata. Moderator-only access
   is enforced. Stripping metadata for any public display is an open item.
 
+## Approved by Omar (13 Nov 2026): satellite fires and the Uttarakhand border
+
+- State and district boundaries come from OpenStreetMap (approximate, not Survey of India).
+- MVP covers Uttarakhand only. Satellite fire detections clearly **outside** Uttarakhand are
+  stored but get no moderator task and are never displayed.
+- Detections clearly **inside** Uttarakhand are still confirmed by a moderator during the MVP
+  (heat can come from kilns or factories). `SATELLITE_INSIDE_REVIEW=false` switches this off for
+  the final product, leaving moderators only the near-border cases.
+- Points within `max(1 km, pixel size)` of the state line always go to a moderator.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET; IMD, USDMA, PWD, CWC and GSI

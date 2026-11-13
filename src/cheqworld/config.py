@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     firms_map_key: str = ""
     firms_sources: str = "VIIRS_SNPP_NRT,VIIRS_NOAA20_NRT,VIIRS_NOAA21_NRT"
     firms_day_range: int = 1
+    # MVP: a moderator confirms every satellite fire inside Uttarakhand (heat can be a kiln or a
+    # factory). Set false later so only near-border / uncertain detections are reviewed.
+    satellite_inside_review: bool = True
     gdelt_query: str = DEFAULT_GDELT_QUERY
 
     osrm_url: str = ""

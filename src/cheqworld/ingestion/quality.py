@@ -39,9 +39,12 @@ def assess(
     post_after_hours: float,
     source_review_reasons: list[str] | None = None,
     priority_hint: str | None = None,
+    review_outside_coverage: bool = True,
 ) -> tuple[QualityAssessment, ReviewState]:
     """source_review_reasons: a connector may ADD review reasons (never remove any).
-    priority_hint "low": the provider itself marked the item low confidence."""
+    priority_hint "low": the provider itself marked the item low confidence.
+    review_outside_coverage False: an item outside the coverage area is flagged but not sent to
+    a moderator (satellite detections clearly outside Uttarakhand)."""
     signals: list[Signal] = []
     review_reasons: list[str] = []
     authoritative = source.type in AUTHORITATIVE_TYPES
@@ -94,7 +97,8 @@ def assess(
     elif location.quality == "outside_coverage":
         signals.append(Signal(code="outside_coverage",
                               message="Location is outside the Uttarakhand coverage area."))
-        review_reasons.append("outside_coverage")
+        if review_outside_coverage:
+            review_reasons.append("outside_coverage")
 
     # --- Impact ---
     high_impact = any(taxonomy.is_high_impact(c.label) for c in categories)

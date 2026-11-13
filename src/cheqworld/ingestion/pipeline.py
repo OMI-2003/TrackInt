@@ -14,7 +14,7 @@ from cheqworld.core.enums import ReportType, SourceType
 from cheqworld.core.text import detect_script, guess_language, normalize_text
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, Engine, repo
-from cheqworld.geo.boundaries import BORDER_REASON
+from cheqworld.geo.boundaries import BORDER_REASON, INSIDE_CONFIRM_REASON
 from cheqworld.ingestion.cap import is_cap_message, link_cap_message
 from cheqworld.ingestion.dedupe import find_duplicate, find_nearby_detection
 from cheqworld.ingestion.location import resolve_location
@@ -97,8 +97,14 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
     # same fire are never displayed on their own (duplicates are hidden), so they add no task.
     source_reasons = [] if duplicate.method == "nearby_detection" \
         else list(raw.extra.get("review_reasons") or [])
-    if location.border_check in {"inside", "outside"}:  # the boundary check settled it
+    if location.border_check in {"inside", "outside"} and BORDER_REASON in source_reasons:
+        # The boundary check settled the border question.
         source_reasons = [r for r in source_reasons if r != BORDER_REASON]
+        if location.border_check == "inside" and s.satellite_inside_review:
+            source_reasons.append(INSIDE_CONFIRM_REASON)
+    # Satellite detections clearly outside Uttarakhand are stored but need no moderator (MVP
+    # covers Uttarakhand only); they are never displayed (alerts/service.py).
+    review_outside = not (satellite and location.border_check == "outside")
     quality, review = assess(
         source=raw.source,
         timestamps=raw.timestamps,
@@ -112,6 +118,7 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         now=now,
         post_after_hours=s.post_after_hours,
         source_review_reasons=source_reasons,
+        review_outside_coverage=review_outside,
         priority_hint=raw.extra.get("review_priority"),
     )
 
