@@ -58,3 +58,16 @@ models:
     approved: false
     downloaded: false
     advisory_only: true
+
+  - task: machine_translation
+    purpose: English version of Hindi/Indian-language reports for readers who need it (advisory)
+    model_id: "Helsinki-NLP/opus-mt-hi-en (tested, rejected); later candidate ai4bharat/indictrans2-indic-en-dist-200M"
+    modality: text
+    languages: "Hindi -> English (opus-mt); 22 Indian languages (IndicTrans2)"
+    licence: "Apache-2.0 (opus-mt); MIT (IndicTrans2, gated)"
+    hardware: "CPU"
+    limitations: "TESTED 16 Nov 2026: opus-mt kept 57% of facts and invented places; not used, deleted. Not in the MVP (docs/MODELS.md)."
+    local_dir: indictrans2-indic-en-dist-200M
+    approved: false
+    downloaded: false
+    advisory_only: true

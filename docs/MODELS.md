@@ -110,3 +110,17 @@ merges, counts as corroboration or publishes. Measured with `uv run cheqworld ev
 
 Remaining wrong links: near-identical wording about different things of the same type ("no
 electricity" vs "no water supply" in one town). A moderator dismisses them in seconds.
+
+## Translation - step 8D, 16 Nov 2026: not in the MVP
+
+Tested `Helsinki-NLP/opus-mt-hi-en` (Apache-2.0, 300 MB, rev a7d96a1) on 30 Hindi reports
+(`tests/fixtures/eval/translation_eval_v1.jsonl`, 110 facts such as place, hazard, road status,
+people hurt). Only 63/110 facts (57%) survived; it invented places ("उत्तरकाशी" -> "North
+Carolina"), garbled a road-closure notice and once produced an offensive word. Not usable; files
+deleted. `facebook/nllb-*` is non-commercial (CC-BY-NC) and was not considered.
+
+Decision (Omar): no machine translation in the MVP. Omar, the only moderator, reads Hindi and
+English; OCR, the category model and the same-event rule already work on Hindi; originals are
+always kept, so translation can be added later and run over all stored reports. Candidate for
+later: `ai4bharat/indictrans2-indic-en-dist-200M` (MIT, 913 MB, 22 Indian languages; gated -
+needs a Hugging Face account, `trust_remote_code` and IndicTransToolkit; test with the same file).

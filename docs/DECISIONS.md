@@ -129,6 +129,10 @@ stops for his answer. Choices made on that approval:
 - 8C "spot repeats": multilingual-e5-small was downloaded and tested on report pairs and added
   nothing over place + time + shared hazard type, so Omar chose the no-model rule and the e5
   files were deleted. Keyword rules gained Hinglish words and plural matching (taxonomy r3).
+- 8D translation: opus-mt-hi-en failed the fact test (57%, invented places) and was deleted.
+  No translation in the MVP (Omar reads Hindi + English; originals kept). IndicTrans2 later if
+  non-Hindi readers or other-language reports appear. Step 8 closed 16 Nov 2026 with two models
+  in use: Tesseract OCR and the mDeBERTa category model.
 
 ## Open items (need a decision or approval)
 
