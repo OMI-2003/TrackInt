@@ -314,6 +314,78 @@
         }
       }
     },
+    "/v1/risk/districts": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Rule-based risk level for every Uttarakhand district",
+        "operationId": "risk_districts_v1_risk_districts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/risk/point": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Risk level of the district containing a point",
+        "operationId": "risk_point_v1_risk_point_get",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "title": "Lat"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "title": "Lon"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/facilities/nearby": {
       "get": {
         "tags": [

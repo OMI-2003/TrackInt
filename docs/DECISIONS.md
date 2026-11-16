@@ -137,7 +137,10 @@ stops for his answer. Choices made on that approval:
 ## Scope additions approved by Omar (16 Nov 2026), after the frontend team's questions
 
 - Rules-based district risk level (High / Medium / Low with reasons) - the spec's P0 "risk
-  scoring, transparent rules first". Omar approves the exact rules before they are built.
+  scoring, transparent rules first". Rules approved by Omar and built 16 Nov 2026
+  (`config/alert_rules.yaml` -> `risk`, `risk/service.py`, `/v1/risk/districts`,
+  `/v1/risk/point`). Only displayable data counts: published incidents and sources listed in
+  SOURCES_USE_PERMITTED. Not a forecast; "low" never means safe.
 - Speech-to-text for voice reports in the MVP; moderate accuracy is acceptable. Whisper small,
   medium, large-v3-turbo and large-v3 were compared; large-v3-turbo kept as the best fit (best
   Hindi, ~8 s per note), the others deleted. It also transcribes the sound of videos.

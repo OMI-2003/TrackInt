@@ -1,6 +1,6 @@
 # Approved alert/display rules (decision 8). Changing this file changes what the public sees -
 # treat every change as requiring sign-off.
-version: "2026.11-r1"
+version: "2026.11-r2"   # r2 (16 Nov 2026): district risk levels
 
 # Items from these source types may be DISPLAYED (not verified) without moderator review, only if:
 #   - the source id is listed in SOURCES_USE_PERMITTED (written confirmation of reuse terms),
@@ -33,3 +33,23 @@ coverage_notice: >-
 facility_notice: >-
   Distances are straight-line unless a route is shown. Opening hours, availability and capacity
   are NOT known unless explicitly listed as verified. In an emergency call 112.
+
+# District risk level (approved by Omar 16 Nov 2026; spec: risk scoring, transparent rules
+# first). Uses only displayable data: published incidents and sources in SOURCES_USE_PERMITTED.
+risk:
+  window_hours: 24                 # incidents, satellite fires and earthquakes this recent count
+  official_warning_severity:       # CAP <severity> of an active warning for the district
+    Extreme: high
+    Severe: high
+    Moderate: medium
+  serious_categories: [landslide, flood, cloudburst, earthquake, fire, snow_avalanche, accident,
+                       medical_emergency]   # verified incident of these types -> high
+  earthquake_radius_km: 100        # epicentre within this distance of the district
+  earthquake_high_magnitude: 5.0
+  earthquake_medium_magnitude: 4.0
+  low_label: "No known alerts. This does NOT mean the area is safe."
+  stale_warning: "Official warning data is out of date or unavailable. Risk may be higher than shown."
+  notice: >-
+    Risk levels are rule-based summaries of the alerts CheqWorld currently holds, with the reasons
+    listed. They are not a forecast and never mean an area or route is safe. Check official
+    channels before travelling. In an emergency call 112.

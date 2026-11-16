@@ -1,0 +1,196 @@
+"""District risk level: transparent, rule-based (approved by Omar 16 Nov 2026).
+
+For each Uttarakhand district: HIGH, MEDIUM or LOW ("no known alerts"), always with the reasons
+and a freshness warning. Rules and numbers live in config/alert_rules.yaml (`risk:`):
+
+HIGH   - active official warning (CAP via SACHET) for the district with severity Extreme/Severe
+       - verified/updated/corrected published incident in the district within window_hours of a
+         serious category
+       - earthquake >= earthquake_high_magnitude within earthquake_radius_km of the district
+MEDIUM - active official warning with severity Moderate
+       - preliminary published incident, or a verified one of a lighter category, in the window
+       - satellite fire detection inside the district in the window
+       - earthquake >= earthquake_medium_magnitude within the radius
+LOW    - none of the above; never means safe
+
+Only displayable data is used: moderator-published incidents and items from sources listed in
+SOURCES_USE_PERMITTED (official warnings, satellite detections, earthquakes are labelled as such
+and are not verification). Not a forecast.
+"""
+
+from datetime import timedelta
+from typing import Any
+
+from sqlalchemy import and_, func, or_, select
+
+from cheqworld.config import Settings
+from cheqworld.config_files import AlertRules, SourceConfig
+from cheqworld.core.enums import LifecycleState
+from cheqworld.core.timeutil import utcnow
+from cheqworld.db import Conn, mock_clause
+from cheqworld.db import tables as t
+from cheqworld.db.types import geog_point
+from cheqworld.sources.service import source_statuses
+
+LEVELS = ("low", "medium", "high")
+VERIFIED_STATES = {LifecycleState.VERIFIED.value, LifecycleState.UPDATED.value,
+                   LifecycleState.CORRECTED.value}
+STATE = "Uttarakhand"
+
+
+def _rules(rules: AlertRules) -> dict[str, Any]:
+    return rules.raw["risk"]
+
+
+def _permitted(settings: Settings, source_ids: set[str]) -> list[str]:
+    return sorted(source_ids & set(settings.permitted_source_ids))
+
+
+def _districts_q():
+    b = t.admin_boundaries
+    return select(b.c.name, b.c.area).where(b.c.admin_level == 5, b.c.state_name == STATE)
+
+
+async def _official_warnings(conn: Conn, settings: Settings, cfg: dict) -> list[dict]:
+    """Current (latest in chain, not withdrawn, not expired) CAP warnings with their districts."""
+    permitted = _permitted(settings, {"sachet"})
+    if not permitted:
+        return []
+    e, r, c = t.events, t.raw_items, t.cap_messages
+    now = utcnow()
+    rows = await conn.execute(
+        select(r.c.id, r.c.expires_at, e.c.extra, e.c.is_mock, c.c.area)
+        .join(e, e.c.raw_item_id == r.c.id).join(c, c.c.raw_item_id == r.c.id)
+        .where(r.c.source_id.in_(permitted), c.c.superseded_by.is_(None),
+               c.c.withdrawn.is_(False), c.c.msg_type.in_(["Alert", "Update"]),
+               or_(r.c.expires_at.is_(None), r.c.expires_at > now),
+               mock_clause(e.c.is_mock, settings.mock_mode)))
+    out = []
+    for row in rows:
+        extra = row.extra or {}
+        level = cfg["official_warning_severity"].get(extra.get("severity") or "")
+        if not level:
+            continue
+        out.append({"id": row.id, "level": level, "districts": set(
+                        extra.get("affected_districts") or []),
+                    "state_wide": extra.get("area_scope") == "state",
+                    "has_area": row.area is not None,
+                    "text": f"Official warning by {extra.get('sender') or 'NDMA SACHET'}: "
+                            f"{extra.get('event') or 'warning'} ({extra.get('severity')})",
+                    "until": row.expires_at, "is_mock": row.is_mock})
+    return out
+
+
+async def _area_districts(conn: Conn, raw_item_id: str) -> set[str]:
+    b, c = t.admin_boundaries, t.cap_messages
+    rows = await conn.execute(
+        select(b.c.name).join(c, func.ST_Intersects(b.c.area, c.c.area))
+        .where(c.c.raw_item_id == raw_item_id, b.c.admin_level == 5, b.c.state_name == STATE))
+    return set(rows.scalars())
+
+
+async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
+                        registry: dict[str, SourceConfig]) -> dict[str, Any]:
+    cfg = _rules(rules)
+    now = utcnow()
+    since = now - timedelta(hours=float(cfg["window_hours"]))
+    districts = {row.name: [] for row in await conn.execute(_districts_q())}
+    b = t.admin_boundaries
+
+    def add(district: str, level: str, kind: str, text: str, **extra: Any) -> None:
+        if district in districts:
+            districts[district].append({"level": level, "kind": kind, "text": text, **extra})
+
+    # 1. Official warnings
+    for w in await _official_warnings(conn, settings, cfg):
+        names = set(districts) if w["state_wide"] else set(w["districts"])
+        if not names and w["has_area"]:
+            names = await _area_districts(conn, w["id"])
+        for name in names:
+            add(name, w["level"], "official_warning", w["text"], id=w["id"],
+                until=w["until"], is_mock=w["is_mock"])
+
+    # 2. Moderator-published incidents
+    i = t.incidents
+    rows = await conn.execute(
+        select(i.c.id, i.c.title, i.c.state, i.c.categories, i.c.updated_at, i.c.is_mock,
+               b.c.name.label("district"))
+        .join(b, and_(b.c.admin_level == 5, b.c.state_name == STATE,
+                      func.ST_Covers(b.c.area, i.c.location)))
+        .where(i.c.published.is_(True), i.c.updated_at >= since,
+               i.c.state.in_([s for s in (*VERIFIED_STATES, LifecycleState.PRELIMINARY.value)]),
+               mock_clause(i.c.is_mock, settings.mock_mode)))
+    serious = set(cfg["serious_categories"])
+    for row in rows:
+        verified = row.state in VERIFIED_STATES
+        level = "high" if verified and serious & set(row.categories or []) else "medium"
+        word = "Verified" if verified else "Preliminary (not yet verified)"
+        add(row.district, level, "incident", f"{word} incident: {row.title}", id=row.id,
+            at=row.updated_at, is_mock=row.is_mock)
+
+    e, r = t.events, t.raw_items
+    # 3. Satellite fire detections inside a district (labelled: not ground-confirmed)
+    sat = _permitted(settings, {"nasa_firms"})
+    if sat:
+        rows = await conn.execute(
+            select(e.c.location_district, func.count().label("n"),
+                   func.max(func.coalesce(r.c.event_time, r.c.received_at)).label("last"))
+            .join(r, r.c.id == e.c.raw_item_id)
+            .where(r.c.source_id.in_(sat), e.c.location_border_check == "inside",
+                   e.c.location_district.isnot(None), e.c.duplicate_of.is_(None),
+                   func.coalesce(r.c.event_time, r.c.received_at) >= since,
+                   mock_clause(e.c.is_mock, settings.mock_mode))
+            .group_by(e.c.location_district))
+        for row in rows:
+            add(row.location_district, "medium", "satellite_fire",
+                f"{row.n} satellite fire detection(s), not ground-confirmed", at=row.last)
+
+    # 4. Earthquakes near a district
+    quakes = _permitted(settings, {"usgs_earthquakes"})
+    if quakes:
+        mag = e.c.extra["magnitude"].as_float()
+        radius_m = float(cfg["earthquake_radius_km"]) * 1000
+        rows = await conn.execute(
+            select(b.c.name, e.c.id, mag.label("mag"), e.c.extra["place"].as_string().label(
+                   "place"), func.coalesce(r.c.event_time, r.c.received_at).label("at"))
+            .join(r, r.c.id == e.c.raw_item_id)
+            .join(b, and_(b.c.admin_level == 5, b.c.state_name == STATE,
+                          func.ST_DWithin(b.c.area, e.c.location, radius_m)))
+            .where(r.c.source_id.in_(quakes), e.c.duplicate_of.is_(None),
+                   func.coalesce(r.c.event_time, r.c.received_at) >= since,
+                   mag >= float(cfg["earthquake_medium_magnitude"]),
+                   mock_clause(e.c.is_mock, settings.mock_mode)))
+        for row in rows:
+            level = "high" if row.mag >= float(cfg["earthquake_high_magnitude"]) else "medium"
+            add(row.name, level, "earthquake",
+                f"Earthquake M{row.mag:.1f} ({row.place}), reported by USGS, not verified",
+                id=row.id, at=row.at)
+
+    statuses = await source_statuses(conn, settings, registry)
+    sachet = next((s for s in statuses if s["id"] == "sachet"), None)
+    warnings = []
+    if "sachet" not in settings.permitted_source_ids:
+        warnings.append("Official warnings (SACHET) are not permitted for display, so they are "
+                        "not counted. Risk may be higher than shown.")
+    elif not sachet or sachet["freshness"] != "fresh":
+        warnings.append(cfg["stale_warning"])
+
+    result = []
+    for name in sorted(districts):
+        reasons = sorted(districts[name], key=lambda x: -LEVELS.index(x["level"]))
+        level = reasons[0]["level"] if reasons else "low"
+        result.append({"district": name, "level": level,
+                       "summary": cfg["low_label"] if level == "low" else
+                       f"{level.upper()}: " + "; ".join(x["text"] for x in reasons[:3]),
+                       "reasons": reasons})
+    return {"generated_at": now, "rules_version": rules.version,
+            "notice": " ".join(cfg["notice"].split()), "warnings": warnings,
+            "window_hours": cfg["window_hours"], "districts": result, "sources": statuses}
+
+
+async def district_at(conn: Conn, lat: float, lon: float) -> str | None:
+    b = t.admin_boundaries
+    return (await conn.execute(
+        select(b.c.name).where(b.c.admin_level == 5, b.c.state_name == STATE,
+                               func.ST_Covers(b.c.area, geog_point(lat, lon))).limit(1)
+    )).scalar_one_or_none()

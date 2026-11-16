@@ -18,6 +18,7 @@ from cheqworld.geo.routing import (
     osrm_routes,
     waypoint_warnings,
 )
+from cheqworld.risk.service import district_at, district_risk
 from cheqworld.sources.service import source_statuses
 
 router = APIRouter(prefix="/v1", tags=["public"])
@@ -33,6 +34,26 @@ async def alerts(engine: DB, settings: SettingsDep, rules: Rules, registry: Regi
 async def sources(engine: DB, settings: SettingsDep, registry: Registry):
     async with engine.connect() as conn:
         return await source_statuses(conn, settings, registry)
+
+
+@router.get("/risk/districts", summary="Rule-based risk level for every Uttarakhand district")
+async def risk_districts(engine: DB, settings: SettingsDep, rules: Rules, registry: Registry):
+    async with engine.connect() as conn:
+        return await district_risk(conn, settings, rules, registry)
+
+
+@router.get("/risk/point", summary="Risk level of the district containing a point")
+async def risk_point(engine: DB, settings: SettingsDep, rules: Rules, registry: Registry,
+                     lat: float = Query(..., ge=-90, le=90),
+                     lon: float = Query(..., ge=-180, le=180)):
+    async with engine.connect() as conn:
+        name = await district_at(conn, lat, lon)
+        risk = await district_risk(conn, settings, rules, registry)
+    district = next((d for d in risk["districts"] if d["district"] == name), None)
+    return {"generated_at": risk["generated_at"], "notice": risk["notice"],
+            "warnings": risk["warnings"], "district": district,
+            "note": None if district else "This point is outside Uttarakhand (or the district "
+                                          "boundaries are not loaded); no risk level."}
 
 
 @router.get("/facilities/nearby", summary="Nearby hospitals, police, fire, shelters (response)")

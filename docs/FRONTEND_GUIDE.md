@@ -154,7 +154,41 @@ see section 7).
 
 `GET /v1/sources` returns the same `sources` list on its own (for a "data status" screen).
 
-### 3.4 Nearby help – `GET /v1/facilities/nearby`
+### 3.4 District risk – `GET /v1/risk/districts` and `GET /v1/risk/point?lat=&lon=`
+
+A rule-based level for each of the 13 Uttarakhand districts, for a coloured district map or a
+"how risky is it here?" card. `/v1/risk/point` returns the district that contains the point
+(or `"district": null` outside Uttarakhand).
+
+```json
+{
+  "generated_at": "2026-11-16T12:31:05Z",
+  "rules_version": "2026.11-r2",
+  "notice": "Risk levels are rule-based summaries of the alerts CheqWorld currently holds, with the reasons listed. They are not a forecast and never mean an area or route is safe. Check official channels before travelling. In an emergency call 112.",
+  "warnings": ["Official warning data is out of date or unavailable. Risk may be higher than shown."],
+  "window_hours": 24,
+  "districts": [
+    {"district": "Almora", "level": "medium",
+     "summary": "MEDIUM: 1 satellite fire detection(s), not ground-confirmed",
+     "reasons": [{"level": "medium", "kind": "satellite_fire",
+                  "text": "1 satellite fire detection(s), not ground-confirmed", "at": "…"}]},
+    {"district": "Bageshwar", "level": "low",
+     "summary": "No known alerts. This does NOT mean the area is safe.", "reasons": []}
+  ],
+  "sources": ["…"]
+}
+```
+
+- `level`: `high`, `medium` or `low`. **Show `summary` and the `reasons`, not only a colour.**
+  `low` always means "no known alerts", never "safe".
+- Show `notice` and every entry in `warnings` (e.g. stale official data).
+- `reasons[].kind`: `official_warning` (with `until`), `incident` (published by a moderator),
+  `satellite_fire`, `earthquake`. Rules: HIGH = Extreme/Severe official warning, a verified
+  serious incident in the last 24 h, or an earthquake M5+ within 100 km; MEDIUM = Moderate
+  warning, a preliminary or lighter incident, a satellite fire in the district, or an
+  earthquake M4–4.9 within 100 km.
+
+### 3.5 Nearby help – `GET /v1/facilities/nearby`
 
 Parameters: `lat`, `lon` (required), `kinds` (comma list of `hospital`, `clinic`, `police`,
 `fire_station`, `shelter`, `pharmacy`, `assembly_point`), `radius_m` (default 20,000, max
@@ -190,9 +224,9 @@ GET /v1/facilities/nearby?lat=30.3165&lon=78.0322&kinds=hospital,police&limit=3
 ```
 
 Results are ordered by `rank` (kind you asked for first, then distance). For a real route to
-one of them, call 3.6.
+one of them, call 3.7.
 
-### 3.5 Place search – `GET /v1/geo/resolve?q=…`
+### 3.6 Place search – `GET /v1/geo/resolve?q=…`
 
 For a place box or to centre the map. `q` is 2–100 characters, English or Hindi; matches the
 start of names. Uttarakhand places only.
@@ -213,7 +247,7 @@ start of names. Uttarakhand places only.
 
 When `ambiguous` is true, **let the user choose** (show the `district`).
 
-### 3.6 Route – `POST /v1/routes`
+### 3.7 Route – `POST /v1/routes`
 
 ```json
 {"origin_lat": 30.3245, "origin_lon": 78.0322, "dest_lat": 30.1086, "dest_lon": 78.2676,
@@ -331,6 +365,10 @@ Show `reasons` in plain words (e.g. `timing_unclear` = "time of the event is unc
  "title": "Landslide blocks Badrinath highway near Joshimath", "notes": "Two matching reports"}
 ```
 → `{"task_id": "…", "decision": "create_incident", "incident_id": "a59828632ec0465597f80a3d57a929fd"}`
+
+If the event's timing is `UNCLEAR`, `create_incident` answers `409 "Set timing_override
+(PRE/LIVE/POST) before creating an incident."`: ask the moderator whether it is expected,
+happening now or over, and send `timing_override`.
 
 **5. Publish** – `POST /v1/incidents/{incident_id}/publish` → it appears in `/v1/alerts` as
 *"Preliminary - reported and under moderator review. Not yet verified."*
