@@ -197,3 +197,26 @@ def test_cli_prints_one_clear_line_instead_of_a_traceback():
     assert proc.stderr.strip().startswith("gdelt: run failed - Source 'gdelt' is disabled")
     assert proc.stdout == ""
     assert "\n" not in proc.stderr.strip()  # exactly one line
+
+
+@pytest.mark.anyio
+async def test_newest_file_listed_but_not_uploaded_yet_does_not_fail_the_run():
+    """Seen live 16 Nov 2026: lastupdate.txt named 20261116120000.gkg.csv.zip, which answered
+    404 for several minutes. The other stream must still be read and the poll must not fail."""
+    mock = render_fixture((FIXTURES_DIR / "gdelt_gkg_mock.tsv").read_text(encoding="utf-8"), NOW)
+    english = mock.replace("MOCK: ", "").replace("mock-", "real-")
+    seen: list[str] = []
+    real = _server(english, english, seen)
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("/20261116054500.gkg.csv.zip"):
+            seen.append("newest-404")
+            return httpx.Response(404)
+        return real(req)
+
+    state = FakeState()
+    async with _client(handler) as client:
+        items = await GdeltConnector().fetch_live(client, Settings(_env_file=None), NOW, state)
+    assert len(items) == 2  # from the translation stream
+    assert state.notes["gdelt_newest_not_yet_available"] == 1
+    assert not any(u.endswith("/20261116054500.gkg.csv.zip") for u in state.remembered)

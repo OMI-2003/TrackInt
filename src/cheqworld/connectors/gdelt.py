@@ -216,9 +216,13 @@ class GdeltConnector(Connector):
                 if state and await state.has_fetched(file.url):
                     continue
                 r = await client.get(file.url)
-                if r.status_code == 404 and file.md5 is None:  # an older slot GDELT skipped
+                if r.status_code == 404:
+                    # Older slot: GDELT skipped it. Newest file: the index sometimes lists it a
+                    # little before it is uploaded. Either way read the other files now; a file
+                    # not stored is not remembered, so the next poll tries it again.
                     if state:
-                        state.report("gdelt_missing_files", 1)
+                        state.report("gdelt_missing_files" if file.md5 is None
+                                     else "gdelt_newest_not_yet_available", 1)
                     continue
                 r.raise_for_status()
                 if len(r.content) > MAX_ZIP_BYTES:
