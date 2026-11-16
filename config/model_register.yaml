@@ -23,10 +23,10 @@ models:
     purpose: Find reports describing the same event with different wording (advisory)
     model_id: intfloat/multilingual-e5-small
     modality: text
-    languages: "~100 languages incl. Hindi (verify on model card)"
-    licence: "MIT (verify)"
-    hardware: "CPU; ~0.5 GB disk/RAM (verify)"
-    limitations: "Similarity is not proof of the same event; combine with time/location. Weak on Garhwali/Kumaoni."
+    languages: "~100 languages incl. Hindi (model card, checked 16 Nov 2026)"
+    licence: "MIT (checked 16 Nov 2026)"
+    hardware: "CPU; 486 MB"
+    limitations: "TESTED 16 Nov 2026 AND NOT USED: measures topic, not event; added nothing over place + time + shared hazard category (docs/MODELS.md). Files deleted."
     local_dir: multilingual-e5-small
     approved: false
     downloaded: false

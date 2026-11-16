@@ -1,0 +1,16 @@
+{"a": "Landslide near Gaurikund, Kedarnath route closed", "b": "गौरीकुंड के पास भूस्खलन, केदारनाथ मार्ग बंद", "same": true, "kind": "same place"}
+{"a": "Gaurikund mein pahad toot gaya, yatra rok di gayi", "b": "Landslide near Gaurikund, Kedarnath route closed", "same": true, "kind": "same place"}
+{"a": "Fire broke out in the pine forest near Ranikhet", "b": "रानीखेत के पास चीड़ के जंगल में आग लगी", "same": true, "kind": "same place"}
+{"a": "Houses in Dharali flooded after the Kheer Ganga overflowed", "b": "Kheer Ganga flood hits Dharali market, shops under water", "same": true, "kind": "same place"}
+{"a": "Truck fell into the gorge on the Tanakpur road, driver injured", "b": "टनकपुर मार्ग पर ट्रक खाई में गिरा, चालक घायल", "same": true, "kind": "same place"}
+{"a": "Tremors felt in Pithoragarh at 3 am", "b": "पिथौरागढ़ में रात 3 बजे भूकंप के झटके", "same": true, "kind": "same place"}
+{"a": "Heavy snowfall cut off Munsiyari", "b": "Munsiyari road closed due to snow, village cut off", "same": true, "kind": "same place"}
+{"a": "Power and phone lines down in Chamoli since yesterday", "b": "Chamoli mein kal se bijli aur network band hai", "same": true, "kind": "same place"}
+{"a": "Landslide near Gaurikund, Kedarnath route closed", "b": "Pilgrims stuck in long queue at Gaurikund for darshan", "same": false, "kind": "same place"}
+{"a": "Fire broke out in the pine forest near Ranikhet", "b": "Heavy hailstorm damaged crops near Ranikhet", "same": false, "kind": "same place"}
+{"a": "Houses in Dharali flooded after the Kheer Ganga overflowed", "b": "Road to Dharali repaired and reopened today", "same": false, "kind": "same place"}
+{"a": "Truck fell into the gorge on the Tanakpur road, driver injured", "b": "Robbery at a petrol pump on the Tanakpur road", "same": false, "kind": "same place"}
+{"a": "Tremors felt in Pithoragarh at 3 am", "b": "Landslide on the Pithoragarh-Dharchula road", "same": false, "kind": "same place"}
+{"a": "Heavy snowfall cut off Munsiyari", "b": "Tourists enjoy fresh snow in Munsiyari, hotels full", "same": false, "kind": "same place"}
+{"a": "Power and phone lines down in Chamoli since yesterday", "b": "Forest fire spreading near Chamoli town", "same": false, "kind": "same place"}
+{"a": "पिथौरागढ़ में रात 3 बजे भूकंप के झटके", "b": "पिथौरागढ़ में भारी बारिश से नाले उफान पर", "same": false, "kind": "same place"}

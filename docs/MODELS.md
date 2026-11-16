@@ -17,7 +17,7 @@ Register: [`config/model_register.yaml`](../config/model_register.yaml). Status:
 
 | Task | Proposed model (not downloaded) | Fallback in use now |
 |---|---|---|
-| Similar reports with different wording | `intfloat/multilingual-e5-small` | Exact hash + trigram Jaccard |
+| Similar reports with different wording | **Tested 16 Nov 2026, not used:** `intfloat/multilingual-e5-small` added nothing (see below) | Exact hash + trigram Jaccard, plus "possibly the same event" links: place + time + shared hazard type |
 | Hazard category from multilingual text | **Downloaded 16 Nov 2026, off until approved:** `MoritzLaurer/mDeBERTa-v3-base-mnli-xnli` (zero-shot, multi-label) | English/Hindi keyword rules |
 | Voice notes / video audio | `Systran/faster-whisper-small` (only if voice input is enabled) | Original audio sent to moderators |
 | OCR | **In use since 16 Nov 2026:** Tesseract 5.5.4 + tessdata_best 4.1.0 (`hin`, `eng`) | Switched off (`OCR_ENABLED=false`): original image sent to moderators |
@@ -77,7 +77,36 @@ Measured with `uv run cheqworld eval-categories` (evaluation only, never trainin
 | | **keywords + model top-1 ≥ 0.9** | **0.95** | **0.50** | **0.66** | **0/4** |
 
 Adding every label above a threshold was much worse (precision 0.3-0.6): the model ticks
-several related categories. Known gaps: Hinglish in Latin script (F1 0 for both methods: add
-Hinglish keywords), plural forms missed by the keyword rules ("tremors"). The test sets were
+several related categories.
+
+After the keyword fixes of step 8C (Hinglish words, plurals; taxonomy r3), held-out set:
+keywords alone precision 0.94 / recall 0.45 / F1 0.61; keywords + model top-1 0.93 / 0.66 /
+**F1 0.77**, no false alarms. Hinglish F1 0 -> 0.83 (optimistic: the Hinglish words were chosen
+after seeing the test sentences; measure again on real reports). The test sets were
 written by Claude from typical report styles; replace/extend them with real moderator-checked
 reports when available.
+
+## "Possibly the same event" - step 8C, 16 Nov 2026 (no model)
+
+Tested `intfloat/multilingual-e5-small` (MIT, 118M parameters, rev 614241f) on labelled report
+pairs (`tests/fixtures/eval/similar_pairs_v1.jsonl`, 20 same / 18 different;
+`similar_pairs_v2_holdout.jsonl`, 8 / 8, same place). Its cosine similarities were all between
+0.77 and 0.97: it measures topic, not event ("No electricity in Haldwani" vs "No water supply in
+Haldwani" 0.97; "Snowfall closed the road to Auli" vs "... to Munsiyari" 0.95). Inside the
+place/time window, "shared hazard category" alone gave exactly the same results as "shared
+category + e5 similarity >= 0.84", and a higher e5 threshold only lost links. Decision (Omar):
+no model; the 486 MB e5 files were deleted.
+
+Rule used (`ingestion/same_event.py`): a report from people or news is linked to earlier
+original events within `DUPLICATE_WINDOW_HOURS` (48) and `DUPLICATE_RADIUS_M` (5 km) that share
+a hazard category. Shown as `event.extra.possible_same_events` + an info signal; never hides,
+merges, counts as corroboration or publishes. Measured with `uv run cheqworld eval-same-event`:
+
+| Pairs (in window) | Same event found | Wrong links |
+|---|---|---|
+| v1, keywords + model | 16/20 | 2/11 |
+| **v2 held-out, keywords + model** | **7/8** | **0/8** |
+| v2 held-out, keywords only | 5/8 | 0/8 |
+
+Remaining wrong links: near-identical wording about different things of the same type ("no
+electricity" vs "no water supply" in one town). A moderator dismisses them in seconds.

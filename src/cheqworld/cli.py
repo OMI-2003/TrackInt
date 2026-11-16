@@ -135,6 +135,8 @@ def main() -> None:
     p.add_argument("--file", type=Path,
                    default=PROJECT_ROOT / "tests" / "fixtures" / "eval" / "category_eval_v1.jsonl")
     p.add_argument("--thresholds", default="0.5,0.6,0.7,0.8,0.9")
+    sub.add_parser("eval-same-event",
+                   help="Measure 'possibly the same event' links on labelled report pairs")
     p = sub.add_parser("run-connector", help="Run one connector once")
     p.add_argument("source_id")
     p.add_argument("--mock", action="store_true", help="Use bundled mock fixtures (no network)")
@@ -197,6 +199,26 @@ def main() -> None:
         thresholds = [float(t) for t in args.thresholds.split(",")]
         print(json.dumps(evaluate(rows, load_taxonomy(settings.config_dir), scores, thresholds),
                          indent=2, ensure_ascii=False))
+        return
+    if args.command == "eval-same-event":
+        from cheqworld.classification.evaluate import evaluate_same_event, load_rows
+        from cheqworld.classification.keywords import suggest_categories
+        from cheqworld.classification.zero_shot import get_category_model, merge_model_suggestion
+
+        taxonomy = load_taxonomy(settings.config_dir)
+        model = get_category_model(settings)  # used if CATEGORY_MODEL_ENABLED, as in the pipeline
+
+        def categories(text: str) -> set[str]:
+            cats = suggest_categories(text, taxonomy)
+            if model:
+                cats = merge_model_suggestion(cats, model.scores(text), taxonomy,
+                                              settings.category_model_threshold)
+            return {c.label for c in cats} - {taxonomy.fallback}
+
+        folder = PROJECT_ROOT / "tests" / "fixtures" / "eval"
+        print(json.dumps({name: evaluate_same_event(load_rows(folder / name), categories)
+                          for name in ("similar_pairs_v1.jsonl",
+                                       "similar_pairs_v2_holdout.jsonl")}, indent=2))
         return
     if args.command == "run-connector":
         import httpx

@@ -25,7 +25,9 @@ from cheqworld.ingestion.cap import is_cap_message, link_cap_message
 from cheqworld.ingestion.dedupe import find_duplicate, find_nearby_detection
 from cheqworld.ingestion.location import resolve_location
 from cheqworld.ingestion.quality import assess
+from cheqworld.ingestion.same_event import LINKABLE_SOURCES, find_possible_same_events
 from cheqworld.ingestion.timing import classify_timing
+from cheqworld.schemas.common import Signal
 from cheqworld.schemas.records import Event, EventText, ProcessingInfo, RawItem, ReviewTask
 
 
@@ -137,6 +139,23 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         priority_hint=raw.extra.get("review_priority"),
     )
 
+    # Advisory "possibly the same event" links (place + time + shared hazard type, no model).
+    same_events: list[dict] = []
+    if (not duplicate.duplicate_of and location.point
+            and str(raw.source.type) in LINKABLE_SOURCES):
+        same_events = await find_possible_same_events(
+            conn, point=location.point, received_at=raw.timestamps.received_at,
+            labels={c.label for c in categories} - {ctx.taxonomy.fallback},
+            is_mock=raw.is_mock, window_hours=s.duplicate_window_hours,
+            radius_m=s.duplicate_radius_m)
+        if same_events:
+            quality.signals.append(Signal(
+                code="possible_same_event", severity="info",
+                message=f"Possibly the same event as {len(same_events)} earlier report(s) "
+                        f"within {s.duplicate_window_hours:g} h and "
+                        f"{s.duplicate_radius_m / 1000:g} km with the same hazard type. "
+                        "A moderator decides."))
+
     event = Event(
         raw_item_id=raw.id,
         source=raw.source,
@@ -158,7 +177,8 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         processing=ProcessingInfo(pipeline_version=PIPELINE_VERSION,
                                   taxonomy_version=ctx.taxonomy.version, processed_at=now,
                                   model_versions=model_versions),
-        extra={k: v for k, v in raw.extra.items() if k != "raw_xml"},
+        extra={**{k: v for k, v in raw.extra.items() if k != "raw_xml"},
+               **({"possible_same_events": same_events} if same_events else {})},
     )
 
     task: ReviewTask | None = None

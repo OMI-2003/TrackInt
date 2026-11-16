@@ -48,7 +48,9 @@ def load_taxonomy(config_dir: Path) -> Taxonomy:
             id=c["id"],
             group=c.get("group", "other"),
             high_impact=bool(c.get("high_impact", False)),
-            keywords_en=tuple(nfc(k) for k in c.get("keywords", {}).get("en", [])),
+            # Latin-script keywords: English plus Hinglish (Hindi written in Latin letters).
+            keywords_en=tuple(nfc(k) for k in (c.get("keywords", {}).get("en", [])
+                                              + c.get("keywords", {}).get("hinglish", []))),
             keywords_hi=tuple(nfc(k) for k in c.get("keywords", {}).get("hi", [])),
         )
         for c in data.get("categories", [])

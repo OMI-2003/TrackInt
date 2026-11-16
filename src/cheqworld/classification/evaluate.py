@@ -58,3 +58,17 @@ def evaluate(rows: list[dict], taxonomy: Taxonomy, model_scores: list[dict[str, 
         out[f"keywords+model>={t}"] = score(rows, [a | b for a, b in zip(kw, model,
                                                                         strict=True)])
     return out
+
+
+def evaluate_same_event(rows: list[dict], categories) -> dict[str, Any]:
+    """Report pairs assumed to be in the same place and time window ("other place" pairs are
+    left out: the place filter removes them). Linked = the two share a hazard category."""
+    rows = [r for r in rows if r["same"] or "other place" not in r["kind"]]
+    found = wrong = 0
+    for r in rows:
+        linked = bool(categories(r["a"]) & categories(r["b"]))
+        found += linked and r["same"]
+        wrong += linked and not r["same"]
+    pos = sum(r["same"] for r in rows)
+    return {"pairs": len(rows), "same_event_found": f"{found}/{pos}",
+            "wrong_links": f"{wrong}/{len(rows) - pos}"}

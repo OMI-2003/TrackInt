@@ -125,7 +125,10 @@ stops for his answer. Choices made on that approval:
 - 8B category model approved for download and testing (Omar asked for a fit check first):
   mDeBERTa-v3-base-mnli-xnli, zero-shot in multi-label mode, advisory only (adds the top label
   >= 0.9; never changes review/priority). Switched on only after Omar sees the measured
-  results (docs/MODELS.md).
+  results (docs/MODELS.md). Switched on by Omar after seeing them (CATEGORY_MODEL_ENABLED=true).
+- 8C "spot repeats": multilingual-e5-small was downloaded and tested on report pairs and added
+  nothing over place + time + shared hazard type, so Omar chose the no-model rule and the e5
+  files were deleted. Keyword rules gained Hinglish words and plural matching (taxonomy r3).
 
 ## Open items (need a decision or approval)
 

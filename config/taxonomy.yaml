@@ -1,7 +1,8 @@
 # Versioned incident taxonomy (hierarchical: group -> category).
 # Keyword rules give ADVISORY category suggestions only. Moderators confirm labels.
-# English keywords match on word boundaries; Hindi (Devanagari) keywords match as substrings.
-version: "2026.11-r2"
+# English and Hinglish (Hindi written in Latin letters) keywords match on word boundaries, plurals
+# included ("tremor" also matches "tremors"); Hindi (Devanagari) keywords match as substrings.
+version: "2026.11-r3"   # r3 (16 Nov 2026): Hinglish keywords, plural matching
 fallback_category: other
 categories:
   - id: heavy_rain
@@ -10,6 +11,7 @@ categories:
     keywords:
       en: [heavy rain, heavy rainfall, downpour, torrential, red alert, orange alert]
       hi: [भारी बारिश, भारी वर्षा, मूसलाधार, रेड अलर्ट, ऑरेंज अलर्ट]
+      hinglish: [tez baarish, tez barish, bhari baarish, bhari barish, bhaari baarish, lagatar baarish, lagataar baarish, moosladhar]
   # r2 (12 Nov 2026): the most frequent official Uttarakhand nowcast (IMD / SDMA via SACHET).
   # Normal priority because it is so frequent; moderators can still escalate.
   - id: thunderstorm_lightning
@@ -19,75 +21,88 @@ categories:
       en: [thunderstorm, thunderstorms, thundershower, thunder, lightning, gusty wind,
            gusty winds, squall, hailstorm]
       hi: [गर्जन, आकाशीय बिजली, वज्रपात, झोंकेदार हवा, तड़ित, ओलावृष्टि]
+      hinglish: [aandhi, andhi toofan, toofan, bijli giri, bijli gir, bijli girne]
   - id: cloudburst
     group: weather
     high_impact: true
     keywords:
       en: [cloudburst, cloud burst]
       hi: [बादल फटा, बादल फटने, बादल फटना]
+      hinglish: [baadal phata, badal phata, baadal phat, badal phat, badal fata, baadal fata]
   - id: flood
     group: weather
     high_impact: true
     keywords:
       en: [flood, flooding, flash flood, inundated, waterlogging, river swell, overflowing]
       hi: [बाढ़, सैलाब, उफान, जलभराव, जलस्तर]
+      hinglish: [baadh, sailaab, paani bhar gaya, pani bhar gaya, paani ghus, pani ghus, nadi ufan, ufaan]
   - id: snow_avalanche
     group: weather
     high_impact: true
     keywords:
       en: [avalanche, heavy snowfall, snowfall, blizzard]
       hi: [हिमस्खलन, बर्फबारी, हिमपात]
+      hinglish: [barf, barfbari, barfbaari, himskhalan]
   - id: landslide
     group: geological
     high_impact: true
     keywords:
       en: [landslide, landslip, mudslide, debris, rockfall, boulders, slope collapse]
       hi: [भूस्खलन, मलबा, चट्टान, पत्थर गिर, भू-धंसाव, भूधंसाव]
+      hinglish: [malba, malwa, bhuskhalan, bhooskhalan, pahad gir, pahad toot, pahad khisak, patthar gir, chattan gir]
   - id: earthquake
     group: geological
     high_impact: true
     keywords:
       en: [earthquake, tremor, quake, seismic]
       hi: [भूकंप, भूकम्प, झटके]
+      hinglish: [bhukamp, bhookamp, bhukump, jhatke, dharti hil]
   - id: fire
     group: fire
     high_impact: true
     keywords:
       en: [fire, forest fire, wildfire, blaze, smoke, burning, possible fire, thermal anomaly]
       hi: [आग, जंगल की आग, वनाग्नि, धुआं, धुआँ]
+      hinglish: [aag, dhuan, dhuaan, jangal jal, jungle jal]
   - id: road_blockage
     group: transport
     high_impact: false
     keywords:
       en: [road blocked, road closed, road block, highway closed, traffic jam, stranded, route closed, diversion]
       hi: [सड़क बंद, मार्ग बंद, रास्ता बंद, हाईवे बंद, जाम, अवरुद्ध, फंसे, फँसे]
+      hinglish: [road band, road bandh, raasta band, rasta band, sadak band, marg band, jam laga]
   - id: accident
     group: transport
     high_impact: true
     keywords:
       en: [accident, crash, collision, vehicle fell, gorge, overturned]
       hi: [दुर्घटना, हादसा, खाई में गिर, पलट]
+      hinglish: [durghatna, khai mein gir, khaai mein gir, takkar, palat gayi, palat gaya]
   - id: crime
     group: security
     high_impact: true
     keywords:
       en: [crime, theft, robbery, assault, attack, shooting, stabbing]
       hi: [अपराध, चोरी, लूट, हमला, मारपीट]
+      hinglish: [chori, lootpat, maarpeet, hatya]
   - id: protest
     group: security
     high_impact: false
     keywords:
       en: [protest, agitation, strike, bandh, blockade, demonstration]
       hi: [धरना, प्रदर्शन, आंदोलन, बंद का आह्वान, हड़ताल, चक्का जाम]
+      hinglish: [dharna, andolan, virodh, pradarshan, chakka jam]
   - id: infrastructure_outage
     group: infrastructure
     high_impact: false
     keywords:
       en: [power cut, power outage, no electricity, bridge collapsed, bridge damaged, water supply, network down]
       hi: [बिजली गुल, बिजली नहीं, पुल टूटा, पुल बहा, पानी की आपूर्ति, नेटवर्क नहीं]
+      hinglish: [bijli nahi, bijli gul, light nahi, light gayi, network nahi, paani nahi aa, pul toot, pul tut]
   - id: medical_emergency
     group: health
     high_impact: true
     keywords:
       en: [injured, casualties, dead, missing, ambulance, medical emergency, rescue]
       hi: [घायल, मृत, लापता, एंबुलेंस, बचाव]
+      hinglish: [ghayal, laapata, lapata, jakhmi, zakhmi]

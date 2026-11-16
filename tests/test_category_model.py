@@ -87,8 +87,9 @@ def test_real_model_scores_every_category():
 
 @needs_model
 def test_measured_quality_on_the_held_out_set_does_not_drop():
-    """Keywords + model top-1 >= 0.9 measured 16 Nov 2026: precision 0.95, recall 0.50,
-    F1 0.66 vs keywords alone F1 0.45, no false alarms on the 4 non-hazard sentences."""
+    """Keywords + model top-1 >= 0.9 on the held-out set, 16 Nov 2026: first 0.95 / 0.50 /
+    F1 0.66; after the Hinglish + plural keyword fixes (taxonomy r3) precision 0.93, recall 0.66,
+    F1 0.77 vs keywords alone F1 0.61; no false alarms on the 4 non-hazard sentences."""
     settings = Settings(_env_file=None, category_model_enabled=True)
     model = zero_shot.get_category_model(settings)
     rows = load_rows(EVAL / "category_eval_v2_holdout.jsonl")
@@ -99,7 +100,7 @@ def test_measured_quality_on_the_held_out_set_does_not_drop():
         preds.append({c.label for c in merged} - {"other"})
     from cheqworld.classification.evaluate import score
     result = score(rows, preds)
-    assert result["f1"] >= 0.62 and result["precision"] >= 0.9
+    assert result["f1"] >= 0.72 and result["precision"] >= 0.9
     assert result["false_alarms"] == "0/4"
     baseline = evaluate(rows, TAXONOMY, None, [])["keywords"]
     assert result["f1"] > baseline["f1"] + 0.1

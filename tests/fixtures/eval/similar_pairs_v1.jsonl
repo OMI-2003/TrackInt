@@ -1,0 +1,38 @@
+{"a": "Landslide blocked the Badrinath highway near Joshimath", "b": "जोशीमठ के पास मलबा आने से बद्रीनाथ मार्ग बंद", "same": true, "kind": "en-hi"}
+{"a": "Landslide blocked the Badrinath highway near Joshimath", "b": "Joshimath ke paas pahad gir gaya, road band", "same": true, "kind": "en-hinglish"}
+{"a": "जोशीमठ के पास मलबा आने से बद्रीनाथ मार्ग बंद", "b": "Joshimath ke paas pahad gir gaya, road band", "same": true, "kind": "hi-hinglish"}
+{"a": "Forest fire spreading on the hill above Almora town", "b": "अल्मोड़ा शहर के ऊपर पहाड़ी पर जंगल में आग फैल रही है", "same": true, "kind": "en-hi"}
+{"a": "Forest fire spreading on the hill above Almora town", "b": "Almora ke upar jungle mein aag lagi hai", "same": true, "kind": "en-hinglish"}
+{"a": "Earthquake tremors felt in Uttarkashi just now, people ran outside", "b": "उत्तरकाशी में अभी भूकंप के झटके, लोग घरों से बाहर निकले", "same": true, "kind": "en-hi"}
+{"a": "Cloudburst in Tharali, several houses washed away", "b": "थराली में बादल फटा, कई मकान बह गए", "same": true, "kind": "en-hi"}
+{"a": "Cloudburst in Tharali, several houses washed away", "b": "Massive rain burst over Tharali village destroyed homes", "same": true, "kind": "en-en"}
+{"a": "Water from the river entered houses in Srinagar Garhwal", "b": "Alaknanda overflowed and flooded the lower market of Srinagar", "same": true, "kind": "en-en"}
+{"a": "Bus fell into the gorge near Devprayag, many injured", "b": "देवप्रयाग के पास बस खाई में गिरी, कई घायल", "same": true, "kind": "en-hi"}
+{"a": "Bus fell into the gorge near Devprayag, many injured", "b": "Accident on the Rishikesh-Badrinath road near Devprayag, a bus went off the road", "same": true, "kind": "en-en"}
+{"a": "No electricity in Haldwani since morning", "b": "हल्द्वानी में सुबह से बिजली गुल है", "same": true, "kind": "en-hi"}
+{"a": "Snowfall closed the road to Auli", "b": "Auli road blocked due to heavy snow", "same": true, "kind": "en-en"}
+{"a": "Snowfall closed the road to Auli", "b": "Barf girne se Auli ka raasta band", "same": true, "kind": "en-hinglish"}
+{"a": "Big rocks keep falling on the Gangotri road near Uttarkashi", "b": "Rockfall on Gangotri highway, vehicles stopped near Uttarkashi", "same": true, "kind": "en-en"}
+{"a": "Three trekkers missing near Roopkund, rescue team sent", "b": "Search on for 3 missing trekkers on the Roopkund trail", "same": true, "kind": "en-en"}
+{"a": "Heavy rain in Tehri since last night, streets waterlogged", "b": "टिहरी में कल रात से भारी बारिश, सड़कों पर पानी भरा", "same": true, "kind": "en-hi"}
+{"a": "Traders protest in Rishikesh, market shut", "b": "ऋषिकेश में व्यापारियों का विरोध, बाजार बंद", "same": true, "kind": "en-hi"}
+{"a": "Bridge on the Pindar river collapsed near Karnaprayag", "b": "Karnaprayag bridge over Pindar gave way this morning", "same": true, "kind": "en-en"}
+{"a": "Fire in a shop in Dehradun's Paltan Bazaar", "b": "देहरादून के पलटन बाजार में दुकान में आग", "same": true, "kind": "en-hi"}
+{"a": "Landslide blocked the Badrinath highway near Joshimath", "b": "Forest fire on the hill near Joshimath", "same": false, "kind": "same place, other hazard"}
+{"a": "Landslide blocked the Badrinath highway near Joshimath", "b": "Landslide blocked the Gangotri highway near Uttarkashi", "same": false, "kind": "same hazard, other place"}
+{"a": "जोशीमठ के पास मलबा आने से बद्रीनाथ मार्ग बंद", "b": "टिहरी में मलबा आने से सड़क बंद", "same": false, "kind": "same hazard, other place"}
+{"a": "Forest fire spreading on the hill above Almora town", "b": "Heavy rain and hail in Almora town", "same": false, "kind": "same place, other hazard"}
+{"a": "Forest fire spreading on the hill above Almora town", "b": "Forest fire in the Nainital forest range", "same": false, "kind": "same hazard, other place"}
+{"a": "Earthquake tremors felt in Uttarkashi just now, people ran outside", "b": "Landslide near Uttarkashi after the rain", "same": false, "kind": "same place, other hazard"}
+{"a": "Cloudburst in Tharali, several houses washed away", "b": "Cloudburst in Dharchula, road washed away", "same": false, "kind": "same hazard, other place"}
+{"a": "Water from the river entered houses in Srinagar Garhwal", "b": "Power cut in Srinagar Garhwal for six hours", "same": false, "kind": "same place, other hazard"}
+{"a": "Bus fell into the gorge near Devprayag, many injured", "b": "Car accident on the Haridwar bypass, one hurt", "same": false, "kind": "same hazard, other place"}
+{"a": "No electricity in Haldwani since morning", "b": "No water supply in Haldwani since morning", "same": false, "kind": "same place, other outage"}
+{"a": "Snowfall closed the road to Auli", "b": "Snowfall closed the road to Munsiyari", "same": false, "kind": "same hazard, other place"}
+{"a": "Three trekkers missing near Roopkund, rescue team sent", "b": "Three trekkers rescued safely near Kedarnath", "same": false, "kind": "similar words, other event"}
+{"a": "Heavy rain in Tehri since last night, streets waterlogged", "b": "Heavy rain in Pithoragarh, streets waterlogged", "same": false, "kind": "same hazard, other place"}
+{"a": "Traders protest in Rishikesh, market shut", "b": "Traffic jam in Rishikesh because of tourists", "same": false, "kind": "same place, other issue"}
+{"a": "Bridge on the Pindar river collapsed near Karnaprayag", "b": "New bridge on the Pindar river inaugurated near Karnaprayag", "same": false, "kind": "same place, not a hazard"}
+{"a": "Fire in a shop in Dehradun's Paltan Bazaar", "b": "Fire safety drill held in Dehradun schools", "same": false, "kind": "similar words, not a hazard"}
+{"a": "Earthquake tremors felt in Uttarkashi just now, people ran outside", "b": "उत्तरकाशी में भारी बारिश से नदी उफान पर", "same": false, "kind": "same place, other hazard, hi"}
+{"a": "Landslide blocked the Badrinath highway near Joshimath", "b": "Joshimath mein aaj mausam saaf hai, dhoop nikli", "same": false, "kind": "same place, not a hazard, hinglish"}

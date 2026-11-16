@@ -10,7 +10,8 @@ from cheqworld.schemas.records import CategorySuggestion
 
 @lru_cache(maxsize=512)
 def _en_pattern(term: str) -> re.Pattern[str]:
-    return re.compile(r"\b" + re.escape(term.casefold()) + r"\b")
+    # Optional plural ending: "tremor" also matches "tremors", "landslide" "landslides".
+    return re.compile(r"\b" + re.escape(term.casefold()) + r"(?:s|es)?\b")
 
 
 def suggest_categories(text: str, taxonomy: Taxonomy) -> list[CategorySuggestion]:
