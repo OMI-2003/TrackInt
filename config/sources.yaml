@@ -135,10 +135,10 @@ sources:
     source_type: recognized_org
     task: Road routing, distance and duration
     access: self_hosted_software
-    implemented: true   # client implemented; server not running until approved
+    implemented: true   # OSRM 6.0.0 self-hosted, car profile, built 16 Nov 2026 (docs/PROVIDERS.md)
     attribution: "Routing: OSRM on OpenStreetMap data (c) OpenStreetMap contributors"
     reference: https://project-osrm.org/
-    pending: Approval to pull the OSRM Docker image and build Uttarakhand routing data.
+    pending: Rebuild the routing data when the OpenStreetMap extract is refreshed.
 
   - id: fcm
     name: Firebase Cloud Messaging (web push)

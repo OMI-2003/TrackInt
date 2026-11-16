@@ -25,17 +25,20 @@ services:
       retries: 20
     restart: "no"                   # runs only when started explicitly
 
-  # Self-hosted OSRM routing - separate service, NOT replaced by PostGIS. Not enabled yet
-  # (needs approval for image + map-data download). See docs/PROVIDERS.md -> OSRM.
+  # Self-hosted OSRM routing - separate service, NOT replaced by PostGIS (approved 16 Nov 2026).
+  # Routing data is built from Local-Tools/map-data/uttarakhand.osm.pbf into ../Local-Tools/osrm
+  # (docs/PROVIDERS.md -> OSRM). Start: docker compose --profile routing up -d osrm
   osrm:
-    image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+    # Pinned by digest (OSRM 6.0.0, multi-arch; native arm64 on Apple Silicon).
+    image: ghcr.io/project-osrm/osrm-backend:v6.0.0@sha256:729461bcc9ae9e6aafa92c0f93db9b060a32e85d5e72092c01ae4a4a9f1eb564
     container_name: cheqworld-osrm
     profiles: ["routing"]
-    command: osrm-routed --algorithm mld /data/uttarakhand.osrm
+    command: osrm-routed --algorithm mld --max-alternatives 3 /data/uttarakhand.osrm
     ports:
       - "127.0.0.1:5001:5000"
     volumes:
-      - ../Local-Tools/osrm:/data
+      - ../Local-Tools/osrm:/data:ro
+    restart: "no"
 
   # pgAdmin: a browser viewer for the database (approved 13 Nov 2026). Optional, runs only when
   # started:  docker compose --profile admin up -d pgadmin   ->  http://localhost:5050

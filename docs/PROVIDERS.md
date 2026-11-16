@@ -21,7 +21,7 @@ checked at each provider's approval gate.
 | News discovery | **GDELT DOC 2.0** | Implemented, disabled; mock fixture | Approval to connect | Free | Discovery only; cite GDELT; always reviewed |
 | Earthquakes | **USGS** (past-day M2.5+ GeoJSON feed) | Implemented, disabled; mock fixture | Approval for the first live fetch | Free, no key | Public domain, credit USGS; within 300 km of Uttarakhand; not India's official authority, so always reviewed. NCS (India) is the official source, terms to check |
 | State + district boundaries, facilities, gazetteer | **OpenStreetMap (Geofabrik Central Zone)** | Extract downloaded and clipped (13 Nov 2026); boundary importer implemented | Approval to load into the dev DB | Free | ODbL: attribution + share-alike on the database. Approximate, not Survey of India lines |
-| Routing | **OSRM** (self-hosted) | Client implemented | Approval to pull Docker image and build routing data | Free (runs locally) | BSD-2 software; OSM attribution |
+| Routing | **OSRM 6.0.0** (self-hosted, car profile) | Running locally since 16 Nov 2026; `/v1/routes` live-tested | Rebuild data when the OSM extract is refreshed | Free (runs locally) | BSD-2 software; OSM attribution |
 | Web push | **Firebase Cloud Messaging** | Records only (`not_sent_channel_disabled`) | Approval to create Firebase project | Free messaging | Organisation-owned project |
 | — | OpenWeather, Google Maps, NewsData.io, MSG91, HF inference | Not implemented | Out of scope (paid/billing) | Paid | — |
 | — | Open-Meteo | Not used | Free tier is non-commercial only | — | — |
@@ -82,16 +82,34 @@ Himachal and Nepal are not in the Central Zone file (not needed for inside/outsi
 
 ## OSRM
 
-Planned commands, to run **after approval**:
+Built and started 16 Nov 2026 (approved by Omar). Image `ghcr.io/project-osrm/osrm-backend:v6.0.0`,
+pinned by digest in `docker-compose.yml` (native arm64). Car profile, MLD algorithm. Input:
+`Local-Tools/map-data/uttarakhand.osm.pbf` (bbox 77.2-81.4 E, 28.4-31.8 N, OSM data to
+2026-11-12). Build takes about 20 s and 2.6 GB RAM peak; the routing files are 812 MB; the
+running server uses about 550 MB RAM.
+
+Rebuild (only when the OSM extract is refreshed):
 
 ```bash
-# in ../Local-Tools/osrm : place uttarakhand.osm.pbf (clipped extract)
-docker run --rm -t -v "$PWD:/data" ghcr.io/project-osrm/osrm-backend:v5.27.1 osrm-extract -p /opt/car.lua /data/uttarakhand.osm.pbf
-docker run --rm -t -v "$PWD:/data" ghcr.io/project-osrm/osrm-backend:v5.27.1 osrm-partition /data/uttarakhand.osrm
-docker run --rm -t -v "$PWD:/data" ghcr.io/project-osrm/osrm-backend:v5.27.1 osrm-customize /data/uttarakhand.osrm
-cd ../../Project-Code && docker compose --profile routing up -d osrm
-# .env: OSRM_URL=http://127.0.0.1:5001
+cd ../Local-Tools/osrm && rm -f uttarakhand.osrm*
+cp ../map-data/uttarakhand.osm.pbf .
+I=ghcr.io/project-osrm/osrm-backend:v6.0.0
+docker run --rm -v "$PWD:/data" $I osrm-extract -p /opt/car.lua /data/uttarakhand.osm.pbf
+docker run --rm -v "$PWD:/data" $I osrm-partition /data/uttarakhand.osrm
+docker run --rm -v "$PWD:/data" $I osrm-customize /data/uttarakhand.osrm
+rm uttarakhand.osm.pbf   # the copy is not needed after the build
 ```
+
+Run: `docker compose --profile routing up -d osrm` (stop: `docker compose stop osrm`).
+`.env`: `OSRM_URL=http://127.0.0.1:5001`.
+
+Behaviour of `POST /v1/routes`:
+- OSRM moves each point to the nearest road. More than 1 km away: a warning in `warnings`.
+  More than 25 km away (`MAX_SNAP_M`): HTTP 422 "outside the routing map area" (without this a
+  point in Mumbai was snapped 1,132 km into Uttarakhand and got a route).
+- No road connection (`NoRoute`/`NoSegment`): HTTP 422. OSRM not configured or down: HTTP 503.
+- Durations come from road type and speed limits and are too short in the hills (live check:
+  Dehradun to Gaurikund 269 km, OSRM 4.9 h vs about 7-8 h in reality). The notice says so.
 
 Routes never claim safety. They flag known hazards within `ROUTE_HAZARD_BUFFER_M` and show
 source freshness.

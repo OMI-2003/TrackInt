@@ -21,32 +21,72 @@ ROUTE_NOTICE = (
     "Route geometry from OSRM on OpenStreetMap data. Hazard flags come only from moderator-"
     "published incidents and permitted official/satellite items currently in CheqWorld. "
     "No flag does NOT mean the route is safe; road conditions may have changed. Check source "
-    "freshness and official advisories before travelling."
+    "freshness and official advisories before travelling. Travel times are estimates from road "
+    "type and speed limits only: in hill areas real driving usually takes much longer."
 )
+
+# OSRM answers HTTP 400 with these codes when the request is fine but no route exists.
+NO_ROUTE_CODES = {"NoRoute", "NoSegment", "NoMatch", "InvalidValue"}
+# A start/end point further than this from the nearest road gets a warning in the response.
+FAR_FROM_ROAD_M = 1_000.0
+# OSRM snaps any point to the nearest road, even one 1,000 km away (e.g. a point in Mumbai snaps
+# into Uttarakhand). Further than this from a mapped road = outside the map area: no route.
+MAX_SNAP_M = 25_000.0
 
 
 class RoutingUnavailable(RuntimeError):
-    pass
+    """The routing service is not configured or not reachable (HTTP 503)."""
+
+
+class NoRouteFound(ValueError):
+    """OSRM is running but found no road route between the points (HTTP 422)."""
 
 
 async def osrm_routes(settings: Settings, origin: tuple[float, float],
-                      dest: tuple[float, float], alternatives: bool = True) -> list[dict]:
+                      dest: tuple[float, float], alternatives: bool = True,
+                      client: httpx.AsyncClient | None = None) -> dict[str, Any]:
+    """Ask OSRM for car routes. Returns {"routes": [...], "waypoints": [...]}."""
     if not settings.osrm_url:
-        raise RoutingUnavailable("Routing is not configured (self-hosted OSRM not yet approved).")
+        raise RoutingUnavailable("Routing is not configured (self-hosted OSRM not running).")
     (olat, olon), (dlat, dlon) = origin, dest
     url = f"{settings.osrm_url.rstrip('/')}/route/v1/driving/{olon},{olat};{dlon},{dlat}"
     params = {"overview": "full", "geometries": "geojson",
               "alternatives": "true" if alternatives else "false"}
+    own_client = client is None
+    client = client or httpx.AsyncClient(timeout=settings.http_timeout_s)
     try:
-        async with httpx.AsyncClient(timeout=settings.http_timeout_s) as client:
-            resp = await client.get(url, params=params)
-            resp.raise_for_status()
-            data = resp.json()
-    except httpx.HTTPError as exc:
+        resp = await client.get(url, params=params)
+        data = resp.json() if resp.headers.get("content-type", "").startswith(
+            "application/json") else {}
+    except (httpx.HTTPError, ValueError) as exc:
         raise RoutingUnavailable(f"OSRM request failed: {exc.__class__.__name__}") from exc
-    if data.get("code") != "Ok":
-        raise RoutingUnavailable(f"OSRM returned {data.get('code')}: {data.get('message')}")
-    return data.get("routes", [])
+    finally:
+        if own_client:
+            await client.aclose()
+    code = data.get("code")
+    if code in NO_ROUTE_CODES:
+        raise NoRouteFound(f"No road route found ({code}). Both points must be on or near a road "
+                           "inside the Uttarakhand map area.")
+    if resp.status_code != 200 or code != "Ok":
+        raise RoutingUnavailable(f"OSRM returned HTTP {resp.status_code}, code {code}")
+    waypoints = data.get("waypoints", [])
+    for label, wp in zip(("origin", "destination"), waypoints, strict=False):
+        if float(wp.get("distance") or 0.0) > MAX_SNAP_M:
+            raise NoRouteFound(f"No road route found: the {label} is outside the routing map "
+                               f"area (more than {MAX_SNAP_M / 1000:.0f} km from any mapped road "
+                               "in and around Uttarakhand).")
+    return {"routes": data.get("routes", []), "waypoints": waypoints}
+
+
+def waypoint_warnings(waypoints: list[dict]) -> list[str]:
+    """Warn when OSRM had to move a start/end point far to reach the nearest road."""
+    warnings = []
+    for label, wp in zip(("origin", "destination"), waypoints, strict=False):
+        moved = float(wp.get("distance") or 0.0)
+        if moved > FAR_FROM_ROAD_M:
+            warnings.append(f"The {label} is about {moved / 1000:.1f} km from the nearest mapped "
+                            "road; the route starts/ends at that road point.")
+    return warnings
 
 
 async def hazards_near_route(conn: Conn, settings: Settings, rules: AlertRules,

@@ -10,7 +10,14 @@ from cheqworld.core.text import nfc
 from cheqworld.db import mock_clause, repo
 from cheqworld.db import tables as t
 from cheqworld.geo.facilities import FACILITY_KINDS, nearby_facilities
-from cheqworld.geo.routing import ROUTE_NOTICE, RoutingUnavailable, hazards_near_route, osrm_routes
+from cheqworld.geo.routing import (
+    ROUTE_NOTICE,
+    NoRouteFound,
+    RoutingUnavailable,
+    hazards_near_route,
+    osrm_routes,
+    waypoint_warnings,
+)
 from cheqworld.sources.service import source_statuses
 
 router = APIRouter(prefix="/v1", tags=["public"])
@@ -92,11 +99,13 @@ async def routes(body: RouteIn, engine: DB, settings: SettingsDep, rules: Rules,
     try:
         found = await osrm_routes(settings, (body.origin_lat, body.origin_lon),
                                   (body.dest_lat, body.dest_lon), body.alternatives)
+    except NoRouteFound as exc:
+        raise HTTPException(422, str(exc)) from exc
     except RoutingUnavailable as exc:
         raise HTTPException(503, str(exc)) from exc
     out = []
     async with engine.connect() as conn:
-        for r in found:
+        for r in found["routes"]:
             coords = r["geometry"]["coordinates"]
             out.append({
                 "distance_m": r.get("distance"),
@@ -106,4 +115,5 @@ async def routes(body: RouteIn, engine: DB, settings: SettingsDep, rules: Rules,
                                                                      coords),
             })
         statuses = await source_statuses(conn, settings, registry)
-    return {"notice": ROUTE_NOTICE, "sources": statuses, "routes": out}
+    return {"notice": ROUTE_NOTICE, "warnings": waypoint_warnings(found["waypoints"]),
+            "sources": statuses, "routes": out}
