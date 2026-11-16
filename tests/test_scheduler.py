@@ -45,7 +45,7 @@ async def ctx(pg_url, taxonomy):
 @pytest.fixture
 def offline_gdelt(monkeypatch):
     """Live GDELT fetch returns the bundled fixture (no network)."""
-    async def fake_live(self, client, settings, now):
+    async def fake_live(self, client, settings, now, state=None):
         return self.fetch_mock(settings, now)
     monkeypatch.setattr(GdeltConnector, "fetch_live", fake_live)
 
@@ -87,7 +87,7 @@ async def test_poll_job_ingests_items_and_waits_for_next_interval(ctx, offline_g
 
 
 async def test_failed_poll_is_recorded_and_not_retried_quickly(ctx, monkeypatch):
-    async def down(self, client, settings, now):
+    async def down(self, client, settings, now, state=None):
         raise ConnectorError("GDELT returned HTTP 503")
     monkeypatch.setattr(GdeltConnector, "fetch_live", down)
 

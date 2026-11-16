@@ -8,15 +8,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 PROJECT_ROOT = Path(__file__).resolve().parents[2]  # .../Project-Code
 DEFAULT_LOCAL_TOOLS = PROJECT_ROOT.parent / "Local-Tools"
 
-# GDELT also matches Hindi articles from these English words (its search covers translations).
-# Headlines are filtered for relevance afterwards (connectors/gdelt.py: is_relevant).
-DEFAULT_GDELT_QUERY = (
-    '(Uttarakhand OR Dehradun OR Chamoli OR Uttarkashi OR Rudraprayag OR Pithoragarh OR Tehri '
-    'OR Nainital OR Almora OR Bageshwar OR Kedarnath OR Badrinath OR Joshimath) '
-    '(landslide OR flood OR cloudburst OR "forest fire" OR earthquake OR avalanche)'
-)
-
-
 def _csv_set(value: str) -> set[str]:
     return {item.strip() for item in value.split(",") if item.strip()}
 
@@ -64,7 +55,6 @@ class Settings(BaseSettings):
     # MVP: a moderator confirms every satellite fire inside Uttarakhand (heat can be a kiln or a
     # factory). Set false later so only near-border / uncertain detections are reviewed.
     satellite_inside_review: bool = True
-    gdelt_query: str = DEFAULT_GDELT_QUERY
 
     osrm_url: str = ""
     fcm_enabled: bool = False

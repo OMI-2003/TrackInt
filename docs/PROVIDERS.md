@@ -17,10 +17,10 @@ checked at each provider's approval gate.
 | Road closures | **Uttarakhand PWD** | Not implemented | Official channel and permission | — | Reuse terms unconfirmed |
 | River/flood forecasts | **CWC FFS** | Not implemented | Coverage, format, terms | — | — |
 | Landslide reference | **GSI** | Not implemented | Identify dataset; confirm terms | — | Static reference only |
-| Forest-fire detections | **NASA FIRMS** (VIIRS on SNPP, NOAA-20, NOAA-21) | Implemented; key in `.env`; live test pending | One live test, then mark verified | Free key | Satellite detection only, never ground confirmation; attribution. Every detection is reviewed until real state borders exist (see below) |
-| News discovery | **GDELT DOC 2.0** | Implemented, disabled; mock fixture | Approval to connect | Free | Discovery only; cite GDELT; always reviewed |
-| Earthquakes | **USGS** (past-day M2.5+ GeoJSON feed) | Implemented, disabled; mock fixture | Approval for the first live fetch | Free, no key | Public domain, credit USGS; within 300 km of Uttarakhand; not India's official authority, so always reviewed. NCS (India) is the official source, terms to check |
-| State + district boundaries, facilities, gazetteer | **OpenStreetMap (Geofabrik Central Zone)** | Extract downloaded and clipped (13 Nov 2026); boundary importer implemented | Approval to load into the dev DB | Free | ODbL: attribution + share-alike on the database. Approximate, not Survey of India lines |
+| Forest-fire detections | **NASA FIRMS** (VIIRS on SNPP, NOAA-20, NOAA-21) | Live-verified 12 Nov 2026; key in `.env`; polled by the worker | — | Free key | Satellite detection only, never ground confirmation; attribution. Inside/outside Uttarakhand decided by OSM state borders (see DECISIONS.md) |
+| News discovery | **GDELT GKG 2.1 files** (English + translated, every 15 min) | Live-verified 16 Nov 2026; polled by the worker every 15 min | — | Free, no key, no rate limit | Discovery only; cite GDELT and the original publisher; always reviewed |
+| Earthquakes | **USGS** (past-day M2.5+ GeoJSON feed) | Live-verified 6 Nov 2026; polled by the worker | — | Free, no key | Public domain, credit USGS; within 300 km of Uttarakhand; not India's official authority, so always reviewed. NCS (India) is the official source, terms to check |
+| State + district boundaries, facilities, gazetteer | **OpenStreetMap (Geofabrik Central Zone)** | Boundaries (13 Nov) and facilities + places (16 Nov) imported into the dev DB | Refresh the extract now and then | Free | ODbL: attribution + share-alike on the database. Approximate, not Survey of India lines |
 | Routing | **OSRM 6.0.0** (self-hosted, car profile) | Running locally since 16 Nov 2026; `/v1/routes` live-tested | Rebuild data when the OSM extract is refreshed | Free (runs locally) | BSD-2 software; OSM attribution |
 | Web push | **Firebase Cloud Messaging** | Records only (`not_sent_channel_disabled`) | Approval to create Firebase project | Free messaging | Organisation-owned project |
 | — | OpenWeather, Google Maps, NewsData.io, MSG91, HF inference | Not implemented | Out of scope (paid/billing) | Paid | — |
@@ -108,6 +108,24 @@ border); places only inside Uttarakhand + 2 km, so a same-named village in Uttar
 matched to a report. Coverage is thin in the high hills (e.g. 3 hospitals/police within 20 km of
 Joshimath) and in the plains districts (Haridwar 94, Udham Singh Nagar 61 places): an OSM data
 gap, not a bug. Facility details (phone, beds, opening) are unverified.
+
+## GDELT news files
+
+Since 16 Nov 2026 the connector reads GDELT's raw **GKG 2.1** files instead of the DOC 2.0
+search API (which answered HTTP 429 "one request every 5 seconds" from this Mac). Every 15 min
+GDELT publishes one English file (~2.7 MB zipped) and one "translation" file (~4.4 MB; articles
+in 65 languages incl. Hindi). Index files: `https://data.gdeltproject.org/gdeltv2/lastupdate.txt`
+and `lastupdate-translation.txt` (size, MD5 and URL of the newest files).
+
+- Each poll reads both indexes, then each GKG file of the last hour not read before
+  (remembered in `http_cache` after its items are stored). The newest file's MD5 is checked.
+- Uttarakhand = GDELT location code `IN39` ("Uttaranchal"); its locations are kept in
+  `extra.gdelt_uttarakhand_locations` for moderators (GDELT geocoding is approximate).
+- Only headlines naming an Uttarakhand place **and** a hazard are kept (`is_relevant`), about
+  1 in 7,600 articles in the first live hour. Hindi headlines arrive as HTML entities and are
+  decoded.
+- Data use: GDELT is free and open for any use with citation. Download volume while the
+  worker runs: about 7 MB per 15 min (~650 MB per day).
 
 ## OSRM
 

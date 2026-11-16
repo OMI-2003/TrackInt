@@ -109,16 +109,16 @@ sources:
     pending: Approval for the first live fetch. India's National Center for Seismology (NCS) is the official source for small local quakes; its terms are still to be checked.
 
   - id: gdelt
-    name: GDELT DOC 2.0 API
+    name: GDELT news files (GKG 2.1, English + translated)
     source_type: publisher
     task: News discovery and candidate corroboration only (not authoritative)
     access: public_terms_unconfirmed
     implemented: true
-    poll_interval_minutes: 60
-    stale_after_minutes: 240
+    poll_interval_minutes: 15   # a new file every 15 min; missed files of the last hour are read
+    stale_after_minutes: 60
     attribution: "Discovered via The GDELT Project; original publisher shown per item."
-    reference: https://www.gdeltproject.org/
-    pending: Approval to connect; confirm terms/citation wording.
+    reference: https://www.gdeltproject.org/data.html#rawdatafiles
+    pending: GDELT data is free and open with citation; credit "The GDELT Project" wherever items are shown.
 
   - id: osm_geofabrik
     name: OpenStreetMap data (Geofabrik extract)
