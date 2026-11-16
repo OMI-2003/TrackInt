@@ -130,6 +130,11 @@ def main() -> None:
     p.add_argument("username")
     p.add_argument("state", choices=["on", "off"])
     sub.add_parser("list-staff", help="List moderator/admin accounts (never shows passwords)")
+    p = sub.add_parser("eval-categories",
+                       help="Measure keyword rules and the category model on a labelled test set")
+    p.add_argument("--file", type=Path,
+                   default=PROJECT_ROOT / "tests" / "fixtures" / "eval" / "category_eval_v1.jsonl")
+    p.add_argument("--thresholds", default="0.5,0.6,0.7,0.8,0.9")
     p = sub.add_parser("run-connector", help="Run one connector once")
     p.add_argument("source_id")
     p.add_argument("--mock", action="store_true", help="Use bundled mock fixtures (no network)")
@@ -181,6 +186,17 @@ def main() -> None:
     if args.command in {"create-staff", "reset-staff-password", "set-staff-active",
                         "list-staff"}:
         _staff_command(args)
+        return
+    if args.command == "eval-categories":
+        from cheqworld.classification.evaluate import evaluate, load_rows
+        from cheqworld.classification.zero_shot import get_category_model
+
+        rows = load_rows(args.file)
+        model = get_category_model(settings.model_copy(update={"category_model_enabled": True}))
+        scores = [model.scores(r["text"]) for r in rows] if model else None
+        thresholds = [float(t) for t in args.thresholds.split(",")]
+        print(json.dumps(evaluate(rows, load_taxonomy(settings.config_dir), scores, thresholds),
+                         indent=2, ensure_ascii=False))
         return
     if args.command == "run-connector":
         import httpx

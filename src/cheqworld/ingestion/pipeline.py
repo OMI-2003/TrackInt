@@ -2,11 +2,17 @@
 categories -> duplicate & location matching -> common quality checks -> review / display rules.
 """
 
+import asyncio
 from dataclasses import dataclass
 
 from cheqworld import PIPELINE_VERSION
 from cheqworld.auth import SYSTEM_ACTOR
 from cheqworld.classification.keywords import suggest_categories
+from cheqworld.classification.zero_shot import (
+    MODEL_NAME,
+    get_category_model,
+    merge_model_suggestion,
+)
 from cheqworld.config import Settings
 from cheqworld.config_files import Taxonomy
 from cheqworld.core import audit
@@ -74,6 +80,15 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         post_after_hours=s.post_after_hours,
     )
     categories = suggest_categories(analysis_text, ctx.taxonomy)
+    # Advisory model suggestion (step 8B): shown with the categories, but the rules below
+    # (review, priority, high impact) only ever use the keyword categories.
+    rule_categories = categories
+    model_versions: dict[str, str] = {}
+    if (model := get_category_model(s)) is not None and analysis_text.strip():
+        scores = await asyncio.to_thread(model.scores, analysis_text)
+        categories = merge_model_suggestion(categories, scores, ctx.taxonomy,
+                                            s.category_model_threshold)
+        model_versions["category_suggestion"] = MODEL_NAME
     location = await resolve_location(conn, raw, analysis_text, s.mock_mode)
     satellite = raw.source.type == SourceType.SATELLITE
     duplicate = await find_duplicate(
@@ -110,7 +125,7 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         timestamps=raw.timestamps,
         timing=timing,
         location=location,
-        categories=categories,
+        categories=rule_categories,
         duplicate=duplicate,
         media=raw.media,
         field_problems=check_required_fields(raw),
@@ -141,7 +156,8 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         review=review,
         media=raw.media,
         processing=ProcessingInfo(pipeline_version=PIPELINE_VERSION,
-                                  taxonomy_version=ctx.taxonomy.version, processed_at=now),
+                                  taxonomy_version=ctx.taxonomy.version, processed_at=now,
+                                  model_versions=model_versions),
         extra={k: v for k, v in raw.extra.items() if k != "raw_xml"},
     )
 

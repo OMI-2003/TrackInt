@@ -122,6 +122,10 @@ stops for his answer. Choices made on that approval:
   listened to by a moderator).
 - 8A OCR approved and in use: Tesseract (Homebrew) with only the Hindi and English
   tessdata_best files (27 MB) instead of the 650 MB all-languages package.
+- 8B category model approved for download and testing (Omar asked for a fit check first):
+  mDeBERTa-v3-base-mnli-xnli, zero-shot in multi-label mode, advisory only (adds the top label
+  >= 0.9; never changes review/priority). Switched on only after Omar sees the measured
+  results (docs/MODELS.md).
 
 ## Open items (need a decision or approval)
 

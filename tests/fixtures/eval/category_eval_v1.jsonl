@@ -1,0 +1,55 @@
+{"lang": "en", "kind": "kw", "text": "Landslide blocks Badrinath highway near Joshimath, vehicles stranded", "labels": ["landslide", "road_blockage"]}
+{"lang": "en", "kind": "kw", "text": "Flash flood in Alaknanda river, houses near the bank inundated", "labels": ["flood"]}
+{"lang": "en", "kind": "kw", "text": "Forest fire spreading in Almora district, thick smoke over the valley", "labels": ["fire"]}
+{"lang": "en", "kind": "kw", "text": "Earthquake of magnitude 4.3 felt in Uttarkashi", "labels": ["earthquake"]}
+{"lang": "en", "kind": "kw", "text": "Cloudburst in Chamoli village, several houses damaged", "labels": ["cloudburst"]}
+{"lang": "en", "kind": "kw", "text": "Avalanche warning for Kedarnath area after heavy snowfall", "labels": ["snow_avalanche"]}
+{"lang": "en", "kind": "kw", "text": "Bus accident near Devprayag, vehicle fell into gorge, many injured", "labels": ["accident", "medical_emergency"]}
+{"lang": "en", "kind": "kw", "text": "Power outage in Haldwani since morning, no electricity in several areas", "labels": ["infrastructure_outage"]}
+{"lang": "en", "kind": "kw", "text": "Thunderstorm with lightning likely in Dehradun and Nainital tonight", "labels": ["thunderstorm_lightning"]}
+{"lang": "en", "kind": "kw", "text": "Orange alert: heavy rainfall expected in Pithoragarh and Bageshwar", "labels": ["heavy_rain"]}
+{"lang": "en", "kind": "kw", "text": "Traders protest in Rishikesh, market bandh called", "labels": ["protest"]}
+{"lang": "en", "kind": "kw", "text": "Robbery at a shop in Roorkee, police searching for suspects", "labels": ["crime"]}
+{"lang": "en", "kind": "para", "text": "The hill came down on the road near Tharali, nobody can pass", "labels": ["landslide", "road_blockage"]}
+{"lang": "en", "kind": "para", "text": "Big rocks keep rolling onto the Gangotri road, it is not safe to drive", "labels": ["landslide", "road_blockage"]}
+{"lang": "en", "kind": "para", "text": "Water has entered the ground floor of houses in Srinagar town", "labels": ["flood"]}
+{"lang": "en", "kind": "para", "text": "The river is rising fast and the bridge near our village is under water", "labels": ["flood"]}
+{"lang": "en", "kind": "para", "text": "The jungle behind the school has been burning all night", "labels": ["fire"]}
+{"lang": "en", "kind": "para", "text": "The ground shook for a few seconds and utensils fell off the shelves", "labels": ["earthquake"]}
+{"lang": "en", "kind": "para", "text": "It has been pouring nonstop since yesterday evening in Tehri", "labels": ["heavy_rain"]}
+{"lang": "en", "kind": "para", "text": "A sudden burst of rain washed away the shops in the market within minutes", "labels": ["cloudburst", "flood"]}
+{"lang": "en", "kind": "para", "text": "Snow slid down the slope and buried the trekking route above Kedarnath", "labels": ["snow_avalanche", "road_blockage"]}
+{"lang": "en", "kind": "para", "text": "Two cars hit each other on the Haridwar bypass, one person hurt", "labels": ["accident", "medical_emergency"]}
+{"lang": "en", "kind": "para", "text": "No mobile signal and no light in our area for two days", "labels": ["infrastructure_outage"]}
+{"lang": "en", "kind": "para", "text": "An elderly man needs urgent hospital help, he collapsed near the bus stand", "labels": ["medical_emergency"]}
+{"lang": "en", "kind": "para", "text": "The bridge to our village cracked and was shut by the administration", "labels": ["infrastructure_outage", "road_blockage"]}
+{"lang": "en", "kind": "kw", "text": "Vehicles are stuck for hours on the highway because of debris", "labels": ["landslide", "road_blockage"]}
+{"lang": "hi", "kind": "kw", "text": "जोशीमठ के पास भूस्खलन, बद्रीनाथ राजमार्ग बंद", "labels": ["landslide", "road_blockage"]}
+{"lang": "hi", "kind": "kw", "text": "अल्मोड़ा के जंगल में आग लगी है, चारों ओर धुआँ है", "labels": ["fire"]}
+{"lang": "hi", "kind": "kw", "text": "उत्तरकाशी में भूकंप के झटके महसूस किए गए", "labels": ["earthquake"]}
+{"lang": "hi", "kind": "kw", "text": "चमोली में बादल फटा, कई घर बह गए", "labels": ["cloudburst", "flood"]}
+{"lang": "hi", "kind": "para", "text": "नदी का पानी घरों में घुस गया, लोग छतों पर हैं", "labels": ["flood"]}
+{"lang": "hi", "kind": "para", "text": "पहाड़ से बड़े पत्थर सड़क पर गिर रहे हैं, गाड़ियाँ फँसी हैं", "labels": ["landslide", "road_blockage"]}
+{"lang": "hi", "kind": "para", "text": "कल रात से लगातार तेज बारिश हो रही है", "labels": ["heavy_rain"]}
+{"lang": "hi", "kind": "para", "text": "देहरादून में बिजली नहीं है, पूरा इलाका अंधेरे में है", "labels": ["infrastructure_outage"]}
+{"lang": "hi", "kind": "para", "text": "ऋषिकेश के पास बस खाई में गिरी, कई लोग घायल", "labels": ["accident", "medical_emergency"]}
+{"lang": "hi", "kind": "para", "text": "केदारनाथ मार्ग पर हिमस्खलन, यात्रा रोकी गई", "labels": ["snow_avalanche", "road_blockage"]}
+{"lang": "hi", "kind": "kw", "text": "नैनीताल में आंधी और बिजली गिरने की चेतावनी", "labels": ["thunderstorm_lightning"]}
+{"lang": "hi", "kind": "kw", "text": "हरिद्वार में व्यापारियों ने विरोध प्रदर्शन किया", "labels": ["protest"]}
+{"lang": "hinglish", "kind": "para", "text": "Jungle mein aag lagi hai Almora ke paas, dhuan bahut hai", "labels": ["fire"]}
+{"lang": "hinglish", "kind": "para", "text": "Pahad se patthar gir rahe hain, road band hai Joshimath ke paas", "labels": ["landslide", "road_blockage"]}
+{"lang": "hinglish", "kind": "para", "text": "Bahut tez baarish ho rahi hai Tehri mein, nadi ka paani badh gaya", "labels": ["heavy_rain", "flood"]}
+{"lang": "hinglish", "kind": "para", "text": "Bhukamp ke jhatke mehsoos hue Uttarkashi mein abhi", "labels": ["earthquake"]}
+{"lang": "hinglish", "kind": "para", "text": "Light nahi hai do din se, network bhi down hai", "labels": ["infrastructure_outage"]}
+{"lang": "en", "kind": "real", "text": "Uttarakhand Weather: Heavy Snowfall in Adi Kailash and Om Parvat, Hailstorm in Mussoorie; Cold Intensifies", "labels": ["snow_avalanche", "thunderstorm_lightning"]}
+{"lang": "en", "kind": "real", "text": "Thunderstorm with Lightning", "labels": ["thunderstorm_lightning"]}
+{"lang": "en", "kind": "real", "text": "M4.3 earthquake - 35 km NE of Uttarkashi, India. Depth 10 km.", "labels": ["earthquake"]}
+{"lang": "en", "kind": "real", "text": "Satellite fire detection (VIIRS) near Udham Singh Nagar, confidence nominal", "labels": ["fire"]}
+{"lang": "en", "kind": "neg", "text": "Dehradun gets a new metro plan", "labels": []}
+{"lang": "en", "kind": "neg", "text": "Bank holiday list for November including Chhath Puja", "labels": []}
+{"lang": "en", "kind": "neg", "text": "Tourists enjoy sunny weather and clear views of the Himalayas in Mussoorie", "labels": []}
+{"lang": "en", "kind": "neg", "text": "Fire safety training held for school teachers in Haldwani", "labels": []}
+{"lang": "en", "kind": "neg", "text": "New hospital wing inaugurated in Rudraprayag", "labels": []}
+{"lang": "hi", "kind": "neg", "text": "देहरादून में नया पुस्तकालय खुला", "labels": []}
+{"lang": "hi", "kind": "neg", "text": "चार धाम यात्रा के लिए पंजीकरण शुरू", "labels": []}
+{"lang": "hinglish", "kind": "neg", "text": "Aaj mausam bahut accha hai, dhoop nikli hai", "labels": []}

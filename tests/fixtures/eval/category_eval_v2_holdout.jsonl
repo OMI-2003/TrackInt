@@ -1,0 +1,30 @@
+{"lang": "en", "kind": "kw", "text": "Debris on NH-58 near Srinagar Garhwal, traffic halted for six hours", "labels": ["landslide", "road_blockage"]}
+{"lang": "en", "kind": "para", "text": "Part of the mountain slid onto the village path in Dharchula last night", "labels": ["landslide", "road_blockage"]}
+{"lang": "en", "kind": "para", "text": "Our fields and the lower houses are under knee-deep water after the stream overflowed", "labels": ["flood"]}
+{"lang": "en", "kind": "para", "text": "Flames visible on the ridge above Ranikhet, forest department teams on the way", "labels": ["fire"]}
+{"lang": "en", "kind": "kw", "text": "Mild tremors jolted Pithoragarh at 3 am, no damage reported", "labels": ["earthquake"]}
+{"lang": "en", "kind": "para", "text": "Rain has not stopped for 20 hours in Champawat, schools closed", "labels": ["heavy_rain"]}
+{"lang": "en", "kind": "para", "text": "Massive rainfall in a few minutes destroyed the bridge in the valley", "labels": ["cloudburst", "infrastructure_outage"]}
+{"lang": "en", "kind": "para", "text": "Fresh snow has closed the road to Auli", "labels": ["snow_avalanche", "road_blockage"]}
+{"lang": "en", "kind": "kw", "text": "A truck overturned on the hill road near Lohaghat, driver hurt", "labels": ["accident", "medical_emergency"]}
+{"lang": "en", "kind": "para", "text": "Thieves broke into the temple office in Bageshwar and took the donation box", "labels": ["crime"]}
+{"lang": "en", "kind": "para", "text": "Villagers blocked the highway demanding a new school building", "labels": ["protest", "road_blockage"]}
+{"lang": "en", "kind": "kw", "text": "Whole town without water supply since the pipeline burst", "labels": ["infrastructure_outage"]}
+{"lang": "en", "kind": "kw", "text": "Three trekkers missing near Roopkund, rescue team sent", "labels": ["medical_emergency"]}
+{"lang": "en", "kind": "kw", "text": "Lightning struck a house in Tehri, roof damaged", "labels": ["thunderstorm_lightning"]}
+{"lang": "hi", "kind": "kw", "text": "टिहरी में सड़क पर मलबा आने से यातायात बंद", "labels": ["landslide", "road_blockage"]}
+{"lang": "hi", "kind": "para", "text": "गाँव के पीछे पहाड़ी पर रात भर से आग जल रही है", "labels": ["fire"]}
+{"lang": "hi", "kind": "para", "text": "नाले का पानी बाजार में भर गया है", "labels": ["flood"]}
+{"lang": "hi", "kind": "para", "text": "धरती हिली तो लोग घरों से बाहर भागे", "labels": ["earthquake"]}
+{"lang": "hi", "kind": "para", "text": "पिथौरागढ़ में तीन दिन से मोबाइल नेटवर्क और बिजली बंद", "labels": ["infrastructure_outage"]}
+{"lang": "hi", "kind": "para", "text": "कार खाई में गिरी, दो लोगों की मौत", "labels": ["accident", "medical_emergency"]}
+{"lang": "hinglish", "kind": "para", "text": "Road pe malba aa gaya hai, gaadiyan nahi chal rahi", "labels": ["landslide", "road_blockage"]}
+{"lang": "hinglish", "kind": "para", "text": "Baadal phat gaya gaon ke upar, sab bah gaya", "labels": ["cloudburst", "flood"]}
+{"lang": "hinglish", "kind": "para", "text": "Jangal jal raha hai Nainital ke paas", "labels": ["fire"]}
+{"lang": "hinglish", "kind": "para", "text": "Barf girne se raasta band ho gaya Auli ka", "labels": ["snow_avalanche", "road_blockage"]}
+{"lang": "en", "kind": "real", "text": "IMD issues orange alert for very heavy rain in Dehradun, Tehri and Pauri", "labels": ["heavy_rain"]}
+{"lang": "en", "kind": "real", "text": "SDRF rescues 12 pilgrims stranded after landslide on Kedarnath route", "labels": ["landslide", "road_blockage"]}
+{"lang": "en", "kind": "neg", "text": "Uttarakhand to host national sports meet in Haldwani next month", "labels": []}
+{"lang": "en", "kind": "neg", "text": "Chief Minister reviews preparations for the winter tourism season", "labels": []}
+{"lang": "hi", "kind": "neg", "text": "मसूरी में पर्यटकों की भीड़, होटल फुल", "labels": []}
+{"lang": "hinglish", "kind": "neg", "text": "Kal Dehradun mein shaadi hai, sab log aa rahe hain", "labels": []}

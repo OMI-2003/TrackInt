@@ -24,6 +24,10 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.5",
 ]
+ml = [
+    "torch>=2.14.1",
+    "transformers>=5.20.2",
+]
 
 [project.scripts]
 cheqworld = "cheqworld.cli:main"
@@ -43,6 +47,8 @@ filterwarnings = [
     # `httpx`. Test-only and harmless; revisit when updating dependencies. Only this exact message
     # is hidden; every other warning still shows.
     "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+    # Raised inside torch when Transformers loads mDeBERTa (not our code); revisit on upgrade.
+    "ignore:`torch.jit.script` is deprecated:FutureWarning",
 ]
 
 [tool.coverage.run]
@@ -67,3 +73,5 @@ extend-immutable-calls = ["fastapi.Form", "fastapi.File", "fastapi.Query", "fast
 # Only resolve package versions published at least two weeks before the approved cutoff
 # (supply-chain caution). Kept here so every `uv` command uses the same rule.
 exclude-newer = "2026-10-20T18:30:00Z"
+# ml = pretrained models (step 8, approved 16 Nov 2026); installed by default with dev.
+default-groups = ["dev", "ml"]

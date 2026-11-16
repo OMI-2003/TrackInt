@@ -1,0 +1,22 @@
+# Zero-shot category model (step 8B): one yes/no question per taxonomy category.
+# The model is asked whether the report "entails" the hypothesis built from `template` and the
+# category's description. Each category is scored on its own (multi-label).
+# Wording matters a lot for zero-shot models; changes must be re-measured with
+# `cheqworld eval-categories` before use.
+version: 1
+template: "The report describes {}."
+descriptions:
+  heavy_rain: heavy rain
+  thunderstorm_lightning: a thunderstorm, lightning or hail
+  cloudburst: a cloudburst
+  flood: flooding or water entering an area
+  snow_avalanche: snowfall or an avalanche
+  landslide: a landslide, rockfall or debris falling from a hill
+  earthquake: an earthquake or tremors
+  fire: a fire burning
+  road_blockage: a road that is blocked or closed
+  accident: vehicles crashing, colliding or falling off a road
+  crime: theft, robbery, assault or other violence by people
+  protest: a protest or strike
+  infrastructure_outage: a power, water, phone or bridge failure
+  medical_emergency: people injured, dead, missing or needing medical help

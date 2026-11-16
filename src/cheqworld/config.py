@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     ocr_timeout_s: float = 60.0
     ocr_min_confidence: float = 0.45     # below: shown to moderators, not used by the rules
     tessdata_dir: Path | None = None     # default Local-Tools/models/tessdata
+    # Category model (zero-shot, multi-label; step 8B). Advisory; off until Omar approves results
+    category_model_enabled: bool = False
+    category_model_threshold: float = 0.9   # best on the held-out test set (docs/MODELS.md)
+    category_model_dir: Path | None = None   # default Local-Tools/models/mdeberta-v3-base-mnli-xnli
     intake_hash_secret: str = ""           # key for the sender hash; generated into .env
     trust_proxy_headers: bool = False      # read X-Forwarded-For (only behind your own proxy)
     max_text_chars: int = 10_000
@@ -91,6 +95,10 @@ class Settings(BaseSettings):
     @property
     def models_dir(self) -> Path:
         return self.local_tools_dir / "models"
+
+    @property
+    def category_model_path(self) -> Path:
+        return self.category_model_dir or (self.models_dir / "mdeberta-v3-base-mnli-xnli")
 
     @property
     def tessdata_path(self) -> Path:

@@ -33,17 +33,18 @@ models:
     advisory_only: true
 
   - task: category_suggestion
-    purpose: Suggest hazard categories for multilingual free text (zero-shot, advisory)
-    model_id: MoritzLaurer/mDeBERTa-v3-base-mnli-xnli
+    purpose: Suggest a hazard category for multilingual free text (zero-shot, multi-label, advisory)
+    model_id: "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli@8adb042"
     modality: text
-    languages: "XNLI languages incl. Hindi and English (verify on model card)"
-    licence: "MIT (verify)"
-    hardware: "CPU; ~1 GB RAM (verify)"
-    limitations: "Zero-shot labels can be wrong; never changes review requirements."
+    languages: "100 languages via mDeBERTa; NLI-trained on XNLI incl. Hindi (77.1%) and English"
+    licence: "MIT (checked on the model card 16 Nov 2026)"
+    hardware: "CPU float32; ~0.1 s per report on the M4; 565 MB disk; ~1.5 GB RAM"
+    limitations: "Adds wrong related labels if used beyond the top one; Hinglish (Latin script) not understood; never changes review requirements."
     local_dir: mdeberta-v3-base-mnli-xnli
-    approved: false
-    downloaded: false
+    approved: true    # download + testing, Omar 16 Nov 2026; use switched by CATEGORY_MODEL_ENABLED
+    downloaded: true  # model.safetensors sha256 65af59b1ff44...
     advisory_only: true
+    loader_implemented: true
 
   - task: speech_to_text
     purpose: Transcribe voice notes / video audio (only if voice input is enabled)
