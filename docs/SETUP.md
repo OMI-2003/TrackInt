@@ -192,6 +192,10 @@ GRANT USAGE ON SCHEMA public TO cheqworld_readonly;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO cheqworld_readonly;
 ALTER DEFAULT PRIVILEGES FOR ROLE cheqworld IN SCHEMA public
   GRANT SELECT ON TABLES TO cheqworld_readonly;
+-- Staff accounts (migration 0007): no password hashes, no login tokens for the viewer.
+REVOKE ALL ON staff_users, staff_sessions FROM cheqworld_readonly;
+GRANT SELECT (id, username, display_name, role, is_active, failed_logins, locked_until,
+  last_login_at, password_changed_at, created_at) ON staff_users TO cheqworld_readonly;
 SQL
 } | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U cheqworld -d cheqworld_dev
 ```
