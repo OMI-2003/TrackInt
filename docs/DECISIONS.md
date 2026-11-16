@@ -86,11 +86,17 @@ stops for his answer. Choices made on that approval:
   more than 25 km from a mapped road are refused; travel times are labelled as too short in hills.
 - Gazetteer places only inside Uttarakhand + 2 km; facilities for the whole map box; district
   taken from the OSM district polygons.
+- GDELT: read the 15-minute GKG files (English + translated) instead of the search API.
+- SACHET polling switched on (every 10 min) before the NDMA email is sent, on Claude's
+  recommendation: the feed is public, NDMA's integration guide (ETag/304) is followed, and data
+  is shown only to the client during the MVP. The email is still to be sent before the client
+  demo and is required before any public display.
 
 ## Open items (need a decision or approval)
 
-- Production-use and redistribution confirmation for SACHET; IMD, USDMA, PWD, CWC and GSI
-  access.
+- Production-use and redistribution confirmation for SACHET (NDMA email not yet sent); IMD
+  access (email request needed); USDMA, PWD, CWC have no API (skipped, no scraping); GSI
+  reference data to identify.
 - Rate limiting and spam/abuse controls on `POST /v1/reports` (P1).
 - Data retention periods and DPDP Act review for reporter data and media.
 - Which budget document governs, before any paid service is considered.
