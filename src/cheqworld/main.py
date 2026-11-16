@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from cheqworld import __version__
 from cheqworld.api import (
     routes_admin,
+    routes_auth,
     routes_health,
     routes_moderation,
     routes_public,
@@ -77,7 +78,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.model_register = load_model_register(settings.config_dir)
     app.state.expected_revision = migration_head()
 
-    for module in (routes_health, routes_reports, routes_public, routes_moderation, routes_admin):
+    for module in (routes_health, routes_reports, routes_public, routes_moderation, routes_admin,
+                   routes_auth):
         app.include_router(module.router)
     return app
 

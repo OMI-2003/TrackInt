@@ -469,6 +469,36 @@ http_cache = Table(
     ts("checked_at", nullable=False, server_default=text("now()")),
 )
 
+# ---------------------------------------------------------------- staff accounts
+# Moderators and admins. Passwords only as scrypt hashes (staff.py), session tokens only as
+# SHA-256 hashes. Accounts are disabled, never deleted, so audit entries keep their meaning.
+staff_users = Table(
+    "staff_users", metadata,
+    Column("id", Text, primary_key=True),
+    Column("username", Text, nullable=False, unique=True),
+    Column("display_name", Text, nullable=False),
+    Column("role", Text, nullable=False),
+    Column("password_hash", Text, nullable=False),
+    Column("is_active", Boolean, nullable=False, server_default=text("true")),
+    Column("failed_logins", Integer, nullable=False, server_default=text("0")),
+    ts("locked_until"),
+    ts("last_login_at"),
+    ts("password_changed_at", nullable=False, server_default=text("now()")),
+    ts("created_at", nullable=False, server_default=text("now()")),
+    CheckConstraint("role IN ('moderator','admin')", name="role"),
+)
+
+staff_sessions = Table(
+    "staff_sessions", metadata,
+    Column("id", Text, primary_key=True),
+    Column("user_id", Text, ForeignKey("staff_users.id", ondelete="CASCADE"), nullable=False,
+           index=True),
+    Column("token_hash", Text, nullable=False, unique=True),
+    ts("created_at", nullable=False, server_default=text("now()")),
+    ts("expires_at", nullable=False),
+    ts("revoked_at"),
+)
+
 # ---------------------------------------------------------------- state / district boundaries
 # OpenStreetMap administrative boundaries: admin_level 4 = state, 5 = district. Approximate
 # (not Survey of India); used to tell inside / outside / near the Uttarakhand border.

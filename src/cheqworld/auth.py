@@ -1,7 +1,11 @@
-"""Simple role-based API-key authentication for moderators and admins.
+"""Role-based authentication for moderators and admins.
 
-API_KEYS env var: "role:actor_id:sha256hex,role:actor_id:sha256hex". Only hashes are stored.
-Public endpoints (report submission, alerts, facilities) need no key.
+People log in with a username and password (`POST /v1/auth/login`, see staff.py) and send the
+session token as `Authorization: Bearer <token>`.
+
+Scripts may instead send `X-API-Key`; the API_KEYS env var holds
+"role:actor_id:sha256hex,..." (only hashes are stored). Public endpoints (report submission,
+alerts, facilities) need neither.
 """
 
 import hashlib
@@ -44,17 +48,37 @@ def parse_api_keys(raw: str) -> dict[str, Actor]:
     return keys
 
 
+def bearer_token(authorization: str | None) -> str | None:
+    if authorization and authorization[:7].lower() == "bearer ":
+        return authorization[7:].strip() or None
+    return None
+
+
 def require_roles(*roles: Role):
     allowed = set(roles) | {Role.ADMIN}
 
     async def dependency(
-        request: Request, x_api_key: str | None = Header(default=None)
+        request: Request,
+        authorization: str | None = Header(default=None),
+        x_api_key: str | None = Header(default=None),
     ) -> Actor:
-        if not x_api_key:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing X-API-Key header")
-        actor = request.app.state.api_keys.get(hash_key(x_api_key))
-        if actor is None:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid API key")
+        token = bearer_token(authorization)
+        if token:
+            from cheqworld.staff import actor_for_token  # staff.py imports this module
+
+            async with request.app.state.engine.connect() as conn:
+                actor = await actor_for_token(conn, token)
+            if actor is None:
+                raise HTTPException(status.HTTP_401_UNAUTHORIZED,
+                                    "Login expired or ended; please log in again")
+        elif x_api_key:
+            actor = request.app.state.api_keys.get(hash_key(x_api_key))
+            if actor is None:
+                raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid API key")
+        else:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED,
+                                "Log in first: send 'Authorization: Bearer <token>' from "
+                                "POST /v1/auth/login")
         if actor.role not in allowed:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient role")
         return actor

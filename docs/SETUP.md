@@ -26,19 +26,35 @@ stop with an error instead of silently changing `uv.lock`.
 
 ```bash
 cp .env.example .env
-uv run cheqworld hash-key "a-long-random-moderator-key"
-uv run cheqworld hash-key "a-different-admin-key"
 ```
 
 Edit `.env`:
 
 ```
-API_KEYS=moderator:alice:<hash1>,admin:omar:<hash2>
 POSTGRES_PASSWORD=...             # local dev default is fine on your own machine
 DATABASE_URL=postgresql+asyncpg://cheqworld:<same password>@localhost:5432/cheqworld_dev
 ```
 
 Keep `.env` private; it is ignored by Git.
+
+### Staff accounts (moderators and admins)
+
+People log in with a username and password. After `migrate`, create the first admin; the
+command asks for the password twice and never prints it:
+
+```bash
+uv run cheqworld create-staff omar --role admin --display-name "Omar"
+uv run cheqworld create-staff priya --display-name "Priya S"     # a moderator, later
+uv run cheqworld list-staff
+uv run cheqworld reset-staff-password priya                      # forgotten password
+uv run cheqworld set-staff-active priya off                      # someone leaves
+```
+
+The same can be done through the admin API (`/v1/staff`, see API.md). For the MVP there is one
+account: Omar (admin, who also does the moderator work).
+
+`API_KEYS` (optional) is only for scripts: `uv run cheqworld hash-key "<long random key>"`,
+then `API_KEYS=admin:script-name:<hash>`.
 
 ## 4. Start PostgreSQL + PostGIS
 
@@ -138,20 +154,20 @@ docker compose stop postgres     # stops it; data is kept in the cheqworld-pgdat
 docker compose start postgres
 ```
 
-## 10. Importing OpenStreetMap facilities and places (after approval)
+## 10. Importing OpenStreetMap facilities and places
 
-1. Download an extract covering Uttarakhand from Geofabrik into `../Local-Tools/map-data/`.
-2. Convert the relevant tags to GeoJSON (for example with `osmium-tool`; installing it needs
-   approval).
-3. Run `uv run cheqworld import-geojson ../Local-Tools/map-data/uttarakhand-pois.geojson`.
+Done on 16 Nov 2026; the exact osmium and import commands are in
+[PROVIDERS.md](PROVIDERS.md#openstreetmap-facilities-and-place-names-gazetteer). Boundaries must
+be imported first.
 
 Records are upserted by OSM id, so re-importing updates rather than duplicates. Attribution
 "© OpenStreetMap contributors (ODbL)" is stored on every record.
 
-## 11. Routing (after approval)
+## 11. Routing
 
-Routing uses self-hosted OSRM, a separate service that PostGIS does not replace. See
-[PROVIDERS.md](PROVIDERS.md#osrm). Once it is running, set `OSRM_URL=http://127.0.0.1:5001`.
+Routing uses self-hosted OSRM, a separate service that PostGIS does not replace. Start it with
+`docker compose --profile routing up -d osrm`; `.env` has `OSRM_URL=http://127.0.0.1:5001`.
+Building the routing data: [PROVIDERS.md](PROVIDERS.md#osrm).
 
 ## 12. Viewing the database in the browser (pgAdmin, optional)
 

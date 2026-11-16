@@ -55,8 +55,8 @@ dual-writing, no fallback, no other database. OSRM remains a separate routing se
   creating its event happen atomically.
 - Local database password: the PostgreSQL password in `docker-compose.yml` / `.env.example`
   is a development-only default, reachable only from this Mac (`127.0.0.1`).
-- Moderator/admin authentication uses API keys stored as SHA-256 hashes in `API_KEYS`. This is
-  enough for a local MVP; replace it with proper user accounts before any public deployment.
+- Moderator/admin authentication: since 16 Nov 2026 people log in with username + password
+  (staff accounts, see below). `API_KEYS` (SHA-256 hashes) remain only for scripts.
 - Event times submitted without a timezone are assumed to be Asia/Kolkata, and the item is
   flagged for review.
 - Language identification uses a script heuristic with low confidence; moderators see the
@@ -91,6 +91,15 @@ stops for his answer. Choices made on that approval:
   recommendation: the feed is public, NDMA's integration guide (ETag/304) is followed, and data
   is shown only to the client during the MVP. The email is still to be sent before the client
   demo and is required before any public display.
+
+## Staff logins approved by Omar (16 Nov 2026)
+
+- Username + password accounts in our own database (not Google/Firebase sign-in, not keys).
+  Passwords as scrypt hashes (Python standard library); login tokens stored only as hashes;
+  12-hour logins; 5 wrong passwords lock the account for 15 minutes; accounts are switched off,
+  never deleted; the last admin cannot be switched off.
+- For the MVP there is **one account: Omar** (admin, also doing the moderator work). More
+  moderators are added later with `cheqworld create-staff` or `POST /v1/staff`.
 
 ## Open items (need a decision or approval)
 

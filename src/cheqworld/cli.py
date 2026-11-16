@@ -47,6 +47,58 @@ async def _with_ctx(fn):
         await engine.dispose()
 
 
+def _ask_new_password() -> str:
+    """Typed twice, never echoed. CHEQWORLD_NEW_PASSWORD is read instead when set (tests)."""
+    import getpass
+    import os
+
+    if pw := os.environ.get("CHEQWORLD_NEW_PASSWORD"):
+        return pw
+    first = getpass.getpass("New password (12+ characters, not shown): ")
+    if first != getpass.getpass("Type it again: "):
+        raise SystemExit("The two passwords are different; nothing was changed.")
+    return first
+
+
+def _staff_command(args) -> None:
+    from cheqworld import staff
+    from cheqworld.auth import Actor
+    from cheqworld.core import audit
+    from cheqworld.core.enums import Role
+
+    cli_actor = Actor(id="cli", role=Role.SYSTEM, kind="system")
+    password = _ask_new_password() if args.command in {
+        "create-staff", "reset-staff-password"} else None
+
+    async def run(ctx):
+        async with ctx.engine.begin() as conn:
+            if args.command == "list-staff":
+                return await staff.list_users(conn)
+            if args.command == "create-staff":
+                user = await staff.create_user(conn, args.username, args.display_name,
+                                               args.role, password)
+                await audit.record(conn, cli_actor, "staff.created", "staff_user",
+                                   user["username"], role=user["role"])
+                return user
+            if args.command == "reset-staff-password":
+                await staff.set_password(conn, args.username, password)
+                await audit.record(conn, cli_actor, "staff.password_reset", "staff_user",
+                                   args.username.strip().lower())
+                return {"reset": True, "username": args.username.strip().lower()}
+            user = await staff.update_user(conn, args.username, is_active=args.state == "on")
+            await audit.record(conn, cli_actor, "staff.updated", "staff_user",
+                               user["username"], is_active=str(args.state == "on"))
+            return user
+
+    try:
+        result = asyncio.run(_with_ctx(run))
+    except staff.StaffError as exc:
+        raise SystemExit(f"{args.command} failed - {exc}") from None
+    except LookupError:
+        raise SystemExit(f"{args.command} failed - no account '{args.username}'") from None
+    print(json.dumps(result, indent=2, default=str))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="cheqworld")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -66,6 +118,18 @@ def main() -> None:
     p.add_argument("--data-as-of", type=datetime.fromisoformat, default=None,
                    help="Time the OSM data is valid up to (osmium fileinfo), e.g. "
                         "2026-11-12T21:13:18+00:00")
+    p = sub.add_parser("create-staff", help="Add a moderator or admin account (asks for the "
+                                            "password; nothing is printed)")
+    p.add_argument("username")
+    p.add_argument("--role", choices=["moderator", "admin"], default="moderator")
+    p.add_argument("--display-name", default="")
+    p = sub.add_parser("reset-staff-password",
+                       help="Set a new password for an account (asks for it) and end its logins")
+    p.add_argument("username")
+    p = sub.add_parser("set-staff-active", help="Switch an account on or off")
+    p.add_argument("username")
+    p.add_argument("state", choices=["on", "off"])
+    sub.add_parser("list-staff", help="List moderator/admin accounts (never shows passwords)")
     p = sub.add_parser("run-connector", help="Run one connector once")
     p.add_argument("source_id")
     p.add_argument("--mock", action="store_true", help="Use bundled mock fixtures (no network)")
@@ -113,6 +177,10 @@ def main() -> None:
         except (OSError, ValueError) as exc:
             raise SystemExit(f"import-boundaries failed - {exc}") from None
         print(json.dumps(result, indent=2))
+        return
+    if args.command in {"create-staff", "reset-staff-password", "set-staff-active",
+                        "list-staff"}:
+        _staff_command(args)
         return
     if args.command == "run-connector":
         import httpx

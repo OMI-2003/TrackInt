@@ -28,7 +28,10 @@ class Settings(BaseSettings):
     media_store_dir: Path | None = None
     config_dir: Path = PROJECT_ROOT / "config"
 
-    api_keys: str = ""
+    api_keys: str = ""  # role:actor:sha256 entries - for scripts only; people log in (staff.py)
+    session_hours: float = 12.0          # how long a login lasts
+    login_max_failures: int = 5          # wrong passwords in a row before the account locks
+    login_lock_minutes: float = 15.0     # how long it stays locked
     max_upload_mb: int = 50
     max_text_chars: int = 10_000
 

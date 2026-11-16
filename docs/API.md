@@ -2,7 +2,25 @@
 
 The live, always-current reference is the OpenAPI UI at `/docs` once the server runs.
 Record ids are 32-character hex strings. Responses return `id` (there is no `_id`).
-Auth: moderator/admin routes need the header `X-API-Key: <key>`. Admins can call moderator routes.
+Auth: people log in with `POST /v1/auth/login` and send the returned token as
+`Authorization: Bearer <token>` on moderator/admin routes. Scripts may send `X-API-Key: <key>`
+instead. Admins can call moderator routes.
+
+## Login and staff accounts
+
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| POST | `/v1/auth/login` | anyone | `{username, password}` → `{token, expires_at, user}`. Wrong username or password → 401 (same message for both). 5 wrong passwords in a row lock the account for 15 min → 429 |
+| POST | `/v1/auth/logout` | logged in | Ends this login |
+| GET | `/v1/auth/me` | logged in | Who is logged in |
+| POST | `/v1/auth/change-password` | logged in | `{current_password, new_password}`; ends the person's other logins |
+| GET | `/v1/staff` | admin | List accounts (never shows passwords) |
+| POST | `/v1/staff` | admin | Add an account `{username, display_name, role, password}` |
+| PATCH | `/v1/staff/{username}` | admin | Rename, change role, switch on/off (`is_active`); switching off ends its logins. The last active admin cannot be switched off or demoted |
+| POST | `/v1/staff/{username}/reset-password` | admin | Set a new password; ends all its logins |
+
+Logins last `SESSION_HOURS` (12). Passwords: 12-256 characters, stored only as scrypt hashes.
+Every login, failed login, lock and account change is in the audit log.
 
 ## Public (no key) – for the website
 
