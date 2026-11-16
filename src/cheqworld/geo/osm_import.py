@@ -10,6 +10,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import text
+
 from cheqworld.core.enums import SourceType
 from cheqworld.core.geo import centroid, in_bbox
 from cheqworld.core.text import nfc
@@ -28,6 +30,23 @@ OSM_SOURCE = SourceRef(
 )
 
 PLACE_KINDS = {"city", "town", "village", "hamlet", "suburb", "locality"}
+# Gazetteer places are kept only inside Uttarakhand plus this margin (border villages), so a
+# same-named village in Uttar Pradesh or Himachal cannot be matched to a report. Facilities are
+# kept for the whole extract box: a hospital just across the border can still be the nearest.
+PLACE_STATE_MARGIN_M = 2_000.0
+
+_INSIDE_STATE_SQL = text("""
+    SELECT pt.i FROM unnest(CAST(:lats AS float8[]), CAST(:lons AS float8[]))
+           WITH ORDINALITY AS pt(lat, lon, i)
+    JOIN admin_boundaries b ON b.iso_code = 'IN-UK'
+    WHERE ST_DWithin(b.area, ST_SetSRID(ST_MakePoint(pt.lon, pt.lat), 4326)::geography, :margin)
+""")
+_FILL_DISTRICT_SQL = text("""
+    UPDATE places p SET district = b.name
+    FROM admin_boundaries b
+    WHERE b.admin_level = 5 AND b.state_name = 'Uttarakhand' AND p.source_id = 'osm_geofabrik'
+      AND ST_Covers(b.area, p.location) AND p.district IS DISTINCT FROM b.name
+""")
 
 
 def facility_kind(tags: dict[str, Any]) -> str | None:
@@ -118,13 +137,30 @@ def parse_features(data: dict[str, Any], retrieved_at: datetime
 
 
 async def import_geojson(engine: Engine, path: Path, retrieved_at: datetime | None = None
-                         ) -> dict[str, int]:
-    """Upsert by stable key (OSM id), in one transaction."""
+                         ) -> dict[str, int | str]:
+    """Upsert by stable key (OSM id), in one transaction.
+
+    `retrieved_at` = the time the OSM data is valid up to (e.g. from `osmium fileinfo`). With
+    state boundaries loaded, places outside Uttarakhand (+ margin) are skipped and every place
+    gets its district from the boundary polygons (OSM rarely tags the district)."""
     data = json.loads(path.read_text(encoding="utf-8"))
     facilities, places = parse_features(data, retrieved_at or utcnow())
     async with engine.begin() as conn:
+        has_state = (await conn.execute(text(
+            "SELECT count(*) FROM admin_boundaries WHERE iso_code = 'IN-UK'"))).scalar_one()
+        skipped = 0
+        if has_state and places:
+            inside = {int(r[0]) - 1 for r in await conn.execute(_INSIDE_STATE_SQL, {
+                "lats": [p.location.lat for p in places],
+                "lons": [p.location.lon for p in places],
+                "margin": PLACE_STATE_MARGIN_M})}
+            skipped = len(places) - len(inside)
+            places = [p for i, p in enumerate(places) if i in inside]
         await repo.upsert_facilities(conn, facilities)
         await repo.upsert_places(conn, places)
+        districts = (await conn.execute(_FILL_DISTRICT_SQL)).rowcount if has_state else 0
         await repo.upsert_source_runtime(conn, "osm_geofabrik", last_import_at=utcnow(),
                                          last_import_file=path.name)
-    return {"facilities": len(facilities), "places": len(places)}
+    return {"facilities": len(facilities), "places": len(places),
+            "places_skipped_outside_uttarakhand": skipped, "places_district_set": districts,
+            "state_filter": "applied" if has_state else "skipped: no state boundary loaded"}

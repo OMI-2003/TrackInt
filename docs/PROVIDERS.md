@@ -80,6 +80,35 @@ The import replaces all stored boundaries in one transaction and refuses a file 
 Uttarakhand state (`IN-UK`). The clip contains Uttarakhand, Uttar Pradesh and their districts;
 Himachal and Nepal are not in the Central Zone file (not needed for inside/outside checks).
 
+## OpenStreetMap facilities and place names (gazetteer)
+
+Imported into `cheqworld_dev` on 16 Nov 2026 (after the boundaries, which it needs):
+
+```bash
+cd ../Local-Tools/map-data
+osmium tags-filter -O uttarakhand.osm.pbf \
+  nwr/amenity=hospital,clinic,doctors,police,fire_station,pharmacy \
+  nwr/healthcare=hospital,clinic,centre nwr/emergency=shelter,assembly_point \
+  nwr/social_facility=shelter n/place=city,town,village,hamlet,suburb,locality \
+  -o facilities-places.osm.pbf
+osmium export -O --add-unique-id=type_id -f geojson facilities-places.osm.pbf \
+  -o facilities-places.geojson
+cd ../../Project-Code
+uv run cheqworld import-geojson ../Local-Tools/map-data/facilities-places.geojson \
+  --data-as-of 2026-11-12T21:13:18+00:00
+```
+
+Result: 3,109 facilities (1,003 hospitals, 1,934 clinics/health centres, 80 police, 80
+pharmacies, 11 fire stations, 1 shelter) and 14,527 named places; 1,153 places outside
+Uttarakhand skipped; district filled from the boundary polygons for 14,274 (the rest lie in the
+2 km border margin). About 50 s. Re-running updates by OSM id.
+
+Rules: facilities are kept for the whole extract box (the nearest hospital can be across the
+border); places only inside Uttarakhand + 2 km, so a same-named village in Uttar Pradesh is never
+matched to a report. Coverage is thin in the high hills (e.g. 3 hospitals/police within 20 km of
+Joshimath) and in the plains districts (Haridwar 94, Udham Singh Nagar 61 places): an OSM data
+gap, not a bug. Facility details (phone, beds, opening) are unverified.
+
 ## OSRM
 
 Built and started 16 Nov 2026 (approved by Omar). Image `ghcr.io/project-osrm/osrm-backend:v6.0.0`,

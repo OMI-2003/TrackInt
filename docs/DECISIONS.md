@@ -76,6 +76,17 @@ dual-writing, no fallback, no other database. OSRM remains a separate routing se
   the final product, leaving moderators only the near-border cases.
 - Points within `max(1 km, pixel size)` of the state line always go to a moderator.
 
+## API integration approved by Omar (16 Nov 2026)
+
+Omar approved finishing the API part (OSRM, OSM facilities/places, GDELT files, SACHET polling)
+without a separate approval per step; anything that needs him (keys, emails, accounts) still
+stops for his answer. Choices made on that approval:
+
+- OSRM 6.0.0 instead of the planned 5.27.1 (current release, native on Apple Silicon). Points
+  more than 25 km from a mapped road are refused; travel times are labelled as too short in hills.
+- Gazetteer places only inside Uttarakhand + 2 km; facilities for the whole map box; district
+  taken from the OSM district polygons.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET; IMD, USDMA, PWD, CWC and GSI

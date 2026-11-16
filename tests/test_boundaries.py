@@ -225,3 +225,46 @@ async def test_without_boundaries_fires_keep_the_border_reason(ctx):
     event = await ingest_fire(ctx, 30.5, 78.5)
     assert event.location.border_check == "unchecked" and event.location.district is None
     assert event.review.reasons == [BORDER_REASON]
+
+
+# ------------------------------------------------------- facilities + gazetteer import
+
+def osm_point(osm_id, lat, lon, **tags):
+    return {"type": "Feature", "id": osm_id, "properties": tags,
+            "geometry": {"type": "Point", "coordinates": [lon, lat]}}
+
+
+OSM_POINTS = {"type": "FeatureCollection", "features": [
+    osm_point("n1", 30.5, 78.5, place="village", name="West Village"),       # Dehradun half
+    osm_point("n2", 30.5, 79.5, place="hamlet", name="East Hamlet"),         # Chamoli half
+    osm_point("n3", 28.99, 78.5, place="village", name="Border Village"),    # 1.1 km outside
+    osm_point("n4", 28.8, 78.5, place="village", name="UP Village"),         # 22 km outside
+    osm_point("n5", 28.8, 78.5, amenity="hospital", name="UP Hospital"),     # facility: kept
+]}
+
+
+@pytest.mark.anyio
+async def test_gazetteer_keeps_uttarakhand_places_and_sets_their_district(ctx, loaded, tmp_path):
+    from cheqworld.geo.osm_import import import_geojson
+
+    path = tmp_path / "osm.geojson"
+    path.write_text(json.dumps(OSM_POINTS), encoding="utf-8")
+    result = await import_geojson(ctx.engine, path, AS_OF)
+    assert result == {"facilities": 1, "places": 3, "places_skipped_outside_uttarakhand": 1,
+                      "places_district_set": 2, "state_filter": "applied"}
+    async with ctx.engine.connect() as conn:
+        rows = dict((await conn.execute(select(t.places.c.name, t.places.c.district))).all())
+        [retrieved] = (await conn.execute(select(t.facilities.c.source_retrieved_at))).scalars()
+        runtime = await repo.source_runtime(conn, "osm_geofabrik")
+    assert rows == {"West Village": "Dehradun", "East Hamlet": "Chamoli", "Border Village": None}
+    assert retrieved == AS_OF and runtime["last_import_file"] == "osm.geojson"
+
+
+@pytest.mark.anyio
+async def test_gazetteer_without_state_boundary_keeps_everything(ctx, tmp_path):
+    from cheqworld.geo.osm_import import import_geojson
+
+    path = tmp_path / "osm.geojson"
+    path.write_text(json.dumps(OSM_POINTS), encoding="utf-8")
+    result = await import_geojson(ctx.engine, path)
+    assert result["places"] == 4 and result["state_filter"].startswith("skipped")

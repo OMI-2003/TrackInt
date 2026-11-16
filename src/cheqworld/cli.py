@@ -58,6 +58,8 @@ def main() -> None:
     sub.add_parser("clear-mock", help="Delete all MOCK records (is_mock=true)")
     p = sub.add_parser("import-geojson", help="Import OSM-derived GeoJSON (facilities + places)")
     p.add_argument("path", type=Path)
+    p.add_argument("--data-as-of", type=datetime.fromisoformat, default=None,
+                   help="Time the OSM data is valid up to, e.g. 2026-11-12T21:13:18+00:00")
     p = sub.add_parser("import-boundaries",
                        help="Replace state/district boundaries from OSM GeoJSON (osmium export)")
     p.add_argument("path", type=Path)
@@ -95,7 +97,11 @@ def main() -> None:
     if args.command == "import-geojson":
         from cheqworld.geo.osm_import import import_geojson
 
-        result = asyncio.run(_with_ctx(lambda ctx: import_geojson(ctx.engine, args.path)))
+        try:
+            result = asyncio.run(_with_ctx(lambda ctx: import_geojson(
+                ctx.engine, args.path, args.data_as_of)))
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"import-geojson failed - {exc}") from None
         print(json.dumps(result, indent=2))
         return
     if args.command == "import-boundaries":
