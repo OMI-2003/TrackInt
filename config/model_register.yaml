@@ -47,17 +47,18 @@ models:
     loader_implemented: true
 
   - task: speech_to_text
-    purpose: Transcribe voice notes / video audio (only if voice input is enabled)
-    model_id: Systran/faster-whisper-small
+    purpose: Transcribe voice notes and the sound of videos (Hindi + English; advisory)
+    model_id: "openai/whisper-large-v3-turbo via deepdml/faster-whisper-large-v3-turbo-ct2@4df90f7"
     modality: audio
-    languages: "Multilingual incl. Hindi (quality moderate; verify)"
-    licence: "MIT (verify)"
-    hardware: "CPU feasible; >1 GB RAM; slow on 2 vCPU"
-    limitations: "Transcription errors, dialect gaps; source audio always retained."
-    local_dir: faster-whisper-small
-    approved: false
-    downloaded: false
+    languages: "Hindi and English used (Whisper is multilingual; Urdu-script output avoided)"
+    licence: "MIT (checked on the model card 16 Nov 2026)"
+    hardware: "CPU int8, 8 threads; ~8-13 s per short note on the M4; 1.6 GB disk"
+    limitations: "Names and Hindi spelling can be wrong (11% of letters on test notes); noisy phone audio is worse; first 120 s only; low-confidence transcripts not used by rules."
+    local_dir: faster-whisper-large-v3-turbo
+    approved: true    # Omar 16 Nov 2026 ('best fit'); chosen over small/medium/large-v3
+    downloaded: true  # model.bin sha256 e76620f83d5f...
     advisory_only: true
+    loader_implemented: true
 
   - task: machine_translation
     purpose: English version of Hindi/Indian-language reports for readers who need it (advisory)

@@ -301,8 +301,10 @@ Show `reasons` in plain words (e.g. `timing_unclear` = "time of the event is unc
 **2. Event detail** – `GET /v1/events/{event_id}` returns `{"event": …, "raw_item": …}`:
 - `raw_item.original_text` / `raw_item.media`: exactly what was sent. **Show the original first.**
 - `event.text.analysis_text`: original + text read from attachments (OCR from photos and
-  scanned PDFs, text from PDF and Word files). Each attachment's `extraction` says how
-  (`ocr_tesseract`, `pdf_text`, `pdf_ocr`, `docx_text`) and how confident.
+  scanned PDFs, text from PDF and Word files, transcripts of voice notes and video sound).
+  Each attachment's `extraction` says how (`ocr_tesseract`, `pdf_text`, `pdf_ocr`, `docx_text`,
+  `stt_whisper`), how confident, and `status` (`ok`, `low_confidence`, `failed`, …). Show
+  machine-read text as such, next to a player/viewer for the original.
 - `event.categories[]`: each has `label`, `score`, `method` (`keyword_rules` or `model`).
   Mark `model` suggestions as "suggested by AI".
 - `event.timing`, `event.location` (`point`, `quality`, `method`, `district`, `border_check`,
@@ -387,7 +389,7 @@ database is reachable and up to date, `503` otherwise). Use `/health/ready` for 
 
 - **Push notifications** (Firebase) – planned next; until then poll `/v1/alerts`.
 - **Translation** – none; text is shown as sent (Hindi/English).
-- **Voice notes and videos** are stored and listened to by a moderator; no transcript.
+- **Video pictures** are not analysed (their sound is transcribed, see below).
 - No public map of raw reports: only published incidents and permitted official/satellite items.
 
 Questions about the backend: contact the backend owner. When the API changes, this guide and

@@ -19,7 +19,7 @@ Register: [`config/model_register.yaml`](../config/model_register.yaml). Status:
 |---|---|---|
 | Similar reports with different wording | **Tested 16 Nov 2026, not used:** `intfloat/multilingual-e5-small` added nothing (see below) | Exact hash + trigram Jaccard, plus "possibly the same event" links: place + time + shared hazard type |
 | Hazard category from multilingual text | **Downloaded 16 Nov 2026, off until approved:** `MoritzLaurer/mDeBERTa-v3-base-mnli-xnli` (zero-shot, multi-label) | English/Hindi keyword rules |
-| Voice notes / video audio | `Systran/faster-whisper-small` (only if voice input is enabled) | Original audio sent to moderators |
+| Voice notes / video audio | **Whisper large-v3-turbo** (faster-whisper, CTranslate2) - chosen 16 Nov 2026 | Switched off (`STT_ENABLED=false`): original audio sent to moderators |
 | OCR | **In use since 16 Nov 2026:** Tesseract 5.5.4 + tessdata_best 4.1.0 (`hin`, `eng`) | Switched off (`OCR_ENABLED=false`): original image sent to moderators |
 
 Licence, languages and hardware figures in the register are preliminary. Each will be verified
@@ -128,3 +128,26 @@ English; OCR, the category model and the same-event rule already work on Hindi; 
 always kept, so translation can be added later and run over all stored reports. Candidate for
 later: `ai4bharat/indictrans2-indic-en-dist-200M` (MIT, 913 MB, 22 Indian languages; gated -
 needs a Hugging Face account, `trust_remote_code` and IndicTransToolkit; test with the same file).
+
+## Speech-to-text - 16 Nov 2026
+
+Omar wanted voice reports in the MVP ("moderate accuracy is fine", then "go for the best fit").
+Engine `faster-whisper` 1.2.1 (MIT) with CTranslate2 4.8 and PyAV 19 (audio decoded by our own
+code: faster-whisper's helper passes an option PyAV 19 removed). Test: 16 made-up reports spoken
+by the macOS voices Lekha (Hindi) and Aman/Rishi (Indian English), saved as m4a; key facts and
+character error rate (CER) measured, int8 on the CPU (8 threads):
+
+| Model | Hindi CER | Hindi key facts | English CER | Time per note |
+|---|---|---|---|---|
+| Systran/faster-whisper-small | 23% | 33% | 2% | 2.4 s |
+| Systran/faster-whisper-medium | 17% | 46% | 3% | 7.1 s |
+| **deepdml/faster-whisper-large-v3-turbo-ct2** | **11%** | **59%** | 3% | **8.4 s** |
+| Systran/faster-whisper-large-v3 | 11% | 51% | 3% | 14.7 s |
+
+All four chose the right language 16/16. Kept: large-v3-turbo (MIT, rev 4df90f7, model.bin
+sha256 e76620f8...); the other three were deleted. Hindi names are often misspelled
+("जो शीमत" for जोशीमठ), so place matching from voice is weaker than from typed text; hazard
+words come through more often (भूस्खलन, हिमस्खलन, बादल फटा). Synthetic voices are cleaner than
+real phone audio: re-measure on real voice reports. Language is chosen between Hindi and English
+only (Urdu probability counts as Hindi). Settings: `STT_ENABLED`, `STT_MAX_SECONDS` (120),
+`STT_MIN_CONFIDENCE` (0.5; test notes scored 0.69-0.92), `STT_THREADS` (8).

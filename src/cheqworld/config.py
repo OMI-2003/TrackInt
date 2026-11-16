@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     ocr_timeout_s: float = 60.0
     ocr_min_confidence: float = 0.45     # below: shown to moderators, not used by the rules
     tessdata_dir: Path | None = None     # default Local-Tools/models/tessdata
+    # Speech-to-text (Whisper large-v3-turbo): voice notes and video sound; off unless enabled
+    stt_enabled: bool = False
+    stt_max_seconds: float = 120.0
+    stt_min_confidence: float = 0.5      # below: shown to moderators, not used by the rules
+    stt_threads: int = 8                 # M4: ~8 s per voice note
+    stt_model_dir: Path | None = None    # default Local-Tools/models/faster-whisper-large-v3-turbo
     # Category model (zero-shot, multi-label; step 8B). Advisory; off until Omar approves results
     category_model_enabled: bool = False
     category_model_threshold: float = 0.9   # best on the held-out test set (docs/MODELS.md)
@@ -98,6 +104,10 @@ class Settings(BaseSettings):
     @property
     def models_dir(self) -> Path:
         return self.local_tools_dir / "models"
+
+    @property
+    def stt_model_path(self) -> Path:
+        return self.stt_model_dir or (self.models_dir / "faster-whisper-large-v3-turbo")
 
     @property
     def cors_origin_list(self) -> set[str]:

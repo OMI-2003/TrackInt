@@ -138,7 +138,9 @@ stops for his answer. Choices made on that approval:
 
 - Rules-based district risk level (High / Medium / Low with reasons) - the spec's P0 "risk
   scoring, transparent rules first". Omar approves the exact rules before they are built.
-- Speech-to-text for voice reports in the MVP; moderate accuracy is acceptable.
+- Speech-to-text for voice reports in the MVP; moderate accuracy is acceptable. Whisper small,
+  medium, large-v3-turbo and large-v3 were compared; large-v3-turbo kept as the best fit (best
+  Hindi, ~8 s per note), the others deleted. It also transcribes the sound of videos.
 - PDF and Word text extraction (done 16 Nov 2026).
 - IMD API access request postponed (IMD warnings already arrive through SACHET).
 

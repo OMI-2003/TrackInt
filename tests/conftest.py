@@ -13,6 +13,7 @@ OFFLINE_ENV = {
     "OSRM_URL": "",
     "OCR_ENABLED": "false",
     "CATEGORY_MODEL_ENABLED": "false",
+    "STT_ENABLED": "false",
     "FCM_ENABLED": "false",
 }
 os.environ.update(OFFLINE_ENV)

@@ -2,7 +2,8 @@
 
 Implemented: plain-text documents; OCR for photos and scanned-page images (Tesseract, approved
 16 Nov 2026, on when OCR_ENABLED=true); PDF (text layer, or OCR of scanned JPEG pages) and Word
-.docx (documents.py). Not yet: speech-to-text, video.
+.docx (documents.py); speech-to-text for voice notes and the sound of videos (speech.py, on
+when STT_ENABLED=true). Video pictures are not analysed.
 Disabled extractors return status="not_configured" so moderators know to inspect the original.
 """
 
@@ -12,6 +13,7 @@ from cheqworld.config import Settings
 from cheqworld.core.enums import ReportType
 from cheqworld.extraction.documents import extract_docx, extract_pdf
 from cheqworld.extraction.ocr import OCR_SUFFIXES, ocr_image
+from cheqworld.extraction.speech import transcribe
 from cheqworld.schemas.records import ExtractionResult, MediaRef
 from cheqworld.storage.local import resolve_media_path
 
@@ -19,8 +21,8 @@ MAX_EXTRACTED_CHARS = 100_000
 
 _NOT_CONFIGURED = {
     ReportType.PHOTO: "OCR is switched off (OCR_ENABLED=false).",
-    ReportType.VOICE: "Speech-to-text not configured (model pending approval).",
-    ReportType.VIDEO: "Video frame / audio processing not configured (pending approval).",
+    ReportType.VOICE: "Speech-to-text is switched off (STT_ENABLED=false).",
+    ReportType.VIDEO: "Speech-to-text for video sound is switched off (STT_ENABLED=false).",
 }
 
 
@@ -48,6 +50,10 @@ def extract_text(media: MediaRef, media_root: Path,
             return extract_pdf(path, settings or Settings(_env_file=None))
         return ExtractionResult(status="not_configured",
                                 message="OCR for scanned documents not configured.")
+
+    if (settings is not None and settings.stt_enabled
+            and media.kind in {ReportType.VOICE, ReportType.VIDEO}):
+        return transcribe(resolve_media_path(media_root, media.stored_path), settings)
 
     message = _NOT_CONFIGURED.get(media.kind)
     if message:
