@@ -1,0 +1,393 @@
+# CheqWorld backend – guide for the frontend team
+
+How to build the public app and the moderator console on top of the CheqWorld backend
+(Uttarakhand Safety Intelligence, MVP). Every example below is a real response captured from
+the backend on 16 Nov 2026 (long fields shortened with `…`).
+
+The full machine-readable reference is [`openapi.json`](openapi.json) (OpenAPI 3.1, import it
+into Postman, Insomnia or a client generator). While the backend runs, the same reference is
+browsable at `<base>/docs`.
+
+---
+
+## 1. Basics
+
+| | |
+|---|---|
+| Base address | Given to you by the backend owner, e.g. `http://192.168.1.20:8000` during the MVP (the backend runs on the owner's Mac). All routes below start with `/v1` |
+| Format | JSON in and out, except report submission (`multipart/form-data`) and evidence downloads (the original file) |
+| Coordinates | **GeoJSON order: `[longitude, latitude]`** in every `location` / `geometry`. Request parameters are named (`lat`, `lon`), so there is no ambiguity there |
+| Times | ISO 8601 in **UTC** (`2026-11-16T10:36:41Z` or `+00:00`). Show them in the user's local time (IST) |
+| Ids | 32-character hex strings |
+| Languages | Report text can be English, Hindi (Devanagari) or Hinglish; it is stored and shown exactly as sent. There is **no machine translation** in the MVP |
+| Browser apps | The backend only answers browsers from addresses listed in its `CORS_ORIGINS` setting. Send your app's address(es) to the backend owner. Mobile apps are not affected |
+| Errors | Always `{"detail": "<message for a human>"}` plus the HTTP status (section 6) |
+
+---
+
+## 2. Rules the app must follow
+
+These come from the project's approved alert rules. They are not optional.
+
+1. **Show every alert's `label` exactly as sent**, next to its title. It says what the item is:
+   *"Preliminary - reported and under moderator review. Not yet verified."*, *"Verified by
+   CheqWorld moderators."*, *"Official warning issued by … This is a warning, not confirmation of
+   on-ground damage."*, *"Satellite detection by … - not ground-confirmed."*
+2. **Always show the `notice`** that comes with alerts, facilities and routes (it includes
+   "Absence of an alert does NOT mean an area or route is safe" and "In an emergency call 112").
+3. **Show source and freshness.** Alerts come with a `sources` list; show which sources are
+   `stale` or `unavailable`. A stale source is never "all clear".
+4. **Never call a route "safe".** Show `known_hazards_near_route` and the route `notice`.
+5. **Never claim facility availability or capacity.** They are `"unknown"` unless verified.
+   Facility names and types come from OpenStreetMap and are unverified (for example, a dental
+   clinic tagged as "hospital").
+6. **`is_mock: true` means test data.** Its label already starts with
+   "MOCK DATA - NOT A REAL ALERT." Never hide that prefix.
+7. **Credit the sources**: show `attribution` where data is displayed (e.g. "(c) OpenStreetMap
+   contributors", "Source: National Disaster Management Authority (NDMA) SACHET").
+8. A report is **never** public until a moderator publishes it. After submitting, tell the user
+   exactly what the response `message` says.
+
+---
+
+## 3. Public app (no login)
+
+### 3.1 Send a report – `POST /v1/reports`
+
+`multipart/form-data` fields:
+
+| Field | Required | Notes |
+|---|---|---|
+| `report_type` | yes | `text`, `photo`, `voice`, `video` or `document` |
+| `text` | for `text` | Up to 10,000 characters. Caption for other types |
+| `file` | for all except `text` | Photo `.jpg .jpeg .png .webp .heic` (≤ 15 MB); voice `.mp3 .m4a .wav .ogg .opus .aac .amr` (≤ 20 MB); video `.mp4 .mov .3gp .webm` (≤ 50 MB); document `.pdf .docx .txt .jpg .jpeg .png` (≤ 15 MB). The **content** is checked, not only the name |
+| `lat`, `lon` | no (both or neither) | From the phone's GPS. Strongly recommended |
+| `accuracy_m` | no | GPS accuracy in metres |
+| `place_text` | no | Place as the user typed it (≤ 300 characters) |
+| `event_time` | no | When it happened, ISO 8601. Without a time zone it is read as IST |
+| `timing_hint` | no | `PRE` (expected), `LIVE` (now), `POST` (over), `UNCLEAR` |
+| `language_hint` | no | e.g. `hi`, `en` |
+
+```
+POST /v1/reports
+report_type=text
+text=Landslide near Joshimath, Badrinath highway blocked
+lat=30.555   lon=79.565   accuracy_m=20   timing_hint=LIVE
+```
+
+**202 Accepted**
+```json
+{
+  "report_id": "67fcac8800f141c0927572a6fdcb3133",
+  "status": "received",
+  "message": "Thank you. Your report has been received and will be reviewed by a moderator before anything is published. This service is not an emergency line - in an emergency call 112."
+}
+```
+
+Other answers you must handle:
+
+| Status | When | What to show |
+|---|---|---|
+| `200`, `"status": "already_received"` | The same report (same text and file) from the same sender within a day | The `message`; the `report_id` is the earlier one |
+| `429` + `Retry-After` header (seconds) | More than 5 reports in 10 minutes or 30 in a day from one sender | The `detail` (it gives the wait time and the 112 reminder). Don't retry automatically |
+| `422` | Missing/invalid field, wrong file type, fake file (`"The file's content is not a real .jpg file."`), file too big | The `detail` |
+| `503` | The server is low on disk and refuses files | The `detail` ("send your report as text") |
+
+### 3.2 Check a report – `GET /v1/reports/{report_id}`
+
+```json
+{
+  "report_id": "67fcac8800f141c0927572a6fdcb3133",
+  "status": "processed",
+  "received_at": "2026-11-16T10:36:40.858806+00:00",
+  "message": "Processed. A moderator reviews it before anything is published."
+}
+```
+
+`status` is `received`, `processing`, `processed` or `failed` (the original is kept for
+moderators either way). It never reveals review outcomes or other users' reports.
+
+### 3.3 Alerts – `GET /v1/alerts`
+
+The main feed for the map and list. Poll it about once a minute (push notifications come later,
+see section 7).
+
+```json
+{
+  "generated_at": "2026-11-16T10:36:41.567728+00:00",
+  "mock_mode": false,
+  "notice": "This list contains only alerts from sources that are configured and currently reachable. Absence of an alert does NOT mean an area or route is safe. Check source freshness below and official channels. In an emergency call 112.",
+  "sources": [
+    {"id": "sachet", "name": "NDMA SACHET CAP feed", "state": "live_verified", "freshness": "fresh",
+     "last_success_at": "…", "attribution": "Source: National Disaster Management Authority (NDMA) SACHET", "…": "…"}
+  ],
+  "alerts": [
+    {
+      "kind": "moderated_incident",
+      "id": "a59828632ec0465597f80a3d57a929fd",
+      "label": "Verified by CheqWorld moderators.",
+      "title": "Landslide blocks Badrinath highway near Joshimath",
+      "state": "verified",
+      "timing": "LIVE",
+      "categories": ["landslide", "road_blockage"],
+      "location": {"type": "Point", "coordinates": [79.565, 30.555]},
+      "place_name": null,
+      "updated_at": "2026-11-16T10:36:41.560454+00:00",
+      "evidence_count": 1,
+      "is_mock": false
+    }
+  ]
+}
+```
+
+- `kind`: `moderated_incident` (published by a moderator), `official_warning` (e.g. IMD/NDMA via
+  SACHET) or `satellite_detection` (NASA FIRMS). The latter two appear only for sources the
+  backend owner has been permitted to display.
+- `state` (incidents): `preliminary`, `verified`, `updated`, `corrected`. Resolved, expired and
+  retracted incidents leave the feed.
+- `timing`: `PRE` (expected), `LIVE` (happening), `POST` (over).
+- `categories`: hazard types. Current list: `heavy_rain`, `thunderstorm_lightning`,
+  `cloudburst`, `flood`, `snow_avalanche`, `landslide`, `earthquake`, `fire`, `road_blockage`,
+  `accident`, `crime`, `protest`, `infrastructure_outage`, `medical_emergency`, `other`
+  (from `config/taxonomy.yaml`).
+- `sources[].freshness`: `fresh`, `stale`, `unavailable` or `not_applicable`.
+
+`GET /v1/sources` returns the same `sources` list on its own (for a "data status" screen).
+
+### 3.4 Nearby help – `GET /v1/facilities/nearby`
+
+Parameters: `lat`, `lon` (required), `kinds` (comma list of `hospital`, `clinic`, `police`,
+`fire_station`, `shelter`, `pharmacy`, `assembly_point`), `radius_m` (default 20,000, max
+100,000), `limit` (default 10, max 50).
+
+```
+GET /v1/facilities/nearby?lat=30.3165&lon=78.0322&kinds=hospital,police&limit=3
+```
+```json
+{
+  "notice": "Distances are straight-line unless a route is shown. Opening hours, availability and capacity are NOT known unless explicitly listed as verified. In an emergency call 112.",
+  "count": 3,
+  "facilities": [
+    {
+      "id": "770fa391c85b42fc8073e3ae05eda9df",
+      "name": "Garg ENT and Dental Clinic",
+      "name_hi": null,
+      "kind": "hospital",
+      "location": {"type": "Point", "coordinates": [78.0333661, 30.3175726]},
+      "address": "1 Darshani Gate",
+      "phone": null,
+      "distance_m": 163.45,
+      "availability": "unknown",
+      "capacity": "unknown",
+      "rank": 1,
+      "rank_reason": "kind=hospital; straight-line 163 m; 0 verified attribute(s)",
+      "notes": "Mapped by OpenStreetMap contributors; details unverified.",
+      "source": {"name": "OpenStreetMap", "attribution": "(c) OpenStreetMap contributors", "licence": "ODbL-1.0", "…": "…"},
+      "is_mock": false
+    }
+  ]
+}
+```
+
+Results are ordered by `rank` (kind you asked for first, then distance). For a real route to
+one of them, call 3.6.
+
+### 3.5 Place search – `GET /v1/geo/resolve?q=…`
+
+For a place box or to centre the map. `q` is 2–100 characters, English or Hindi; matches the
+start of names. Uttarakhand places only.
+
+```json
+{
+  "query": "Kedarnath",
+  "ambiguous": true,
+  "candidates": [
+    {"name": "Kedarnath", "alt_names": ["केदारनाथ"], "kind": "village", "district": "Champawat",
+     "location": {"type": "Point", "coordinates": [79.87885, 29.41589]}, "…": "…"},
+    {"name": "Kedarnath", "alt_names": ["केदारनाथ"], "kind": "town", "district": "Rudraprayag",
+     "location": {"type": "Point", "coordinates": [79.0669073, 30.7338877]}, "…": "…"}
+  ],
+  "note": "Candidates come from the local gazetteer; verify before relying on them."
+}
+```
+
+When `ambiguous` is true, **let the user choose** (show the `district`).
+
+### 3.6 Route – `POST /v1/routes`
+
+```json
+{"origin_lat": 30.3245, "origin_lon": 78.0322, "dest_lat": 30.1086, "dest_lon": 78.2676,
+ "alternatives": true}
+```
+```json
+{
+  "notice": "Route geometry from OSRM on OpenStreetMap data. Hazard flags come only from moderator-published incidents and permitted official/satellite items currently in CheqWorld. No flag does NOT mean the route is safe; road conditions may have changed. Check source freshness and official advisories before travelling. Travel times are estimates from road type and speed limits only: in hill areas real driving usually takes much longer.",
+  "warnings": [],
+  "sources": ["…"],
+  "routes": [
+    {
+      "distance_m": 42205.1,
+      "duration_s": 2553.6,
+      "geometry": {"type": "LineString", "coordinates": [[78.031868, 30.324722], [78.032167, 30.325056], "…"]},
+      "known_hazards_near_route": []
+    }
+  ]
+}
+```
+
+- Draw `geometry` on the map. Up to 3 routes when `alternatives` is true.
+- `warnings`: e.g. "The destination is about 2.4 km from the nearest mapped road…". Show them.
+- `known_hazards_near_route`: published incidents and permitted warnings within 2 km of the
+  line, nearest first, each with `distance_from_route_m`, `title`, `label`/`source`.
+- **Durations are too short in the hills** (the notice says so). Don't show them as exact.
+- `422`: no road route, or a point is more than 25 km from any road in and around Uttarakhand.
+  `503`: routing is switched off.
+
+---
+
+## 4. Moderator console (login required)
+
+### 4.1 Log in, stay logged in, log out
+
+```
+POST /v1/auth/login        {"username": "omar", "password": "…"}
+```
+```json
+{
+  "token": "cws_9zeE…",
+  "token_type": "bearer",
+  "expires_at": "2026-11-16T22:36:41.437864Z",
+  "user": {"username": "omar", "display_name": "Omar", "role": "admin", "is_active": true,
+           "locked_until": null, "last_login_at": "…", "created_at": "…"}
+}
+```
+
+- Send the token on every moderator call: `Authorization: Bearer cws_…`
+- It lasts **12 hours** (`expires_at`). On any `401` ("Login expired or ended; please log in
+  again") go back to the login screen.
+- Keep the token in memory or secure storage, never in a URL, a log or `localStorage`.
+- Wrong username or password → `401 "Wrong username or password."` (same message for both).
+- 5 wrong passwords in a row → `429` "Too many wrong passwords. The account is locked until
+  2026-11-16T11:36+00:00 (UTC)." Show it (in local time), don't retry.
+- `POST /v1/auth/logout` ends the login. `GET /v1/auth/me` returns the user.
+- `POST /v1/auth/change-password` `{"current_password", "new_password"}` (12+ characters);
+  other logins of that person end.
+- Roles: `moderator` and `admin`. Admins can do everything moderators can. For the MVP there is
+  one account (an admin).
+
+### 4.2 The review workflow
+
+```
+review queue ──► event detail (+ original file) ──► claim ──► decision
+                                                             │
+          create_incident ──► incident (candidate→preliminary) ──► publish (in /v1/alerts)
+          link_to_incident ─► adds evidence to an incident        │
+          acknowledge / reject / needs_info                     verify (needs a written basis)
+```
+
+**1. Queue** – `GET /v1/review/tasks?status=pending&limit=50`. `status`: `pending` (default),
+`in_review`, `needs_info`, `done`. Sorted: high priority first, then oldest.
+```json
+[
+  {"id": "3daf1746c2fc4fdcb613715be908228f", "event_id": "974ddd15c99d43e3801dd1df5dba2025",
+   "reasons": ["community_report_requires_review", "high_impact_category"],
+   "priority": "high", "status": "pending", "assigned_to": null, "decision": null,
+   "created_at": "2026-11-16T10:36:41.085604Z", "is_mock": false}
+]
+```
+Show `reasons` in plain words (e.g. `timing_unclear` = "time of the event is unclear",
+`possible_spam_links` = "many links, possible spam" – these are low priority).
+
+**2. Event detail** – `GET /v1/events/{event_id}` returns `{"event": …, "raw_item": …}`:
+- `raw_item.original_text` / `raw_item.media`: exactly what was sent. **Show the original first.**
+- `event.text.analysis_text`: original + machine-read text (OCR from photos).
+- `event.categories[]`: each has `label`, `score`, `method` (`keyword_rules` or `model`).
+  Mark `model` suggestions as "suggested by AI".
+- `event.timing`, `event.location` (`point`, `quality`, `method`, `district`, `border_check`,
+  `candidates` for ambiguous place names),
+  `event.duplicate` (exact copies), `event.quality.signals[]` (info/warning messages).
+- `event.extra.possible_same_events[]`: "possibly the same event as …" links:
+  `{"event_id", "shared_categories", "distance_m", "hours_apart"}`. Offer a button to open them.
+- Original files: `GET /v1/events/{event_id}/media/{index}` (needs the token; returns the file).
+
+**3. Claim** – `POST /v1/review/tasks/{task_id}/claim` (`409` if someone else has it).
+
+**4. Decide** – `POST /v1/review/tasks/{task_id}/decision`:
+
+| `decision` | Use when | Extra fields |
+|---|---|---|
+| `create_incident` | A real new event | `title`, `confirmed_categories`, `notes`, optional `timing_override`, `location_lat`/`location_lon` |
+| `link_to_incident` | Another report of an existing incident | `incident_id`, `stance` (`supports`, `contradicts`, `context`) |
+| `acknowledge` | Reviewed, no incident needed | `notes` |
+| `reject` | Spam, false, not relevant | `notes` |
+| `needs_info` | Can't decide yet | `notes` |
+
+```json
+{"decision": "create_incident", "confirmed_categories": ["landslide", "road_blockage"],
+ "title": "Landslide blocks Badrinath highway near Joshimath", "notes": "Two matching reports"}
+```
+→ `{"task_id": "…", "decision": "create_incident", "incident_id": "a59828632ec0465597f80a3d57a929fd"}`
+
+**5. Publish** – `POST /v1/incidents/{incident_id}/publish` → it appears in `/v1/alerts` as
+*"Preliminary - reported and under moderator review. Not yet verified."*
+
+**6. Verify** – `POST /v1/incidents/{incident_id}/transition`:
+```json
+{"to_state": "verified", "reason": "confirmed",
+ "verification_basis": "Called the Chamoli district control room at 14:05; confirmed."}
+```
+Without `verification_basis` → `409 "Verification needs a written basis describing the human
+check performed."` The label changes to *"Verified by CheqWorld moderators."*
+
+Other states: `updated`, `corrected`, `resolved`, `expired`, `retracted` (each needs a
+`reason`). `POST /v1/incidents/{id}/unpublish` `{"reason"}` removes it from the feed.
+
+**Lists:** `GET /v1/incidents?state=&published=&limit=`, `GET /v1/incidents/{id}` (with
+`evidence[]` and full `history[]`), `GET /v1/events?timing=&review_required=&source_id=&category=&limit=`.
+Evidence can also be linked directly: `POST /v1/incidents/{id}/evidence`
+`{"event_id", "stance", "note"}`.
+
+### 4.3 Admin screens (role `admin`)
+
+| Call | Purpose |
+|---|---|
+| `GET /v1/staff`, `POST /v1/staff`, `PATCH /v1/staff/{username}`, `POST /v1/staff/{username}/reset-password` | Accounts: add, rename, change role, switch on/off, reset password |
+| `POST /v1/reports/{report_id}/block-sender` `{"reason", "days"}` / `DELETE …` | Block / unblock whoever sent a report (default 7 days) |
+| `GET /v1/audit?target_id=&limit=` | Who did what and when |
+| `GET /v1/models` | Which AI models are installed and in use |
+| `POST /v1/sources/{id}/run`, `POST /v1/sources/{id}/mark-verified` | Data-source operations (backend owner only) |
+
+---
+
+## 5. Health
+
+`GET /health` (process up) and `GET /health/ready` (`200` with `"status": "ready"` when the
+database is reachable and up to date, `503` otherwise). Use `/health/ready` for a status dot.
+
+---
+
+## 6. Errors
+
+| Status | Meaning | App behaviour |
+|---|---|---|
+| 400 | Request not usable as sent | Show `detail` |
+| 401 | Not logged in, wrong login, or login expired | Go to login |
+| 403 | Logged in but not allowed (e.g. moderator on an admin screen) | Hide the feature |
+| 404 | Not found | Show "not found" |
+| 409 | Conflict: task already claimed, verification without basis, last admin | Show `detail` |
+| 422 | Invalid input (field missing, wrong file, no road route) | Show `detail` next to the field |
+| 429 | Too many reports, or account locked after wrong passwords; `Retry-After` header when known | Show `detail`, don't retry automatically |
+| 503 | Temporarily unavailable (database down, routing off, disk low for files) | Show `detail`, offer retry later |
+
+---
+
+## 7. Not available yet (MVP)
+
+- **Push notifications** (Firebase) – planned next; until then poll `/v1/alerts`.
+- **Translation** – none; text is shown as sent (Hindi/English).
+- **Voice notes and videos** are stored and listened to by a moderator; no transcript.
+- **PDF and Word documents** are stored; text is not extracted (photos and image scans are).
+- No public map of raw reports: only published incidents and permitted official/satellite items.
+
+Questions about the backend: contact the backend owner. When the API changes, this guide and
+`openapi.json` are updated together.

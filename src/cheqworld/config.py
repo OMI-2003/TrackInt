@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     category_model_dir: Path | None = None   # default Local-Tools/models/mdeberta-v3-base-mnli-xnli
     intake_hash_secret: str = ""           # key for the sender hash; generated into .env
     trust_proxy_headers: bool = False      # read X-Forwarded-For (only behind your own proxy)
+    # Web frontends allowed to call the API from a browser (CORS), comma separated, e.g.
+    # "http://localhost:3000,https://app.example.com". Empty = none. Never "*".
+    cors_origins: str = ""
     max_text_chars: int = 10_000
 
     live_window_hours: float = 24
@@ -95,6 +98,13 @@ class Settings(BaseSettings):
     @property
     def models_dir(self) -> Path:
         return self.local_tools_dir / "models"
+
+    @property
+    def cors_origin_list(self) -> set[str]:
+        origins = _csv_set(self.cors_origins)
+        if "*" in origins:
+            raise ValueError("CORS_ORIGINS must list exact addresses, not '*'.")
+        return origins
 
     @property
     def category_model_path(self) -> Path:

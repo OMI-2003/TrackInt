@@ -1,6 +1,8 @@
 # API routes
 
 The live, always-current reference is the OpenAPI UI at `/docs` once the server runs.
+For the frontend team: [FRONTEND_GUIDE.md](FRONTEND_GUIDE.md) (flows, real examples, errors, display
+rules) and [openapi.json](openapi.json) (exported spec; regenerate with `uv run cheqworld export-openapi`).
 Record ids are 32-character hex strings. Responses return `id` (there is no `_id`).
 Auth: people log in with `POST /v1/auth/login` and send the returned token as
 `Authorization: Bearer <token>` on moderator/admin routes. Scripts may send `X-API-Key: <key>`

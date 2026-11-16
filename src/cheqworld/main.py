@@ -31,8 +31,10 @@ Backend API for **CheqWorld - Uttarakhand Safety Intelligence (MVP)**.
 
 * Public: submit community reports (text, photo, voice, video, document); read alerts with
   source freshness; nearby facilities; place lookup; route guidance (when OSRM is configured).
-* Moderators (`X-API-Key`): review queue, incidents, evidence, lifecycle, publishing.
-* Admins: run connectors, record verification, audit trail.
+* Moderators: log in with `POST /v1/auth/login`, then send `Authorization: Bearer <token>`.
+  Review queue, events, incidents, evidence, lifecycle, publishing.
+* Admins: staff accounts, blocking report senders, connectors, verification, audit trail.
+* Frontend guide with flows, examples, errors and display rules: `docs/FRONTEND_GUIDE.md`.
 
 **Safety:** AI/API output is advisory and never verifies an incident. Absence of an alert does
 not mean an area is safe. Items marked `is_mock` are development data.
@@ -72,6 +74,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                   lifespan=lifespan)
     app.state.settings = settings
     app.state.api_keys = parse_api_keys(settings.api_keys)
+    if settings.cors_origins:  # web frontends on another address (empty = none allowed)
+        from fastapi.middleware.cors import CORSMiddleware
+
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=sorted(settings.cors_origin_list),
+            allow_methods=["GET", "POST", "PATCH", "DELETE"],
+            allow_headers=["Authorization", "Content-Type", "X-API-Key"],
+            expose_headers=["Retry-After"],
+            allow_credentials=False,  # login token travels in a header, never in cookies
+        )
     app.state.taxonomy = load_taxonomy(settings.config_dir)
     app.state.source_registry = load_sources(settings.config_dir)
     app.state.alert_rules = load_alert_rules(settings.config_dir)

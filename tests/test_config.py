@@ -5,6 +5,8 @@ import re
 import subprocess
 import sys
 
+import pytest
+
 from cheqworld.config import PROJECT_ROOT, Settings
 
 EXAMPLE = PROJECT_ROOT / ".env.example"
@@ -55,3 +57,34 @@ def test_processes_started_by_tests_stay_offline_too(tmp_path):
                                                      "PYTHONPATH": str(PROJECT_ROOT / "src")})
     assert out.returncode == 0, out.stderr
     assert out.stdout.split() == ["False", "False"]  # empty sources, polling off, no key, no OSRM
+
+
+def test_cors_only_for_listed_frontends(pg_url, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from cheqworld.main import create_app
+
+    allowed = "http://localhost:3000"
+    s = Settings(_env_file=None, database_url=pg_url, media_store_dir=tmp_path,
+                 cors_origins=allowed)
+    with TestClient(create_app(s)) as client:
+        ok = client.options("/v1/alerts", headers={"Origin": allowed,
+                                                   "Access-Control-Request-Method": "GET"})
+        assert ok.headers.get("access-control-allow-origin") == allowed
+        other = client.get("/health", headers={"Origin": "https://evil.example"})
+        assert "access-control-allow-origin" not in other.headers
+    with TestClient(create_app(Settings(_env_file=None, database_url=pg_url,
+                                        media_store_dir=tmp_path))) as client:
+        none = client.get("/health", headers={"Origin": allowed})
+        assert "access-control-allow-origin" not in none.headers
+    with pytest.raises(ValueError, match="not '\\*'"):
+        _ = Settings(_env_file=None, cors_origins="*").cors_origin_list
+
+
+def test_exported_openapi_is_up_to_date():
+    """docs/openapi.json is what the frontend team uses; regenerate with
+    `uv run cheqworld export-openapi` whenever routes change."""
+    from cheqworld.cli import openapi_json
+
+    saved = (PROJECT_ROOT / "docs" / "openapi.json").read_text(encoding="utf-8")
+    assert saved == openapi_json() + "\n", "run: uv run cheqworld export-openapi"

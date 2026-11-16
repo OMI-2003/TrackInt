@@ -47,6 +47,15 @@ async def _with_ctx(fn):
         await engine.dispose()
 
 
+def openapi_json() -> str:
+    """The API reference as JSON, independent of local settings (same output on every machine)."""
+    from cheqworld.config import Settings
+    from cheqworld.main import create_app
+
+    spec = create_app(Settings(_env_file=None)).openapi()
+    return json.dumps(spec, indent=2, ensure_ascii=False)
+
+
 def _ask_new_password() -> str:
     """Typed twice, never echoed. CHEQWORLD_NEW_PASSWORD is read instead when set (tests)."""
     import getpass
@@ -135,6 +144,8 @@ def main() -> None:
     p.add_argument("--file", type=Path,
                    default=PROJECT_ROOT / "tests" / "fixtures" / "eval" / "category_eval_v1.jsonl")
     p.add_argument("--thresholds", default="0.5,0.6,0.7,0.8,0.9")
+    sub.add_parser("export-openapi",
+                   help="Write docs/openapi.json (the API reference for the frontend team)")
     sub.add_parser("eval-same-event",
                    help="Measure 'possibly the same event' links on labelled report pairs")
     p = sub.add_parser("run-connector", help="Run one connector once")
@@ -199,6 +210,11 @@ def main() -> None:
         thresholds = [float(t) for t in args.thresholds.split(",")]
         print(json.dumps(evaluate(rows, load_taxonomy(settings.config_dir), scores, thresholds),
                          indent=2, ensure_ascii=False))
+        return
+    if args.command == "export-openapi":
+        path = PROJECT_ROOT / "docs" / "openapi.json"
+        path.write_text(openapi_json() + "\n", encoding="utf-8")
+        print(f"Wrote {path}")
         return
     if args.command == "eval-same-event":
         from cheqworld.classification.evaluate import evaluate_same_event, load_rows
