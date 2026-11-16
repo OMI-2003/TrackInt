@@ -32,7 +32,20 @@ class Settings(BaseSettings):
     session_hours: float = 12.0          # how long a login lasts
     login_max_failures: int = 5          # wrong passwords in a row before the account locks
     login_lock_minutes: float = 15.0     # how long it stays locked
-    max_upload_mb: int = 50
+    # Safe intake for community reports (intake.py)
+    max_photo_mb: int = 15
+    max_voice_mb: int = 20
+    max_document_mb: int = 15
+    max_video_mb: int = 50
+    min_free_disk_gb: float = 5.0          # below this, uploads are refused (text still works)
+    report_limit_window_minutes: int = 10
+    report_limit_per_window: int = 5       # per sender
+    report_limit_per_day: int = 30         # per sender
+    sender_block_days: int = 7
+    sender_hash_retention_days: int = 30
+    spam_max_links: int = 3                # more links than this -> "possible spam", low priority
+    intake_hash_secret: str = ""           # key for the sender hash; generated into .env
+    trust_proxy_headers: bool = False      # read X-Forwarded-For (only behind your own proxy)
     max_text_chars: int = 10_000
 
     live_window_hours: float = 24

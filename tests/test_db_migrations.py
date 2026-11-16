@@ -97,15 +97,17 @@ def test_check_constraint_names_follow_the_naming_convention():
 
 
 STAFF = {"staff_users", "staff_sessions"}
+INTAKE = {"report_senders", "blocked_senders"}
 
 
 @pytest.mark.parametrize("target, removed", [
-    ("0006", STAFF),
-    ("0005", {"admin_boundaries"} | STAFF),
-    ("0004", {"http_cache", "admin_boundaries"} | STAFF),
-    ("0003", {"cap_messages", "cap_references", "http_cache", "admin_boundaries"} | STAFF),
+    ("0007", INTAKE),
+    ("0006", STAFF | INTAKE),
+    ("0005", {"admin_boundaries"} | STAFF | INTAKE),
+    ("0004", {"http_cache", "admin_boundaries"} | STAFF | INTAKE),
+    ("0003", {"cap_messages", "cap_references", "http_cache", "admin_boundaries"} | STAFF | INTAKE),
     ("0001", {"work_queue", "cap_messages", "cap_references", "http_cache",
-              "admin_boundaries"} | STAFF),
+              "admin_boundaries"} | STAFF | INTAKE),
 ])
 def test_downgrade_removes_only_the_later_tables(target, removed):
     """Each documented undo (`alembic downgrade <target>`) leaves every earlier table."""

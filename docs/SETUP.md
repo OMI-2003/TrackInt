@@ -196,6 +196,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE cheqworld IN SCHEMA public
 REVOKE ALL ON staff_users, staff_sessions FROM cheqworld_readonly;
 GRANT SELECT (id, username, display_name, role, is_active, failed_logins, locked_until,
   last_login_at, password_changed_at, created_at) ON staff_users TO cheqworld_readonly;
+-- Safe intake (migration 0008): sender hashes stay out of the viewer.
+REVOKE ALL ON report_senders FROM cheqworld_readonly;
 SQL
 } | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U cheqworld -d cheqworld_dev
 ```

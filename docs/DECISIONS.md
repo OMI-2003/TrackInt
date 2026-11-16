@@ -101,11 +101,24 @@ stops for his answer. Choices made on that approval:
 - For the MVP there is **one account: Omar** (admin, also doing the moderator work). More
   moderators are added later with `cheqworld create-staff` or `POST /v1/staff`.
 
+## Safe intake approved by Omar (16 Nov 2026)
+
+- Per sender: 5 reports per 10 minutes and 30 per day; no total limit (in a real disaster many
+  genuine people report at once). Refusals are a polite "please wait" with the 112 reminder.
+- Files are checked by their content, not only their name; size limits photo 15, voice 20,
+  document 15, video 50 MB; files are refused while the disk has under 5 GB free (text works).
+- The same report again from the same sender is not stored again. More than 3 links: kept,
+  flagged "possible spam" and placed at the back of the review queue (never deleted).
+- Admins can block the sender of a report for 7 days; the sender is not told about the block.
+- The sender's IP is never stored: only an HMAC-SHA256 hash (key `INTAKE_HASH_SECRET`), in a
+  separate table so report originals stay unmodified, deleted after 30 days by the worker.
+- Not in this step: removing EXIF/location metadata from photos (needed before any public
+  display of media).
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email not yet sent); IMD
   access (email request needed); USDMA, PWD, CWC have no API (skipped, no scraping); GSI
   reference data to identify.
-- Rate limiting and spam/abuse controls on `POST /v1/reports` (P1).
 - Data retention periods and DPDP Act review for reporter data and media.
 - Which budget document governs, before any paid service is considered.

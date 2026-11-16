@@ -18,6 +18,8 @@ instead. Admins can call moderator routes.
 | POST | `/v1/staff` | admin | Add an account `{username, display_name, role, password}` |
 | PATCH | `/v1/staff/{username}` | admin | Rename, change role, switch on/off (`is_active`); switching off ends its logins. The last active admin cannot be switched off or demoted |
 | POST | `/v1/staff/{username}/reset-password` | admin | Set a new password; ends all its logins |
+| POST | `/v1/reports/{report_id}/block-sender` | admin | Block whoever sent this report (`{reason, days?}`, default 7 days). The sender sees the normal "please wait" message |
+| DELETE | `/v1/reports/{report_id}/block-sender` | admin | Unblock that sender |
 
 Logins last `SESSION_HOURS` (12). Passwords: 12-256 characters, stored only as scrypt hashes.
 Every login, failed login, lock and account change is in the audit log.
@@ -28,7 +30,7 @@ Every login, failed login, lock and account change is in the audit log.
 |---|---|---|
 | GET | `/health` | Liveness, version, mock-mode flag |
 | GET | `/health/ready` | 200 only if PostgreSQL is reachable, PostGIS present and migrations at head; 503 otherwise. Also shows background-queue counts and a warning when work has waited over 5 minutes (worker not running?) |
-| POST | `/v1/reports` | Submit a community report (multipart form); processed in the background |
+| POST | `/v1/reports` | Submit a community report (multipart form); processed in the background. Safe intake: per sender 5 per 10 min and 30 per day (429 + `Retry-After`), the same report again returns `already_received`, files checked by content and size (photo 15 / voice 20 / document 15 / video 50 MB), 503 for files when the disk is low |
 | GET | `/v1/reports/{report_id}` | Processing status of a submitted report (status only) |
 | GET | `/v1/alerts` | Published incidents + permitted official/satellite items, **with source freshness and coverage notice** |
 | GET | `/v1/sources` | Status/freshness of every data source |

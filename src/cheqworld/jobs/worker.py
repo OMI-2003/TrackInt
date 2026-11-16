@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
 
+from cheqworld.core.timeutil import utcnow
 from cheqworld.ingestion.pipeline import PipelineContext
 from cheqworld.jobs import queue
 from cheqworld.schemas.common import new_id
@@ -24,6 +25,7 @@ Job = dict[str, Any]
 Handler = Callable[[PipelineContext, Job], Awaitable[None]]
 
 RELEASE_EVERY_S = 60
+CLEANUP_EVERY_S = 3600  # intake privacy cleanup (sender hashes past retention)
 
 
 def default_handlers() -> dict[str, Handler]:
@@ -103,7 +105,7 @@ async def run_forever(ctx: PipelineContext, *, worker_id: str | None = None,
     worker_id = worker_id or new_worker_id()
     stop = stop or asyncio.Event()
     lease = timedelta(minutes=ctx.settings.worker_lease_minutes)
-    last_release = last_schedule = float("-inf")
+    last_release = last_schedule = last_cleanup = float("-inf")
     log.info("Worker %s started (source polling %s)", worker_id,
              "on" if ctx.settings.scheduler_enabled else "off")
     while not stop.is_set():
@@ -114,6 +116,17 @@ async def run_forever(ctx: PipelineContext, *, worker_id: str | None = None,
                 await _schedule_polls(ctx)
             except Exception:  # noqa: BLE001 - keep the worker alive
                 log.exception("Scheduling source polls failed")
+        if time.monotonic() - last_cleanup >= CLEANUP_EVERY_S:
+            last_cleanup = time.monotonic()
+            try:
+                from cheqworld.intake import cleanup
+
+                async with ctx.engine.begin() as conn:
+                    removed = await cleanup(conn, ctx.settings, utcnow())
+                if any(removed.values()):
+                    log.info("Intake cleanup: %s", removed)
+            except Exception:  # noqa: BLE001 - keep the worker alive
+                log.exception("Intake cleanup failed")
         if time.monotonic() - last_release >= RELEASE_EVERY_S:
             last_release = time.monotonic()
             try:

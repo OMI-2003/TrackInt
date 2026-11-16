@@ -469,6 +469,30 @@ http_cache = Table(
     ts("checked_at", nullable=False, server_default=text("now()")),
 )
 
+# ---------------------------------------------------------------- safe intake
+# Who sent which community report, only as a keyed hash of the sender's IP (intake.py). Kept
+# apart from raw_items so originals stay unmodified; rows are deleted after
+# SENDER_HASH_RETENTION_DAYS by the worker.
+report_senders = Table(
+    "report_senders", metadata,
+    Column("raw_item_id", Text, ForeignKey("raw_items.id", ondelete="CASCADE"),
+           primary_key=True),
+    Column("sender_hash", Text, nullable=False),
+    ts("received_at", nullable=False),
+)
+Index("ix_report_senders_sender_hash_received_at", report_senders.c.sender_hash,
+      report_senders.c.received_at)
+
+blocked_senders = Table(
+    "blocked_senders", metadata,
+    Column("sender_hash", Text, primary_key=True),
+    ts("blocked_until", nullable=False),
+    Column("reason", Text),
+    Column("blocked_by", Text, nullable=False),
+    Column("from_report_id", Text),
+    ts("created_at", nullable=False, server_default=text("now()")),
+)
+
 # ---------------------------------------------------------------- staff accounts
 # Moderators and admins. Passwords only as scrypt hashes (staff.py), session tokens only as
 # SHA-256 hashes. Accounts are disabled, never deleted, so audit entries keep their meaning.
