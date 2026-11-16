@@ -47,7 +47,11 @@ shasum -a 256 *.traineddata
 as documents (`.jpg .jpeg .png .webp`; not HEIC). The text is labelled machine-read; text with
 mean word confidence below `OCR_MIN_CONFIDENCE` (0.45) is shown to moderators but not used by
 the rules. Two made-up notices (Hindi, English) in `tests/fixtures/ocr` are read back exactly.
-PDF/DOCX parsing is a separate, later step.
+PDF/DOCX: added 16 Nov 2026 (`extraction/documents.py`, pypdf 6.21 + python-docx 1.2, no
+model). PDFs with a text layer are read directly (Hindi cleaned for split vowel signs and the
+"ि" sign; the reph "र्" can still appear displaced, e.g. "मागर्" for "मार्ग"); scanned PDFs
+send their JPEG page images through the OCR. Limits: 50 pages, 20 OCR images, Word files that
+unpack beyond 100 MB are refused.
 
 ## Category model (zero-shot, multi-label) - step 8B, 16 Nov 2026
 

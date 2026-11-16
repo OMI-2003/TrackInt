@@ -1,7 +1,8 @@
 """Text extraction from attachments (flowchart: "Extract text if needed: speech-to-text or OCR").
 
 Implemented: plain-text documents; OCR for photos and scanned-page images (Tesseract, approved
-16 Nov 2026, on when OCR_ENABLED=true). Not yet: PDF/DOCX parsing, speech-to-text, video.
+16 Nov 2026, on when OCR_ENABLED=true); PDF (text layer, or OCR of scanned JPEG pages) and Word
+.docx (documents.py). Not yet: speech-to-text, video.
 Disabled extractors return status="not_configured" so moderators know to inspect the original.
 """
 
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from cheqworld.config import Settings
 from cheqworld.core.enums import ReportType
+from cheqworld.extraction.documents import extract_docx, extract_pdf
 from cheqworld.extraction.ocr import OCR_SUFFIXES, ocr_image
 from cheqworld.schemas.records import ExtractionResult, MediaRef
 from cheqworld.storage.local import resolve_media_path
@@ -40,8 +42,10 @@ def extract_text(media: MediaRef, media_root: Path,
             except OSError as exc:
                 return ExtractionResult(status="failed", method="plain_text", message=str(exc))
         if suffix in {".pdf", ".docx"}:
-            return ExtractionResult(status="not_configured",
-                                    message="PDF/DOCX parsing not configured (pending approval).")
+            path = resolve_media_path(media_root, media.stored_path)
+            if suffix == ".docx":
+                return extract_docx(path)
+            return extract_pdf(path, settings or Settings(_env_file=None))
         return ExtractionResult(status="not_configured",
                                 message="OCR for scanned documents not configured.")
 

@@ -134,6 +134,14 @@ stops for his answer. Choices made on that approval:
   non-Hindi readers or other-language reports appear. Step 8 closed 16 Nov 2026 with two models
   in use: Tesseract OCR and the mDeBERTa category model.
 
+## Scope additions approved by Omar (16 Nov 2026), after the frontend team's questions
+
+- Rules-based district risk level (High / Medium / Low with reasons) - the spec's P0 "risk
+  scoring, transparent rules first". Omar approves the exact rules before they are built.
+- Speech-to-text for voice reports in the MVP; moderate accuracy is acceptable.
+- PDF and Word text extraction (done 16 Nov 2026).
+- IMD API access request postponed (IMD warnings already arrive through SACHET).
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email not yet sent); IMD
