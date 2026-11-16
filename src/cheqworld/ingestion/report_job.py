@@ -31,7 +31,7 @@ async def process_report_job(ctx: PipelineContext, job: dict[str, Any]) -> None:
     for media in raw.media:  # slow file reading/parsing happens here, not in the upload
         if media.extraction is None:
             media.extraction = await asyncio.to_thread(extract_text, media,
-                                                       ctx.settings.media_dir)
+                                                       ctx.settings.media_dir, ctx.settings)
 
     async with ctx.engine.begin() as conn:
         if await repo.event_id_for_raw_item(conn, raw_id) is not None:

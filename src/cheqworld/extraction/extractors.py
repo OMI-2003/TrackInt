@@ -1,28 +1,34 @@
 """Text extraction from attachments (flowchart: "Extract text if needed: speech-to-text or OCR").
 
-Implemented now (standard library only): plain-text documents.
-Disabled until approved: OCR (Tesseract), PDF/DOCX parsing (pypdf / python-docx),
-speech-to-text (faster-whisper), video frame/audio sampling. Disabled extractors return
-status="not_configured" so moderators know to inspect the original file.
+Implemented: plain-text documents; OCR for photos and scanned-page images (Tesseract, approved
+16 Nov 2026, on when OCR_ENABLED=true). Not yet: PDF/DOCX parsing, speech-to-text, video.
+Disabled extractors return status="not_configured" so moderators know to inspect the original.
 """
 
 from pathlib import Path
 
+from cheqworld.config import Settings
 from cheqworld.core.enums import ReportType
+from cheqworld.extraction.ocr import OCR_SUFFIXES, ocr_image
 from cheqworld.schemas.records import ExtractionResult, MediaRef
 from cheqworld.storage.local import resolve_media_path
 
 MAX_EXTRACTED_CHARS = 100_000
 
 _NOT_CONFIGURED = {
-    ReportType.PHOTO: "OCR / image analysis not configured (Tesseract pending approval).",
+    ReportType.PHOTO: "OCR is switched off (OCR_ENABLED=false).",
     ReportType.VOICE: "Speech-to-text not configured (model pending approval).",
     ReportType.VIDEO: "Video frame / audio processing not configured (pending approval).",
 }
 
 
-def extract_text(media: MediaRef, media_root: Path) -> ExtractionResult:
+def extract_text(media: MediaRef, media_root: Path,
+                 settings: Settings | None = None) -> ExtractionResult:
     suffix = Path(media.stored_path).suffix.lower()
+    is_image = suffix in OCR_SUFFIXES or suffix == ".heic"
+    if settings is not None and settings.ocr_enabled and is_image and media.kind in {
+            ReportType.PHOTO, ReportType.DOCUMENT}:
+        return ocr_image(resolve_media_path(media_root, media.stored_path), settings)
 
     if media.kind == ReportType.DOCUMENT:
         if suffix == ".txt":

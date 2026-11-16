@@ -18,7 +18,7 @@ from cheqworld.schemas.common import Doc, GeoPoint, Model, Signal, SourceRef, Ti
 
 
 class ExtractionResult(Model):
-    status: Literal["ok", "not_configured", "unsupported", "failed"]
+    status: Literal["ok", "low_confidence", "not_configured", "unsupported", "failed"]
     method: str | None = None
     text: str | None = None
     confidence: float | None = None

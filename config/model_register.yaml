@@ -5,6 +5,20 @@
 # official model card at the approval gate.
 version: 1
 models:
+  - task: ocr
+    purpose: Read printed text in photos and scanned pages (Hindi + English); machine-read text is labelled and never replaces the original image
+    model_id: "Tesseract 5.5.4 (Homebrew) + tesseract-ocr/tessdata_best 4.1.0: hin, eng"
+    modality: image
+    languages: "Hindi (Devanagari), English"
+    licence: "Apache-2.0 (Tesseract and tessdata_best)"
+    hardware: "CPU; about 1-3 s per photo on the M4; tessdata 27 MB"
+    limitations: "Printed text only; handwriting, blur, low light and HEIC photos are not read. Low-confidence text is not used by the rules."
+    local_dir: tessdata
+    approved: true    # Omar, 16 Nov 2026
+    downloaded: true  # sha256 hin bd2e65a2..., eng 8280aed0...
+    advisory_only: true
+    loader_implemented: true
+
   - task: semantic_duplicates
     purpose: Find reports describing the same event with different wording (advisory)
     model_id: intfloat/multilingual-e5-small

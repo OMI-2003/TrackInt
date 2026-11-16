@@ -44,6 +44,13 @@ class Settings(BaseSettings):
     sender_block_days: int = 7
     sender_hash_retention_days: int = 30
     spam_max_links: int = 3                # more links than this -> "possible spam", low priority
+    # OCR (Tesseract): reads text in photos and scanned pages; off unless OCR_ENABLED=true
+    ocr_enabled: bool = False
+    tesseract_cmd: str = "tesseract"
+    ocr_languages: str = "hin+eng"
+    ocr_timeout_s: float = 60.0
+    ocr_min_confidence: float = 0.45     # below: shown to moderators, not used by the rules
+    tessdata_dir: Path | None = None     # default Local-Tools/models/tessdata
     intake_hash_secret: str = ""           # key for the sender hash; generated into .env
     trust_proxy_headers: bool = False      # read X-Forwarded-For (only behind your own proxy)
     max_text_chars: int = 10_000
@@ -84,6 +91,10 @@ class Settings(BaseSettings):
     @property
     def models_dir(self) -> Path:
         return self.local_tools_dir / "models"
+
+    @property
+    def tessdata_path(self) -> Path:
+        return self.tessdata_dir or (self.models_dir / "tessdata")
 
     @property
     def enabled_source_ids(self) -> set[str]:

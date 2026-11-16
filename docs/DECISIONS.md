@@ -115,6 +115,14 @@ stops for his answer. Choices made on that approval:
 - Not in this step: removing EXIF/location metadata from photos (needed before any public
   display of media).
 
+## AI models, step 8 (16 Nov 2026)
+
+- Order agreed: OCR, category classifier, similar-report finder, translation; speech-to-text
+  only if voice reports stay in the MVP (Omar decides later; voice notes are still accepted and
+  listened to by a moderator).
+- 8A OCR approved and in use: Tesseract (Homebrew) with only the Hindi and English
+  tessdata_best files (27 MB) instead of the 650 MB all-languages package.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email not yet sent); IMD

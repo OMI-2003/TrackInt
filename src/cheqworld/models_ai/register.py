@@ -49,7 +49,8 @@ def model_status(entry: dict[str, Any], settings: Settings) -> dict[str, Any]:
         "weights_present": weights_present,
         "usable": usable,
         "status": reason,
-        "loader_implemented": False,  # adapters are added only after a model is approved
+        # adapters are added only after a model is approved
+        "loader_implemented": bool(entry.get("loader_implemented", False)),
     }
 
 

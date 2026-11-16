@@ -11,6 +11,7 @@ OFFLINE_ENV = {
     "SACHET_FEED_URL": "",
     "FIRMS_MAP_KEY": "",
     "OSRM_URL": "",
+    "OCR_ENABLED": "false",
     "FCM_ENABLED": "false",
 }
 os.environ.update(OFFLINE_ENV)
