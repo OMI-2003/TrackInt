@@ -167,12 +167,12 @@ class EvidenceIn(BaseModel):
 
 
 @router.post("/incidents/{incident_id}/evidence", summary="Link an event as evidence")
-async def add_evidence(incident_id: str, body: EvidenceIn, engine: DB,
+async def add_evidence(incident_id: str, body: EvidenceIn, engine: DB, rules: Rules,
                        actor: Actor = ModeratorActor):
     try:
         async with engine.begin() as conn:
             return await service.add_evidence(conn, incident_id, body.event_id, actor,
-                                              stance=body.stance, note=body.note)
+                                              stance=body.stance, note=body.note, rules=rules)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 

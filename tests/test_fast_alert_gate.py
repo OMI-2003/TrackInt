@@ -5,49 +5,17 @@ of test_boundaries ("Dehradun" lon 78-79, "Chamoli" lon 79-80, lat 30-31)."""
 
 import asyncio
 
-import pytest
 from apiutil import MOD, drain_worker, event_id_for
 from apiutil import run_db as run
+from conftest import AgreeingModel
 from fastapi.testclient import TestClient
 from sqlalchemy import select
-from test_boundaries import AS_OF, FEATURES, write_seq
 
 from cheqworld.config_files import load_alert_rules
-from cheqworld.db import create_engine
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts import gate
-from cheqworld.geo.boundaries import import_boundaries
 from cheqworld.main import create_app
 from cheqworld.review.service import get_event
-
-HAZARDS = ("flood", "landslide", "cloudburst", "fire", "accident")
-
-
-class AgreeingModel:
-    """Scores 0.95 for every hazard word in the text (the model 'agrees' with the keywords)."""
-
-    def __init__(self, score=0.95):
-        self.score = score
-
-    def scores(self, text):
-        low = text.lower()
-        return {h: (self.score if h in low else 0.05) for h in HAZARDS}
-
-
-@pytest.fixture
-def fa(settings, tmp_path, monkeypatch):
-    s = settings.model_copy(update={"fast_alerts_enabled": True, "trust_proxy_headers": True})
-
-    async def boundaries():
-        engine = create_engine(s)
-        try:
-            await import_boundaries(engine, write_seq(tmp_path / "b.geojsonseq", FEATURES), AS_OF)
-        finally:
-            await engine.dispose()
-    asyncio.run(boundaries())
-    monkeypatch.setattr("cheqworld.ingestion.pipeline.get_category_model",
-                        lambda _s: AgreeingModel())
-    return s
 
 
 def report(s, text, *, lat=30.5, lon=79.5, acc=20, timing="LIVE", ip="10.0.0.1",

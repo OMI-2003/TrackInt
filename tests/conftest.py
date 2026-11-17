@@ -1,3 +1,4 @@
+import asyncio
 import os
 from datetime import UTC, datetime
 from pathlib import Path
@@ -69,3 +70,40 @@ def pg_url():
         yield url
     finally:
         drop_database(name)
+
+
+HAZARDS = ("flood", "landslide", "cloudburst", "fire", "accident")
+
+
+class AgreeingModel:
+    """Scores 0.95 for every hazard word in the text (the model 'agrees' with the keywords)."""
+
+    def __init__(self, score=0.95):
+        self.score = score
+
+    def scores(self, text):
+        low = text.lower()
+        return {h: (self.score if h in low else 0.05) for h in HAZARDS}
+
+
+@pytest.fixture
+def fa(settings, tmp_path, monkeypatch):
+    """Fast alerts on, made-up district squares, and a category model that agrees with the
+    keywords (tests/test_fast_alert_*.py)."""
+    from test_boundaries import AS_OF, FEATURES, write_seq
+
+    from cheqworld.db import create_engine
+    from cheqworld.geo.boundaries import import_boundaries
+
+    s = settings.model_copy(update={"fast_alerts_enabled": True, "trust_proxy_headers": True})
+
+    async def boundaries():
+        engine = create_engine(s)
+        try:
+            await import_boundaries(engine, write_seq(tmp_path / "b.geojsonseq", FEATURES), AS_OF)
+        finally:
+            await engine.dispose()
+    asyncio.run(boundaries())
+    monkeypatch.setattr("cheqworld.ingestion.pipeline.get_category_model",
+                        lambda _s: AgreeingModel())
+    return s

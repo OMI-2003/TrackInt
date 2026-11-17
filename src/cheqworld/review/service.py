@@ -27,6 +27,7 @@ from cheqworld.core.enums import (
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, repo
 from cheqworld.db import tables as t
+from cheqworld.fast_alerts.followup import on_event_closed, on_incident_published
 from cheqworld.notifications.service import notify_incident
 from cheqworld.review.lifecycle import TransitionError, check_transition
 from cheqworld.schemas.common import GeoPoint
@@ -156,7 +157,8 @@ async def decide(
     elif decision == ReviewDecision.LINK_TO_INCIDENT:
         if not incident_id:
             raise Conflict("incident_id is required to link evidence.")
-        await add_evidence(conn, incident_id, event.id, actor, stance=stance, note=notes)
+        await add_evidence(conn, incident_id, event.id, actor, stance=stance, note=notes,
+                           rules=rules)
         result["incident_id"] = incident_id
 
     task_status = ReviewStatus.NEEDS_INFO if decision == ReviewDecision.NEEDS_INFO \
@@ -170,6 +172,9 @@ async def decide(
         event_update.update(location=location_override.model_dump(), location_method="moderator",
                             location_quality="approximate")
     await conn.execute(update(t.events).where(t.events.c.id == event.id).values(**event_update))
+
+    if decision in (ReviewDecision.REJECT, ReviewDecision.ACKNOWLEDGE):
+        await on_event_closed(conn, rules, event.id, actor)  # may send CANCELLED
 
     if decision != ReviewDecision.NEEDS_INFO:
         # Reviewed outcome stored as an EVALUATION example (never used to train models).
@@ -193,7 +198,8 @@ async def decide(
 
 
 async def add_evidence(
-    conn: Conn, incident_id: str, event_id: str, actor: Actor, *, stance: str, note: str | None
+    conn: Conn, incident_id: str, event_id: str, actor: Actor, *, stance: str, note: str | None,
+    rules: AlertRules | None = None,
 ) -> Incident:
     incident = await get_incident(conn, incident_id, lock=True)
     event = await get_event(conn, event_id)
@@ -215,6 +221,8 @@ async def add_evidence(
                        .values(incident_id=incident_id))
     await audit.record(conn, actor, "incident.evidence_added", "incident", incident_id,
                        event_id=event_id, stance=stance)
+    if incident.published and rules is not None:  # joined an incident already public
+        await on_incident_published(conn, rules, incident_id, actor)
     return await get_incident(conn, incident_id)
 
 
@@ -263,6 +271,7 @@ async def publish(conn: Conn, rules: AlertRules, incident_id: str, actor: Actor)
     await repo.update_incident(conn, incident_id, published=True, publish_label=label,
                                published_at=now, published_by=actor.id, updated_at=now)
     await audit.record(conn, actor, "incident.published", "incident", incident_id, label=label)
+    await on_incident_published(conn, rules, incident_id, actor)  # may send CONFIRMED
     updated = await get_incident(conn, incident_id)
     await notify_incident(conn, updated, change_kind="published")
     return updated
