@@ -1,6 +1,6 @@
 # Push notifications (step 9C) - design
 
-Status: draft for Omar's approval (17 Nov 2026).
+Status: APPROVED by Omar on 17 Nov 2026 (approach A, path to B kept open).
 
 ## Intent and why
 
