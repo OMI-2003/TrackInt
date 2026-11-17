@@ -15,6 +15,7 @@ from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, mock_clause, repo
 from cheqworld.db import tables as t
 from cheqworld.db.types import geog_point
+from cheqworld.fast_alerts.display import feed_items as fast_alert_feed_items
 from cheqworld.sources.service import source_statuses
 
 
@@ -122,6 +123,9 @@ async def current_alerts(
             "timestamps": ev.timestamps,
             "is_mock": ev.is_mock,
         })
+
+    # Fast UNVERIFIED alerts from community reports (before moderator review), labelled.
+    alerts.extend(await fast_alert_feed_items(conn, settings, rules))
 
     return {
         "generated_at": utcnow(),

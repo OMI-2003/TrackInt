@@ -22,3 +22,14 @@ def push(rules: AlertRules, kind: str, *, hazard: str, place: str | None,
     """(title, body) for kind 'alert', 'confirmed' or 'cancelled'."""
     values = {**hazard_names(rules, hazard), "place": place or "your area", "count": count}
     return text(rules, f"{kind}_title", **values), text(rules, f"{kind}_body", **values)
+
+
+def hours_since(created_at, now) -> int:
+    return int((now - created_at).total_seconds() // 3600)
+
+
+def feed_label(rules: AlertRules, *, count: int, hours: int) -> str:
+    """'still unconfirmed' once older than unconfirmed_after_hours."""
+    if hours >= rules.fast_alerts["unconfirmed_after_hours"]:
+        return text(rules, "feed_label_stale", hours=hours)
+    return text(rules, "feed_label", count=count)

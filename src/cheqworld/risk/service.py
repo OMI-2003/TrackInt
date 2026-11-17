@@ -30,6 +30,8 @@ from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, mock_clause
 from cheqworld.db import tables as t
 from cheqworld.db.types import geog_point
+from cheqworld.fast_alerts.display import active_alerts as active_fast_alerts
+from cheqworld.fast_alerts.display import risk_reason as fast_alert_risk_reason
 from cheqworld.sources.service import source_statuses
 
 LEVELS = ("low", "medium", "high")
@@ -165,6 +167,13 @@ async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
             add(row.name, level, "earthquake",
                 f"Earthquake M{row.mag:.1f} ({row.place}), reported by USGS, not verified",
                 id=row.id, at=row.at)
+
+    # 5. Fast UNVERIFIED alerts (approved 17 Nov 2026): never more than MEDIUM
+    for alert in await active_fast_alerts(conn, settings, since):
+        if alert["district"]:
+            reason = fast_alert_risk_reason(rules, alert)
+            add(alert["district"], reason.pop("level"), reason.pop("kind"), reason.pop("text"),
+                **reason)
 
     statuses = await source_statuses(conn, settings, registry)
     sachet = next((s for s in statuses if s["id"] == "sachet"), None)
