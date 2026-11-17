@@ -14,12 +14,13 @@ from cheqworld.classification.zero_shot import (
     merge_model_suggestion,
 )
 from cheqworld.config import Settings
-from cheqworld.config_files import Taxonomy
+from cheqworld.config_files import Taxonomy, load_alert_rules
 from cheqworld.core import audit
 from cheqworld.core.enums import ReportType, SourceType
 from cheqworld.core.text import detect_script, guess_language, normalize_text
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, Engine, repo
+from cheqworld.fast_alerts.gate import consider as consider_fast_alert
 from cheqworld.geo.boundaries import BORDER_REASON, INSIDE_CONFIRM_REASON
 from cheqworld.ingestion.cap import is_cap_message, link_cap_message
 from cheqworld.ingestion.dedupe import find_duplicate, find_nearby_detection
@@ -195,6 +196,9 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
     await repo.insert_event(conn, event)
     if task:
         await repo.insert_review_task(conn, task)
+    if s.fast_alerts_enabled and raw.source.type == SourceType.USER_REPORT:
+        # Early UNVERIFIED alert for urgent dangers (fast_alerts/gate.py); same transaction.
+        await consider_fast_alert(conn, s, load_alert_rules(s.config_dir), event)
     await audit.record(conn, SYSTEM_ACTOR, "event.created", "event", event.id,
                        raw_item_id=raw.id, timing=timing.classification,
                        review_required=review.required, review_reasons=review.reasons)

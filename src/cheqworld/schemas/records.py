@@ -117,7 +117,7 @@ class QualityAssessment(Model):
 class ReviewState(Model):
     required: bool
     reasons: list[str] = Field(default_factory=list)
-    priority: Literal["high", "normal", "low"] = "normal"
+    priority: Literal["urgent", "high", "normal", "low"] = "normal"
     task_id: str | None = None
     decision: ReviewDecision | None = None
     decided_by: str | None = None
@@ -199,7 +199,7 @@ class Incident(Doc):
 class ReviewTask(Doc):
     event_id: str
     reasons: list[str]
-    priority: Literal["high", "normal", "low"] = "normal"
+    priority: Literal["urgent", "high", "normal", "low"] = "normal"
     status: ReviewStatus = ReviewStatus.PENDING
     assigned_to: str | None = None
     decision: ReviewDecision | None = None
