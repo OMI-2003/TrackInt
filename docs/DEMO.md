@@ -34,8 +34,10 @@ The API and worker write their logs to `Local-Tools/demo-run/` (`api.log`, `work
 3. [ ] `uv run cheqworld demo load-samples`
 4. [ ] Wait about 1 minute. The worker reads the 5 sample files (photo, PDF, 2 voice notes,
        video). Then `uv run cheqworld demo check` should show `Work queue: 0 job(s) waiting`.
-5. [ ] Open <http://127.0.0.1:8000/docs> in the browser, click **Authorize** and log in with
-       your admin account (`POST /v1/auth/login`, then paste the token).
+5. [ ] Open <http://127.0.0.1:8000/docs> in the browser and log in with your admin account:
+       `POST /v1/auth/login` → **Try it out** → your username and password → **Execute**. Copy
+       the `token`. Moderator endpoints have an `authorization` box: type `Bearer ` (with a
+       space) followed by the token. Don't share screenshots that show the token.
 
 `[WARN]` on a feed line usually means an outside source (USGS, GDELT ...) has not sent new data
 for a while. The demo still works.
