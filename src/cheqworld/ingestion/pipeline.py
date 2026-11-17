@@ -86,11 +86,15 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
     # (review, priority, high impact) only ever use the keyword categories.
     rule_categories = categories
     model_versions: dict[str, str] = {}
+    model_scores: dict[str, float] = {}
     if (model := get_category_model(s)) is not None and analysis_text.strip():
         scores = await asyncio.to_thread(model.scores, analysis_text)
         categories = merge_model_suggestion(categories, scores, ctx.taxonomy,
                                             s.category_model_threshold)
         model_versions["category_suggestion"] = MODEL_NAME
+        # The model's own opinion on every label shown (the fast-alert gate checks agreement).
+        model_scores = {c.label: round(float(scores[c.label]), 3)
+                        for c in categories if c.label in scores}
     location = await resolve_location(conn, raw, analysis_text, s.mock_mode)
     satellite = raw.source.type == SourceType.SATELLITE
     duplicate = await find_duplicate(
@@ -178,7 +182,8 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
                                   taxonomy_version=ctx.taxonomy.version, processed_at=now,
                                   model_versions=model_versions),
         extra={**{k: v for k, v in raw.extra.items() if k != "raw_xml"},
-               **({"possible_same_events": same_events} if same_events else {})},
+               **({"possible_same_events": same_events} if same_events else {}),
+               **({"category_model_scores": model_scores} if model_scores else {})},
     )
 
     task: ReviewTask | None = None

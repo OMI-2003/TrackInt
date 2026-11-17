@@ -104,3 +104,31 @@ def test_measured_quality_on_the_held_out_set_does_not_drop():
     assert result["false_alarms"] == "0/4"
     baseline = evaluate(rows, TAXONOMY, None, [])["keywords"]
     assert result["f1"] > baseline["f1"] + 0.1
+
+
+class FloodModel:
+    def scores(self, text):
+        return {"flood": 0.951, "landslide": 0.2, "fire": 0.97}
+
+
+def _event_for(settings, text):
+    with TestClient(create_app(settings)) as client:
+        rid = client.post("/v1/reports", data={"report_type": "text", "text": text}
+                          ).json()["report_id"]
+        drain_worker(settings)
+        return client.get(f"/v1/events/{event_id_for(settings, rid)}",
+                          headers=MOD).json()["event"]
+
+
+def test_model_scores_kept_for_keyword_labels(settings, monkeypatch):
+    """The fast-alert gate needs the model's score for each keyword label ("do they agree?")."""
+    monkeypatch.setattr("cheqworld.ingestion.pipeline.get_category_model",
+                        lambda s: FloodModel())
+    event = _event_for(settings, "Flash flood near the river")
+    # flood (keywords) + fire (model's best label, added) - never labels nobody found
+    assert event["extra"]["category_model_scores"] == {"flood": 0.951, "fire": 0.97}
+
+
+def test_no_model_scores_when_the_model_is_off(settings):
+    event = _event_for(settings, "Flash flood near the river")
+    assert "category_model_scores" not in event["extra"]
