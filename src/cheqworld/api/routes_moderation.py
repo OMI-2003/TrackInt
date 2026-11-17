@@ -12,6 +12,7 @@ from cheqworld.auth import Actor, AdminActor, ModeratorActor
 from cheqworld.core.enums import EventTiming, LifecycleState, ReviewDecision, ReviewStatus
 from cheqworld.db import mock_clause, repo
 from cheqworld.db import tables as t
+from cheqworld.fast_alerts import queue_tools
 from cheqworld.review import service
 from cheqworld.schemas.common import GeoPoint
 from cheqworld.storage.local import UploadRejected, resolve_media_path
@@ -85,15 +86,27 @@ async def get_media(event_id: str, index: int, engine: DB, settings: SettingsDep
 @router.get("/review/tasks", summary="Review queue (moderator)")
 async def list_tasks(engine: DB, settings: SettingsDep, actor: Actor = ModeratorActor,
                      status: ReviewStatus | None = ReviewStatus.PENDING,
-                     limit: int = Query(50, le=500)):
+                     limit: int = Query(50, le=500),
+                     grouped: bool = Query(False, description="One card per bundle of reports "
+                                           "about possibly the same event"),
+                     decided_by: str | None = Query(None, description="e.g. 'system' for "
+                                                    "auto-closed tasks")):
     rt = t.review_tasks
-    priority_order = case({"high": 0, "normal": 1, "low": 2}, value=rt.c.priority, else_=1)
+    priority_order = case(queue_tools.PRIORITY_ORDER, value=rt.c.priority, else_=2)
     q = select(rt).where(mock_clause(rt.c.is_mock, settings.mock_mode))
     if status:
         q = q.where(rt.c.status == status.value)
-    q = q.order_by(priority_order, rt.c.created_at).limit(limit)
+    if decided_by:
+        q = q.where(rt.c.decided_by == decided_by)
+    q = q.order_by(priority_order, rt.c.created_at)
     async with engine.connect() as conn:
-        return [repo.task_from(r) for r in (await conn.execute(q)).mappings()]
+        if not grouped:
+            return [repo.task_from(r) for r in (await conn.execute(q.limit(limit))).mappings()]
+        rows = [dict(r) for r in (await conn.execute(q.limit(5000))).mappings()]
+        cards = await queue_tools.grouped_cards(conn, rows)
+    return [{**repo.task_from(c).model_dump(mode="json"),
+             "related_task_ids": c["related_task_ids"], "report_count": c["report_count"]}
+            for c in cards[:limit]]
 
 
 @router.post("/review/tasks/{task_id}/claim", summary="Claim a review task")
@@ -115,6 +128,9 @@ class DecisionIn(BaseModel):
     confirmed_categories: list[str] | None = None
     location_lat: float | None = Field(None, ge=-90, le=90)
     location_lon: float | None = Field(None, ge=-180, le=180)
+    apply_to_related: bool = Field(False, description="Also decide the other reports in this "
+                                   "task's bundle: create_incident links them as evidence, "
+                                   "reject rejects them")
 
 
 @router.post("/review/tasks/{task_id}/decision", summary="Record a moderator decision")
@@ -129,7 +145,18 @@ async def decide(task_id: str, body: DecisionIn, engine: DB, rules: Rules,
                 conn, rules, task_id, actor, decision=body.decision, notes=body.notes,
                 incident_id=body.incident_id, stance=body.stance, title=body.title,
                 timing_override=body.timing_override,
-                confirmed_categories=body.confirmed_categories, location_override=location)
+                confirmed_categories=body.confirmed_categories, location_override=location,
+                apply_to_related=body.apply_to_related)
+    except (service.NotFound, service.Conflict) as exc:
+        raise _http(exc) from exc
+
+
+@router.post("/review/tasks/{task_id}/reopen",
+             summary="Reopen a closed task (e.g. one closed automatically)")
+async def reopen(task_id: str, engine: DB, actor: Actor = ModeratorActor):
+    try:
+        async with engine.begin() as conn:
+            return await service.reopen_task(conn, task_id, actor)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 

@@ -119,12 +119,18 @@ async def run_forever(ctx: PipelineContext, *, worker_id: str | None = None,
         if time.monotonic() - last_cleanup >= CLEANUP_EVERY_S:
             last_cleanup = time.monotonic()
             try:
+                from cheqworld.config_files import load_alert_rules
+                from cheqworld.fast_alerts.queue_tools import auto_close_noise
                 from cheqworld.intake import cleanup
 
                 async with ctx.engine.begin() as conn:
                     removed = await cleanup(conn, ctx.settings, utcnow())
+                    closed = await auto_close_noise(
+                        conn, ctx.settings, load_alert_rules(ctx.settings.config_dir), utcnow())
                 if any(removed.values()):
                     log.info("Intake cleanup: %s", removed)
+                if closed:
+                    log.info("Closed %s low-priority task(s) automatically", closed)
             except Exception:  # noqa: BLE001 - keep the worker alive
                 log.exception("Intake cleanup failed")
         if time.monotonic() - last_release >= RELEASE_EVERY_S:

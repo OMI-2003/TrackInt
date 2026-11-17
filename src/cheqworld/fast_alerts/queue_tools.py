@@ -1,0 +1,113 @@
+"""A lighter moderator queue (approved by Omar 17 Nov 2026).
+
+- Bundles: open tasks whose reports are linked as "possibly the same event" form one card.
+- Auto-close: low-priority noise (not high impact, no same-event link, no fast alert) waiting
+  longer than auto_close_after_hours is closed with decision 'acknowledge' by 'system'. Nothing
+  is deleted; a moderator can reopen it. Runs only when FAST_ALERTS_ENABLED=true.
+"""
+
+from datetime import datetime, timedelta
+
+from sqlalchemy import exists, func, not_, or_, select, update
+
+from cheqworld.auth import SYSTEM_ACTOR
+from cheqworld.config import Settings
+from cheqworld.config_files import AlertRules
+from cheqworld.core import audit
+from cheqworld.db import Conn
+from cheqworld.db import tables as t
+
+OPEN = ("pending", "in_review", "needs_info")
+PRIORITY_ORDER = {"urgent": 0, "high": 1, "normal": 2, "low": 3}
+AUTO_CLOSE_NOTE = "auto-closed: low priority"
+
+
+async def _links(conn: Conn, event_ids: list[str]) -> list[tuple[str, str]]:
+    """(event, earlier event) pairs from events.extra.possible_same_events."""
+    e = t.events
+    rows = await conn.execute(select(e.c.id, e.c.extra).where(e.c.id.in_(event_ids)))
+    return [(r.id, link["event_id"]) for r in rows
+            for link in (r.extra or {}).get("possible_same_events") or []]
+
+
+async def components(conn: Conn, task_rows: list[dict]) -> list[list[dict]]:
+    """Group tasks whose events are linked (directly or through each other)."""
+    by_event = {r["event_id"]: r for r in task_rows}
+    parent = {i: i for i in by_event}
+
+    def root(i: str) -> str:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for a, b in await _links(conn, list(by_event)):
+        if a in parent and b in parent:
+            parent[root(a)] = root(b)
+    groups: dict[str, list[dict]] = {}
+    for event_id, row in by_event.items():
+        groups.setdefault(root(event_id), []).append(row)
+    return list(groups.values())
+
+
+def sort_key(row: dict) -> tuple:
+    return (PRIORITY_ORDER.get(row["priority"], 2), row["created_at"])
+
+
+async def grouped_cards(conn: Conn, task_rows: list[dict]) -> list[dict]:
+    cards = []
+    for group in await components(conn, task_rows):
+        group.sort(key=sort_key)
+        head = group[0]
+        cards.append({**head, "related_task_ids": [r["id"] for r in group[1:]],
+                      "report_count": len(group)})
+    cards.sort(key=lambda c: (PRIORITY_ORDER.get(c["priority"], 2), -c["report_count"],
+                              c["created_at"]))
+    return cards
+
+
+async def related_task_ids(conn: Conn, task_id: str) -> list[str]:
+    """Other open tasks in the same bundle as task_id."""
+    rt = t.review_tasks
+    me = (await conn.execute(select(rt.c.event_id, rt.c.is_mock).where(rt.c.id == task_id))
+          ).first()
+    if me is None:
+        return []
+    rows = [dict(r) for r in (await conn.execute(
+        select(rt.c.id, rt.c.event_id, rt.c.priority, rt.c.created_at)
+        .where(or_(rt.c.status.in_(OPEN), rt.c.id == task_id),
+               rt.c.is_mock.is_(me.is_mock)))).mappings()]
+    for group in await components(conn, rows):
+        if any(r["id"] == task_id for r in group):
+            return [r["id"] for r in group if r["id"] != task_id]
+    return []
+
+
+async def auto_close_noise(conn: Conn, settings: Settings, rules: AlertRules,
+                           now: datetime) -> int:
+    if not settings.fast_alerts_enabled:
+        return 0
+    rt, e, fe = t.review_tasks, t.events, t.fast_alert_events
+    hours = float(rules.fast_alerts["auto_close_after_hours"])
+    linked_from_later = exists().where(
+        t.events.alias("later").c.extra["possible_same_events"].op("@>")(
+            func.jsonb_build_array(func.jsonb_build_object("event_id", e.c.id))))
+    ids = list((await conn.execute(
+        select(rt.c.id).join(e, e.c.id == rt.c.event_id)
+        .where(rt.c.status == "pending", rt.c.priority == "low",
+               rt.c.created_at <= now - timedelta(hours=hours),
+               e.c.high_impact.is_(False),
+               not_(e.c.extra.has_key("possible_same_events")),
+               not_(linked_from_later),
+               not_(exists().where(fe.c.event_id == e.c.id))))).scalars())
+    for task_id in ids:
+        event_id = (await conn.execute(update(rt).where(rt.c.id == task_id).values(
+            status="done", decision="acknowledge", decision_notes=AUTO_CLOSE_NOTE,
+            decided_by=SYSTEM_ACTOR.id, decided_at=now).returning(rt.c.event_id))).scalar_one()
+        await conn.execute(update(e).where(e.c.id == event_id).values(
+            review_decision="acknowledge", review_decided_by=SYSTEM_ACTOR.id,
+            review_decided_at=now))
+        await audit.record(conn, SYSTEM_ACTOR, "review.auto_closed", "review_task", task_id,
+                           rule=AUTO_CLOSE_NOTE)
+    return len(ids)
+

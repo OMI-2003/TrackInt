@@ -28,6 +28,7 @@ from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, repo
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts.followup import on_event_closed, on_incident_published
+from cheqworld.fast_alerts.queue_tools import related_task_ids
 from cheqworld.notifications.service import notify_incident
 from cheqworld.review.lifecycle import TransitionError, check_transition
 from cheqworld.schemas.common import GeoPoint
@@ -109,7 +110,9 @@ async def decide(
     timing_override: EventTiming | None,
     confirmed_categories: list[str] | None,
     location_override: GeoPoint | None,
+    apply_to_related: bool = False,
 ) -> dict[str, Any]:
+    related = await related_task_ids(conn, task_id) if apply_to_related else []
     task = await get_task(conn, task_id, lock=True)
     if task.status == ReviewStatus.DONE:
         raise Conflict("Task already decided.")
@@ -194,7 +197,34 @@ async def decide(
 
     await audit.record(conn, actor, "review.decided", "review_task", task_id,
                        decision=str(decision), event_id=event.id, notes=notes)
+    if related and decision in (ReviewDecision.CREATE_INCIDENT, ReviewDecision.REJECT):
+        # One decision for the whole bundle of reports about possibly the same event.
+        follow = ReviewDecision.LINK_TO_INCIDENT if decision == ReviewDecision.CREATE_INCIDENT \
+            else ReviewDecision.REJECT
+        for other in related:
+            await decide(conn, rules, other, actor, decision=follow, notes=notes,
+                         incident_id=result.get("incident_id"), stance="supports", title=None,
+                         timing_override=None, confirmed_categories=None,
+                         location_override=None)
+        result["related_decided"] = related
     return result
+
+
+async def reopen_task(conn: Conn, task_id: str, actor: Actor) -> ReviewTask:
+    """Put a closed task back in the queue (e.g. one closed automatically as noise)."""
+    task = await get_task(conn, task_id, lock=True)
+    if task.status != ReviewStatus.DONE:
+        raise Conflict("Only a closed task can be reopened.")
+    if task.decision in (ReviewDecision.CREATE_INCIDENT, ReviewDecision.LINK_TO_INCIDENT):
+        raise Conflict("This task is part of an incident; change the incident instead.")
+    await conn.execute(update(t.review_tasks).where(t.review_tasks.c.id == task_id).values(
+        status=ReviewStatus.PENDING.value, decision=None, decision_notes=None,
+        decided_by=None, decided_at=None, assigned_to=None))
+    await conn.execute(update(t.events).where(t.events.c.id == task.event_id).values(
+        review_decision=None, review_decided_by=None, review_decided_at=None))
+    await audit.record(conn, actor, "review.reopened", "review_task", task_id,
+                       previous_decision=str(task.decision))
+    return await get_task(conn, task_id)
 
 
 async def add_evidence(
