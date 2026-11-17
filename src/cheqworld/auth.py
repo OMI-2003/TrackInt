@@ -11,7 +11,8 @@ alerts, facilities) need neither.
 import hashlib
 from dataclasses import dataclass
 
-from fastapi import Depends, Header, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, Security, status
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 
 from cheqworld.core.enums import Role
 
@@ -48,10 +49,20 @@ def parse_api_keys(raw: str) -> dict[str, Actor]:
     return keys
 
 
-def bearer_token(authorization: str | None) -> str | None:
-    if authorization and authorization[:7].lower() == "bearer ":
-        return authorization[7:].strip() or None
-    return None
+# Declared as security schemes (not plain header parameters) so /docs shows an "Authorize"
+# button: browsers' API pages never send a parameter named "Authorization" themselves.
+LOGIN_TOKEN = HTTPBearer(auto_error=False, scheme_name="Login token",
+                         description="The `token` from POST /v1/auth/login (paste it without "
+                                     "the word Bearer).")
+API_KEY = APIKeyHeader(name="X-API-Key", auto_error=False, scheme_name="API key (scripts)",
+                       description="Only for scripts (API_KEYS). People log in instead.")
+
+LoginTokenDep = Security(LOGIN_TOKEN)
+ApiKeyDep = Security(API_KEY)
+
+
+def login_token(credentials: HTTPAuthorizationCredentials | None) -> str | None:
+    return (credentials.credentials.strip() or None) if credentials else None
 
 
 def require_roles(*roles: Role):
@@ -59,10 +70,10 @@ def require_roles(*roles: Role):
 
     async def dependency(
         request: Request,
-        authorization: str | None = Header(default=None),
-        x_api_key: str | None = Header(default=None),
+        credentials: HTTPAuthorizationCredentials | None = LoginTokenDep,
+        x_api_key: str | None = ApiKeyDep,
     ) -> Actor:
-        token = bearer_token(authorization)
+        token = login_token(credentials)
         if token:
             from cheqworld.staff import actor_for_token  # staff.py imports this module
 

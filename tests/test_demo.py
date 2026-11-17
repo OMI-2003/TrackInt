@@ -251,3 +251,25 @@ def test_demo_help_lists_the_commands():
                           cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=60)
     for word in ("start", "check", "stop", "load-samples", "remove-samples"):
         assert word in proc.stdout
+
+
+def test_docs_page_has_an_authorize_button(settings):
+    """Browsers' API pages never send a plain "Authorization" parameter, so the login token
+    must be a security scheme: /docs then shows "Authorize" and sends it everywhere."""
+    with TestClient(create_app(settings)) as client:
+        spec = client.get("/openapi.json").json()
+        schemes = spec["components"]["securitySchemes"]
+        assert schemes["Login token"] == {
+            "type": "http", "scheme": "bearer",
+            "description": schemes["Login token"]["description"]}
+        assert schemes["API key (scripts)"]["in"] == "header"
+        tasks = spec["paths"]["/v1/review/tasks"]["get"]
+        assert {"Login token": []} in tasks["security"]
+        assert not any(p["name"].lower() == "authorization" for p in tasks.get("parameters", []))
+        assert "security" not in spec["paths"]["/v1/alerts"]["get"]          # public
+
+        login = client.post("/v1/auth/login", json={"username": "x", "password": "y"})
+        assert login.status_code == 401
+        assert client.get("/v1/review/tasks", headers={"Authorization": "Bearer nope"}
+                          ).status_code == 401
+        assert client.get("/v1/review/tasks", headers=MOD).status_code == 200

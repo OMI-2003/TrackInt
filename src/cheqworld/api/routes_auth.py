@@ -6,12 +6,20 @@ Every login, failed login, lock and account change is written to the audit log.
 
 from datetime import datetime
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 
 from cheqworld import staff
 from cheqworld.api.deps import DB, SettingsDep
-from cheqworld.auth import SYSTEM_ACTOR, Actor, AdminActor, ModeratorActor, bearer_token
+from cheqworld.auth import (
+    SYSTEM_ACTOR,
+    Actor,
+    AdminActor,
+    LoginTokenDep,
+    ModeratorActor,
+    login_token,
+)
 from cheqworld.core import audit
 from cheqworld.core.enums import Role
 
@@ -84,9 +92,10 @@ async def login(body: LoginIn, engine: DB, settings: SettingsDep):
 
 
 @router.post("/auth/logout", summary="End this login session")
-async def logout(engine: DB, authorization: str | None = Header(default=None),
+async def logout(engine: DB,
+                 credentials: HTTPAuthorizationCredentials | None = LoginTokenDep,
                  actor: Actor = ModeratorActor):
-    token = bearer_token(authorization)
+    token = login_token(credentials)
     if not token:
         raise HTTPException(400, "Logout needs the login token ('Authorization: Bearer').")
     async with engine.begin() as conn:
@@ -106,7 +115,7 @@ async def me(engine: DB, actor: Actor = ModeratorActor):
 
 @router.post("/auth/change-password", summary="Change your own password")
 async def change_password(body: PasswordChangeIn, engine: DB,
-                          authorization: str | None = Header(default=None),
+                          credentials: HTTPAuthorizationCredentials | None = LoginTokenDep,
                           actor: Actor = ModeratorActor):
     async with engine.begin() as conn:
         row = await staff.get_user(conn, actor.id)
@@ -116,7 +125,7 @@ async def change_password(body: PasswordChangeIn, engine: DB,
             raise HTTPException(403, "Current password is wrong.")
         try:
             await staff.set_password(conn, actor.id, body.new_password,
-                                     keep_token=bearer_token(authorization))
+                                     keep_token=login_token(credentials))
         except staff.StaffError as exc:
             raise HTTPException(422, str(exc)) from exc
         await audit.record(conn, actor, "staff.password_changed", "staff_user", row.id)
