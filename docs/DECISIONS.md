@@ -160,6 +160,23 @@ stops for his answer. Choices made on that approval:
   of real places they made names look ambiguous ("two Rishikesh").
 - SOURCES_USE_PERMITTED unchanged for the demo (local, internal; permission still pending).
 
+## Fast UNVERIFIED alerts - change to the official spec (approved by Omar 17 Nov 2026)
+
+- The spec allows high-impact items without human review only under "an approved
+  authoritative-source rule". Omar approved an additional rule: **community reports may trigger
+  an early, labelled UNVERIFIED alert** under the gate in
+  `docs/superpowers/specs/2026-11-17-fast-alerts-design.md` (option 3: one report for flood,
+  cloudburst, landslide, avalanche with keyword + model agreement, phone GPS, LIVE, 5 km; two
+  independent senders for fire, accident, medical emergency, earthquake, 10 km; brakes per
+  sender, per district and per event group).
+- Every fast alert is followed by CONFIRMED or CANCELLED after a moderator decision. Final
+  publication and verification stay human-only; models only name the hazard.
+- Fast alerts raise the district risk to MEDIUM at most (never HIGH).
+- Moderator queue: `urgent` level, same-event bundles, low-priority noise closed automatically
+  after 6 h (kept, reopenable). All numbers in `config/alert_rules.yaml` (r3), changeable after
+  the MVP. Off until `FAST_ALERTS_ENABLED=true`.
+- Legal check before public use: Disaster Management Act 2005 s.54 (false alarms).
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email not yet sent); IMD

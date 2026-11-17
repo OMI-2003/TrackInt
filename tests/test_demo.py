@@ -273,3 +273,23 @@ def test_docs_page_has_an_authorize_button(settings):
         assert client.get("/v1/review/tasks", headers={"Authorization": "Bearer nope"}
                           ).status_code == 401
         assert client.get("/v1/review/tasks", headers=MOD).status_code == 200
+
+
+def test_samples_trigger_fast_alerts_when_enabled(mock_settings, monkeypatch):
+    """With fast alerts on, the samples show them: the Joshimath landslide (English report,
+    then the Hindi report, notice photo, PDF and voice notes join the same alert) and the
+    Uttarkashi flash flood. Everything else stays with the moderator only."""
+    from conftest import AgreeingModel
+
+    s = mock_settings.model_copy(update={"fast_alerts_enabled": True})
+    monkeypatch.setattr("cheqworld.ingestion.pipeline.get_category_model",
+                        lambda _s: AgreeingModel())
+    run(s, lambda ctx: mock_seed.seed(ctx))
+    drain_worker(s)
+    with TestClient(create_app(s)) as client:
+        items = [a for a in client.get("/v1/alerts").json()["alerts"]
+                 if a["kind"] == "unverified_report"]
+    assert sorted(a["hazard"] for a in items) == ["flood", "landslide"]
+    landslide = next(a for a in items if a["hazard"] == "landslide")
+    assert landslide["report_count"] >= 2 and landslide["is_mock"] is True
+    assert all(a["label"].startswith("MOCK DATA - NOT A REAL ALERT. UNVERIFIED") for a in items)

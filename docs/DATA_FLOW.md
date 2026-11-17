@@ -47,6 +47,21 @@ The item is a community report; the source is not authoritative (news, social); 
 UNCLEAR; a high-impact category comes from a non-official source; the location is missing,
 ambiguous or outside Uttarakhand; timestamps are inconsistent; or required fields are missing.
 
+## Fast UNVERIFIED alerts (approved 17 Nov 2026, off unless `FAST_ALERTS_ENABLED=true`)
+
+Right after a community report is processed (same transaction), `fast_alerts/gate.py` decides
+whether it triggers an early, labelled alert: LIVE, phone GPS (accuracy known, ≤ 1 km) inside
+Uttarakhand, not a duplicate or spam, and either a single-report type (flood, cloudburst,
+landslide, avalanche) where keywords and the category model agree, or a two-report type (fire,
+accident, medical emergency, earthquake) reported by a second, different sender within 5 km
+and 1 h. Brakes: 1 per sender per day, 3 per district per hour, one alert per event group (later
+reports join it). Its review task becomes `urgent`. A published incident holding one of its
+reports → `confirmed`; reject/acknowledge of all its reports → `cancelled`; each sends a
+follow-up message (recorded in `notifications`; push in step 9C). Active alerts appear in
+`/v1/alerts` (`unverified_report`) and raise a district's risk to MEDIUM at most. Numbers and
+texts: `config/alert_rules.yaml` → `fast_alerts`. The hourly worker run also closes
+low-priority noise after 6 h (decision `acknowledge` by `system`, reopenable).
+
 ## Incident lifecycle
 
 `candidate → preliminary → verified → updated / corrected / resolved / expired / retracted`.

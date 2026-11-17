@@ -144,8 +144,9 @@ see section 7).
 ```
 
 - `kind`: `moderated_incident` (published by a moderator), `official_warning` (e.g. IMD/NDMA via
-  SACHET) or `satellite_detection` (NASA FIRMS). The latter two appear only for sources the
-  backend owner has been permitted to display.
+  SACHET), `satellite_detection` (NASA FIRMS) or `unverified_report` (fast alert, below). The
+  official and satellite kinds appear only for sources the backend owner has been permitted to
+  display.
 - `state` (incidents): `preliminary`, `verified`, `updated`, `corrected`. Resolved, expired and
   retracted incidents leave the feed.
 - `timing`: `PRE` (expected), `LIVE` (happening), `POST` (over).
@@ -156,6 +157,26 @@ see section 7).
 - `sources[].freshness`: `fresh`, `stale`, `unavailable` or `not_applicable`.
 
 `GET /v1/sources` returns the same `sources` list on its own (for a "data status" screen).
+
+**Fast UNVERIFIED alerts** (`kind: "unverified_report"`, only when the backend owner has
+switched them on). An early heads-up from community reports **before** moderator review: one
+report with phone GPS for flood, cloudburst, landslide or avalanche; two different people for
+fire, accident, medical emergency or earthquake. The moderator decides later; the item then
+leaves the feed (a published incident replaces it, or it is cancelled).
+
+```json
+{"kind": "unverified_report", "id": "…", "hazard": "flood", "categories": ["flood"],
+ "label": "UNVERIFIED - reported by 2 person(s), being checked by CheqWorld. / असत्यापित - …",
+ "title": "UNVERIFIED: Flood reported near Uttarkashi / असत्यापित: …",
+ "location": {"type": "Point", "coordinates": [78.4354, 30.7268]}, "radius_m": 5000,
+ "place_name": "Uttarkashi", "district": "Uttarkashi", "report_count": 2,
+ "created_at": "…", "unconfirmed_hours": 0, "is_mock": false}
+```
+
+- **Show the `label` prominently** (it says UNVERIFIED in English and Hindi). After 3 hours it
+  changes to "still unconfirmed after N hours".
+- `radius_m`: who it concerns. Show it as a circle; warn loudly only users inside it.
+- Never present it as confirmed; never hide `report_count`.
 
 ### 3.4 District risk – `GET /v1/risk/districts` and `GET /v1/risk/point?lat=&lon=`
 
@@ -323,7 +344,13 @@ review queue ──► event detail (+ original file) ──► claim ──► 
 ```
 
 **1. Queue** – `GET /v1/review/tasks?status=pending&limit=50`. `status`: `pending` (default),
-`in_review`, `needs_info`, `done`. Sorted: high priority first, then oldest.
+`in_review`, `needs_info`, `done`. Sorted: `urgent` first (a fast alert already went out and
+needs confirming or cancelling), then `high`, `normal`, `low`; then oldest.
+- `grouped=true`: one card per bundle of reports about possibly the same event, with
+  `related_task_ids` and `report_count` (bigger bundles first within a priority).
+- `decided_by=system` (with `status=done`): tasks closed automatically as low-priority noise
+  (`decision_notes: "auto-closed: low priority"`). `POST /v1/review/tasks/{task_id}/reopen`
+  puts one back in the queue.
 ```json
 [
   {"id": "3daf1746c2fc4fdcb613715be908228f", "event_id": "974ddd15c99d43e3801dd1df5dba2025",
@@ -368,6 +395,9 @@ Show `reasons` in plain words (e.g. `timing_unclear` = "time of the event is unc
  "title": "Landslide blocks Badrinath highway near Joshimath", "notes": "Two matching reports"}
 ```
 → `{"task_id": "…", "decision": "create_incident", "incident_id": "a59828632ec0465597f80a3d57a929fd"}`
+
+Add `"apply_to_related": true` to decide a whole bundle at once: `create_incident` links the
+other reports as evidence, `reject` rejects them all (`related_decided` lists them).
 
 If the event's timing is `UNCLEAR`, `create_incident` answers `409 "Set timing_override
 (PRE/LIVE/POST) before creating an incident."`: ask the moderator whether it is expected,
@@ -428,7 +458,8 @@ database is reachable and up to date, `503` otherwise). Use `/health/ready` for 
 
 ## 7. Not available yet (MVP)
 
-- **Push notifications** (Firebase) – planned next; until then poll `/v1/alerts`.
+- **Push notifications** (Firebase) – planned next; until then poll `/v1/alerts`. Fast alerts
+  and their CONFIRMED / CANCELLED follow-ups are already recorded and will be sent by push.
 - **Translation** – none; text is shown as sent (Hindi/English).
 - **Video pictures** are not analysed (their sound is transcribed, see below).
 - No public map of raw reports: only published incidents and permitted official/satellite items.
