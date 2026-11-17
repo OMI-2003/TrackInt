@@ -6,7 +6,10 @@ the backend on 16 Nov 2026 (long fields shortened with `…`).
 
 The full machine-readable reference is [`openapi.json`](openapi.json) (OpenAPI 3.1, import it
 into Postman, Insomnia or a client generator). While the backend runs, the same reference is
-browsable at `<base>/docs`.
+browsable at `<base>/docs`: log in with `POST /v1/auth/login`, then click **Authorize** and
+paste the `token` under "Login token" to try the moderator endpoints. The spec declares the
+token as an HTTP bearer security scheme (`Login token`); requests are unchanged
+(`Authorization: Bearer <token>`).
 
 ---
 
