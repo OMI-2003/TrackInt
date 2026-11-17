@@ -120,13 +120,15 @@ async def run_forever(ctx: PipelineContext, *, worker_id: str | None = None,
             last_cleanup = time.monotonic()
             try:
                 from cheqworld.config_files import load_alert_rules
+                from cheqworld.fast_alerts.followup import escalate_unconfirmed
                 from cheqworld.fast_alerts.queue_tools import auto_close_noise
                 from cheqworld.intake import cleanup
 
                 async with ctx.engine.begin() as conn:
                     removed = await cleanup(conn, ctx.settings, utcnow())
-                    closed = await auto_close_noise(
-                        conn, ctx.settings, load_alert_rules(ctx.settings.config_dir), utcnow())
+                    rules = load_alert_rules(ctx.settings.config_dir)
+                    closed = await auto_close_noise(conn, ctx.settings, rules, utcnow())
+                    await escalate_unconfirmed(conn, ctx.settings, rules, utcnow())
                 if any(removed.values()):
                     log.info("Intake cleanup: %s", removed)
                 if closed:

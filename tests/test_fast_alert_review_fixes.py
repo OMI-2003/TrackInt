@@ -130,3 +130,41 @@ def test_auto_close_keeps_unclear_and_sensitive(fa):
     assert close_noise(fa) == 1                                            # only the spam
     [closed] = tasks(fa, status="done")
     assert closed["decided_by"] == "system"
+
+
+# Design: "Every automatic action recorded" - a brake that holds an alert back is visible.
+def test_held_back_alert_is_recorded_for_the_moderator(fa):
+    from sqlalchemy import select
+
+    from cheqworld.db import tables as t
+
+    spots = [(30.1, 79.1), (30.1, 79.5), (30.5, 79.1), (30.9, 79.9)]
+    rids = [report(fa, f"Landslide on road number {n}", lat=lat, lon=lon, ip=f"10.0.1.{n}")
+            for n, (lat, lon) in enumerate(spots)]
+    held = next(x for x in tasks(fa) if x["id"] == task_id(fa, rids[3]))
+    assert "fast_alert_held_back" in held["reasons"] and held["priority"] == "high"
+    q = select(t.audit_log.c.action).where(t.audit_log.c.action == "fast_alert.held_back")
+    assert len(asyncio.run(run(fa, lambda c: _all(c, q)))) == 1
+
+
+async def _all(conn, q):
+    return list((await conn.execute(q)).scalars())
+
+
+# Design: "no decision within 3 h -> the moderator card is escalated".
+def test_unconfirmed_after_3h_escalates_the_card(fa):
+    from cheqworld.config_files import load_alert_rules
+    from cheqworld.core.timeutil import utcnow
+    from cheqworld.fast_alerts.followup import escalate_unconfirmed
+
+    rid = report(fa, "Flash flood in the river")
+    rules = load_alert_rules(fa.config_dir)
+    assert asyncio.run(run(fa, lambda c: escalate_unconfirmed(c, fa, rules, utcnow()))) == 0
+
+    async def age(conn):
+        await conn.execute(text("UPDATE fast_alerts SET created_at = now() - interval '4 hours'"))
+    asyncio.run(run(fa, age))
+    assert asyncio.run(run(fa, lambda c: escalate_unconfirmed(c, fa, rules, utcnow()))) == 1
+    assert asyncio.run(run(fa, lambda c: escalate_unconfirmed(c, fa, rules, utcnow()))) == 0
+    card = next(x for x in tasks(fa) if x["id"] == task_id(fa, rid))
+    assert "fast_alert_unconfirmed_3h" in card["reasons"]

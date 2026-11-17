@@ -6,9 +6,12 @@ alert's reports is still waiting for review or part of an incident. Each resolut
 follow-up message for the same area and an audit entry. Only people resolve alerts.
 """
 
+from datetime import datetime, timedelta
+
 from sqlalchemy import exists, select, update
 
-from cheqworld.auth import Actor
+from cheqworld.auth import SYSTEM_ACTOR, Actor
+from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules
 from cheqworld.core import audit
 from cheqworld.core.enums import ACTIVE_STATES
@@ -16,7 +19,7 @@ from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts import messages
-from cheqworld.fast_alerts.gate import people_count, record_message
+from cheqworld.fast_alerts.gate import UNCONFIRMED, add_reason, people_count, record_message
 
 OPEN_TASK = ("pending", "in_review", "needs_info")
 
@@ -86,3 +89,22 @@ async def _resolve(conn: Conn, rules: AlertRules, alert_id: str, status: str, ac
     await record_message(conn, alert_id, f"fast_alert_{kind}", title, body, row["is_mock"])
     await audit.record(conn, actor, f"fast_alert.{kind}", "fast_alert", alert_id,
                        incident_id=incident_id)
+
+
+async def escalate_unconfirmed(conn: Conn, settings: Settings, rules: AlertRules,
+                               now: datetime) -> int:
+    """Design: no decision within unconfirmed_after_hours -> the moderator card is escalated
+    (reason fast_alert_unconfirmed_3h on its open tasks, once). Run hourly by the worker."""
+    fa, fe, rt = t.fast_alerts, t.fast_alert_events, t.review_tasks
+    hours = float(rules.fast_alerts["unconfirmed_after_hours"])
+    rows = (await conn.execute(
+        select(fe.c.event_id).join(fa, fa.c.id == fe.c.fast_alert_id)
+        .join(rt, rt.c.event_id == fe.c.event_id)
+        .where(fa.c.status == "active", fa.c.created_at <= now - timedelta(hours=hours),
+               rt.c.status.in_(OPEN_TASK), ~rt.c.reasons.contains([UNCONFIRMED])))).scalars()
+    event_ids = list(rows)
+    if event_ids:
+        await add_reason(conn, event_ids, UNCONFIRMED)
+        await audit.record(conn, SYSTEM_ACTOR, "fast_alert.escalated", "event",
+                           ",".join(event_ids), after_hours=hours)
+    return len(event_ids)

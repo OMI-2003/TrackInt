@@ -38,6 +38,8 @@ log = logging.getLogger(__name__)
 
 URGENT = "urgent"
 REASON = "fast_alert_sent"
+HELD_BACK = "fast_alert_held_back"
+UNCONFIRMED = "fast_alert_unconfirmed_3h"
 CHANNEL = "fcm_web_push"
 
 
@@ -91,6 +93,11 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
     if sent_by_sender >= cfg["per_sender_per_day"] or in_district >= cfg["per_district_per_hour"]:
         log.warning("Fast alert held back by a brake (sender %s today, %s in %s this hour)",
                     sent_by_sender, in_district, loc.district)
+        # Recorded, and the moderator sees why this urgent-looking report got no fast alert.
+        await add_reason(conn, [event.id], HELD_BACK)
+        await audit.record(conn, SYSTEM_ACTOR, "fast_alert.held_back", "event", event.id,
+                           hazard=hazard, sender_today=sent_by_sender,
+                           district_this_hour=in_district)
         return None
 
     place = await nearest_place(conn, loc.point) or loc.district
@@ -167,6 +174,15 @@ async def people_count(conn: Conn, alert_id: str) -> int:
     fe = t.fast_alert_events
     return (await conn.execute(select(func.count(func.distinct(fe.c.sender_key)))
                                .where(fe.c.fast_alert_id == alert_id))).scalar_one()
+
+
+async def add_reason(conn: Conn, event_ids: list[str], reason: str) -> None:
+    """Add a review reason to these events and their tasks (once)."""
+    rt, e = t.review_tasks, t.events
+    for column, table, key in ((rt.c.reasons, rt, rt.c.event_id),
+                               (e.c.review_reasons, e, e.c.id)):
+        await conn.execute(update(table).where(key.in_(event_ids)).values({
+            column: func.array_append(func.array_remove(column, reason), reason)}))
 
 
 async def _count(conn: Conn, condition, is_mock: bool, since) -> int:

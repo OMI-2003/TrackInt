@@ -362,7 +362,10 @@ needs confirming or cancelling), then `high`, `normal`, `low`; then oldest.
 ]
 ```
 Show `reasons` in plain words (e.g. `timing_unclear` = "time of the event is unclear",
-`possible_spam_links` = "many links, possible spam" – these are low priority).
+`possible_spam_links` = "many links, possible spam" – these are low priority;
+`fast_alert_sent` = "an UNVERIFIED alert already went out – confirm or cancel it";
+`fast_alert_unconfirmed_3h` = "that alert is still unconfirmed after 3 hours";
+`fast_alert_held_back` = "would have triggered a fast alert, but a safety limit held it back").
 
 **2. Event detail** – `GET /v1/events/{event_id}` returns `{"event": …, "raw_item": …}`:
 - `raw_item.original_text` / `raw_item.media`: exactly what was sent. **Show the original first.**
