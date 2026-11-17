@@ -787,6 +787,36 @@
               "default": 50,
               "title": "Limit"
             }
+          },
+          {
+            "name": "grouped",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "One card per bundle of reports about possibly the same event",
+              "default": false,
+              "title": "Grouped"
+            },
+            "description": "One card per bundle of reports about possibly the same event"
+          },
+          {
+            "name": "decided_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "e.g. 'system' for auto-closed tasks",
+              "title": "Decided By"
+            },
+            "description": "e.g. 'system' for auto-closed tasks"
           }
         ],
         "responses": {
@@ -895,6 +925,54 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review/tasks/{task_id}/reopen": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Reopen a closed task (e.g. one closed automatically)",
+        "operationId": "reopen_v1_review_tasks__task_id__reopen_post",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2063,6 +2141,12 @@
               }
             ],
             "title": "Location Lon"
+          },
+          "apply_to_related": {
+            "type": "boolean",
+            "title": "Apply To Related",
+            "description": "Also decide the other reports in this task's bundle: create_incident links them as evidence, reject rejects them",
+            "default": false
           }
         },
         "type": "object",
