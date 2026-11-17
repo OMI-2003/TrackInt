@@ -329,7 +329,7 @@ review_tasks = Table(
     ts("created_at", nullable=False),
     Column("is_mock", Boolean, nullable=False, server_default=text("false")),
     CheckConstraint("status IN ('pending','in_review','needs_info','done')", name="status"),
-    CheckConstraint("priority IN ('high','normal','low')", name="priority"),
+    CheckConstraint("priority IN ('urgent','high','normal','low')", name="priority"),
 )
 Index("ix_review_tasks_queue", review_tasks.c.status, review_tasks.c.priority,
       review_tasks.c.created_at)
@@ -378,16 +378,52 @@ jobs = Table(
 )
 Index("ix_jobs_name_started_at", jobs.c.name, jobs.c.started_at)
 
+# Fast UNVERIFIED alerts (approved 17 Nov 2026): an early heads-up from community reports,
+# always resolved later by a moderator decision (confirmed / cancelled).
+fast_alerts = Table(
+    "fast_alerts", metadata,
+    Column("id", Text, primary_key=True),
+    Column("hazard", Text, nullable=False),
+    Column("trigger_rule", Text, nullable=False),
+    Column("district", Text),
+    Column("location", GeogPoint(), nullable=False),
+    Column("place_name", Text),
+    Column("radius_m", Float, nullable=False),
+    Column("status", Text, nullable=False),
+    Column("report_count", Integer, nullable=False, server_default=text("1")),
+    Column("trigger_sender", Text, nullable=False),
+    Column("incident_id", Text, ForeignKey("incidents.id", ondelete="SET NULL")),
+    ts("created_at", nullable=False),
+    ts("resolved_at"),
+    Column("resolved_by", Text),
+    Column("is_mock", Boolean, nullable=False, server_default=text("false")),
+    CheckConstraint("trigger_rule IN ('single_report','two_reports')", name="trigger_rule"),
+    CheckConstraint("status IN ('active','confirmed','cancelled')", name="status"),
+)
+Index("ix_fast_alerts_status_created_at", fast_alerts.c.status, fast_alerts.c.created_at)
+
+fast_alert_events = Table(
+    "fast_alert_events", metadata,
+    Column("fast_alert_id", Text, ForeignKey("fast_alerts.id", ondelete="CASCADE"),
+           primary_key=True),
+    Column("event_id", Text, ForeignKey("events.id", ondelete="CASCADE"), primary_key=True),
+    ts("added_at", nullable=False),
+    UniqueConstraint("event_id", name="uq_fast_alert_events_event_id"),
+)
+
 notifications = Table(
     "notifications", metadata,
     Column("id", Text, primary_key=True),
-    Column("incident_id", Text, ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False),
+    Column("incident_id", Text, ForeignKey("incidents.id", ondelete="CASCADE")),
+    Column("fast_alert_id", Text, ForeignKey("fast_alerts.id", ondelete="CASCADE")),
+    Column("kind", Text, nullable=False, server_default=text("'incident'")),
     Column("channel", Text, nullable=False),
     Column("status", Text, nullable=False),
     Column("message_title", Text, nullable=False),
     Column("message_body", Text, nullable=False),
     ts("created_at", nullable=False),
     Column("is_mock", Boolean, nullable=False, server_default=text("false")),
+    CheckConstraint("(incident_id IS NULL) <> (fast_alert_id IS NULL)", name="one_target"),
 )
 
 # ---------------------------------------------------------------- background work queue

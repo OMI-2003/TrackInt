@@ -94,6 +94,9 @@ class Settings(BaseSettings):
 
     osrm_url: str = ""
     fcm_enabled: bool = False
+    # Fast unverified alerts (approved 17 Nov 2026; config/alert_rules.yaml -> fast_alerts).
+    # Off until Omar switches it on.
+    fast_alerts_enabled: bool = False
 
     http_timeout_s: float = 20.0
 

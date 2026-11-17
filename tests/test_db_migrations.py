@@ -83,8 +83,9 @@ def test_check_constraint_names_follow_the_naming_convention():
     try:
         migrate(url)
         found = asyncio.run(_check_constraints(url))
-        # 9 from 0001 (renamed by 0003), 2 work_queue, 1 cap_messages, 2 from 0006, 1 from 0007
-        assert len(found) == 15
+        # 9 from 0001 (renamed by 0003), 2 work_queue, 1 cap_messages, 2 from 0006, 1 from 0007,
+        # 3 from 0009 (2 fast_alerts, 1 notifications; review_tasks priority is replaced)
+        assert len(found) == 18
         for table, conname in found:
             assert conname.startswith(f"ck_{table}_"), conname
             assert not conname.startswith(f"ck_{table}_ck_"), conname
@@ -98,16 +99,19 @@ def test_check_constraint_names_follow_the_naming_convention():
 
 STAFF = {"staff_users", "staff_sessions"}
 INTAKE = {"report_senders", "blocked_senders"}
+FAST = {"fast_alerts", "fast_alert_events"}
 
 
 @pytest.mark.parametrize("target, removed", [
-    ("0007", INTAKE),
-    ("0006", STAFF | INTAKE),
-    ("0005", {"admin_boundaries"} | STAFF | INTAKE),
-    ("0004", {"http_cache", "admin_boundaries"} | STAFF | INTAKE),
-    ("0003", {"cap_messages", "cap_references", "http_cache", "admin_boundaries"} | STAFF | INTAKE),
+    ("0008", FAST),
+    ("0007", INTAKE | FAST),
+    ("0006", STAFF | INTAKE | FAST),
+    ("0005", {"admin_boundaries"} | STAFF | INTAKE | FAST),
+    ("0004", {"http_cache", "admin_boundaries"} | STAFF | INTAKE | FAST),
+    ("0003", {"cap_messages", "cap_references", "http_cache", "admin_boundaries"} | STAFF | INTAKE
+     | FAST),
     ("0001", {"work_queue", "cap_messages", "cap_references", "http_cache",
-              "admin_boundaries"} | STAFF | INTAKE),
+              "admin_boundaries"} | STAFF | INTAKE | FAST),
 ])
 def test_downgrade_removes_only_the_later_tables(target, removed):
     """Each documented undo (`alembic downgrade <target>`) leaves every earlier table."""

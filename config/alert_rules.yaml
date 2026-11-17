@@ -1,6 +1,6 @@
 # Approved alert/display rules (decision 8). Changing this file changes what the public sees -
 # treat every change as requiring sign-off.
-version: "2026.11-r2"   # r2 (16 Nov 2026): district risk levels
+version: "2026.11-r3"   # r2 (16 Nov 2026): district risk levels; r3 (17 Nov 2026): fast alerts
 
 # Items from these source types may be DISPLAYED (not verified) without moderator review, only if:
 #   - the source id is listed in SOURCES_USE_PERMITTED (written confirmation of reuse terms),
@@ -53,3 +53,53 @@ risk:
     Risk levels are rule-based summaries of the alerts CheqWorld currently holds, with the reasons
     listed. They are not a forecast and never mean an area or route is safe. Check official
     channels before travelling. In an emergency call 112.
+
+# Fast UNVERIFIED alerts from community reports (approved by Omar 17 Nov 2026; design:
+# docs/superpowers/specs/2026-11-17-fast-alerts-design.md). Only used when
+# FAST_ALERTS_ENABLED=true. An early, labelled heads-up to people nearby; the moderator still
+# publishes and verifies, and every fast alert gets a CONFIRMED or CANCELLED follow-up.
+fast_alerts:
+  single_report_types: [flood, cloudburst, landslide, snow_avalanche]  # one report is enough
+  two_report_types: [fire, accident, medical_emergency, earthquake]    # needs a 2nd sender
+  radius_m: {single: 5000, two: 10000}   # who gets the alert (around the report)
+  max_gps_accuracy_m: 1000               # phone GPS needed, at least this accurate
+  second_report_radius_m: 5000           # 2nd sender must be this close ...
+  second_report_window_hours: 1          # ... and this recent
+  per_district_per_hour: 3               # brake: fast alerts per district per hour
+  per_sender_per_day: 1                  # brake: fast alerts one sender can trigger per day
+  unconfirmed_after_hours: 3             # then the feed says "still unconfirmed"
+  auto_close_after_hours: 6              # low-priority noise closed after this (kept)
+  hazard_names:
+    flood: {en: "Flood", hi: "बाढ़"}
+    cloudburst: {en: "Cloudburst", hi: "बादल फटना"}
+    landslide: {en: "Landslide", hi: "भूस्खलन"}
+    snow_avalanche: {en: "Avalanche", hi: "हिमस्खलन"}
+    fire: {en: "Fire", hi: "आग"}
+    accident: {en: "Accident", hi: "दुर्घटना"}
+    medical_emergency: {en: "Medical emergency", hi: "चिकित्सा आपात स्थिति"}
+    earthquake: {en: "Earthquake", hi: "भूकंप"}
+  texts:
+    alert_title:
+      en: "UNVERIFIED: {hazard_en} reported near {place}"
+      hi: "असत्यापित: {place} के पास {hazard_hi} की सूचना"
+    alert_body:
+      en: "Reported by {count} person(s) a few minutes ago. Being checked by CheqWorld. Move away from rivers and slopes if you are nearby. Emergency: 112."
+      hi: "{count} व्यक्ति ने अभी सूचना दी है। CheqWorld जाँच कर रहा है। पास हों तो नदी और ढलान से दूर रहें। आपातकाल: 112."
+    confirmed_title:
+      en: "CONFIRMED: {hazard_en} near {place}"
+      hi: "पुष्टि: {place} के पास {hazard_hi}"
+    confirmed_body:
+      en: "CheqWorld moderators confirmed the earlier report. Open the app for details. Emergency: 112."
+      hi: "CheqWorld ने पहले की सूचना की पुष्टि की है। जानकारी के लिए ऐप खोलें। आपातकाल: 112."
+    cancelled_title:
+      en: "CANCELLED: {hazard_en} near {place} could not be confirmed"
+      hi: "रद्द: {place} के पास {hazard_hi} की पुष्टि नहीं हुई"
+    cancelled_body:
+      en: "The earlier unverified report could not be confirmed. Stay alert and follow official advice."
+      hi: "पहले की असत्यापित सूचना की पुष्टि नहीं हो सकी। सतर्क रहें और सरकारी सलाह मानें।"
+    feed_label:
+      en: "UNVERIFIED - reported by {count} person(s), being checked by CheqWorld."
+      hi: "असत्यापित - {count} व्यक्ति द्वारा सूचना, CheqWorld जाँच कर रहा है।"
+    feed_label_stale:
+      en: "UNVERIFIED - still unconfirmed after {hours} hours. Treat with caution."
+      hi: "असत्यापित - {hours} घंटे बाद भी पुष्टि नहीं। सावधानी रखें।"

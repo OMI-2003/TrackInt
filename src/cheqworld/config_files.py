@@ -104,6 +104,10 @@ class AlertRules:
     facility_notice: str
     raw: dict[str, Any] = field(default_factory=dict)
 
+    @property
+    def fast_alerts(self) -> dict[str, Any]:
+        return self.raw["fast_alerts"]
+
     def auto_display_rule(self, source_type: str) -> dict[str, str] | None:
         return next((r for r in self.auto_display if r["source_type"] == source_type), None)
 

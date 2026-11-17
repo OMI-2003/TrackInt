@@ -81,6 +81,7 @@ class AlertKind(StrEnum):
     OFFICIAL_WARNING = "official_warning"
     SATELLITE_DETECTION = "satellite_detection"
     MODERATED_INCIDENT = "moderated_incident"
+    UNVERIFIED_REPORT = "unverified_report"   # fast alert, before moderator review
 
 
 class Role(StrEnum):
