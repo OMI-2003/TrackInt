@@ -103,7 +103,7 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
         is_mock=event.is_mock))
     await _attach(conn, alert_id, event_ids)
     title, body = messages.push(rules, "alert", hazard=hazard, place=place,
-                                count=len(event_ids))
+                                count=await people_count(conn, alert_id))
     await record_message(conn, alert_id, "fast_alert", title, body, event.is_mock)
     await audit.record(conn, SYSTEM_ACTOR, "fast_alert.created", "fast_alert", alert_id,
                        hazard=hazard, rule=rule, events=",".join(event_ids))
@@ -139,15 +139,34 @@ async def _hazard(conn: Conn, settings: Settings, cfg: dict,
         shared = [h for h in two if h in link["shared_categories"]]
         if not shared:
             continue
+        e = t.events
         other = (await conn.execute(
-            select(t.raw_items.c.id, t.raw_items.c.source_type)
-            .join(t.events, t.events.c.raw_item_id == t.raw_items.c.id)
-            .where(t.events.c.id == link["event_id"]))).first()
-        if other is None or other.source_type != SourceType.USER_REPORT.value:
+            select(t.raw_items.c.id).join(e, e.c.raw_item_id == t.raw_items.c.id)
+            .where(e.c.id == link["event_id"], *clean_witness(cfg)))).first()
+        if other is None:
             continue
         if await sender_key(conn, other.id) != me:
             return shared[0], "two_reports", [link["event_id"], event.id]
     return None
+
+
+def clean_witness(cfg: dict) -> list:
+    """SQL conditions (events JOIN raw_items) for a report that may count as a witness: the
+    same checks the report itself had to pass, and not closed by the moderator."""
+    e, r = t.events, t.raw_items
+    return [r.c.source_type == SourceType.USER_REPORT.value, e.c.duplicate_of.is_(None),
+            e.c.timing_classification == EventTiming.LIVE.value,
+            e.c.location_method == "submitted_gps",
+            e.c.location_accuracy_m <= cfg["max_gps_accuracy_m"],
+            e.c.location_border_check == "inside",
+            ~e.c.review_reasons.contains([SPAM_LINKS_REASON]),
+            func.coalesce(e.c.review_decision, "").notin_(["reject", "acknowledge"])]
+
+
+async def people_count(conn: Conn, alert_id: str) -> int:
+    fe = t.fast_alert_events
+    return (await conn.execute(select(func.count(func.distinct(fe.c.sender_key)))
+                               .where(fe.c.fast_alert_id == alert_id))).scalar_one()
 
 
 async def _count(conn: Conn, condition, is_mock: bool, since) -> int:
@@ -172,8 +191,11 @@ async def _attach(conn: Conn, alert_id: str, event_ids: list[str]) -> None:
         select(fe.c.event_id).where(fe.c.event_id == i))).first()]
     if not new:
         return
-    await conn.execute(fe.insert(), [{"fast_alert_id": alert_id, "event_id": i, "added_at": now}
-                                     for i in new])
+    raw_ids = dict((await conn.execute(select(e.c.id, e.c.raw_item_id)
+                                       .where(e.c.id.in_(new)))).all())
+    await conn.execute(fe.insert(), [
+        {"fast_alert_id": alert_id, "event_id": i, "added_at": now,
+         "sender_key": await sender_key(conn, raw_ids[i])} for i in new])
     await conn.execute(update(fa).where(fa.c.id == alert_id)
                        .values(report_count=fa.c.report_count + len(new)))
     for column, table, key in ((rt.c.reasons, rt, rt.c.event_id),

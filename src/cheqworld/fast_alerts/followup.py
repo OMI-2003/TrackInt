@@ -11,11 +11,12 @@ from sqlalchemy import exists, select, update
 from cheqworld.auth import Actor
 from cheqworld.config_files import AlertRules
 from cheqworld.core import audit
+from cheqworld.core.enums import ACTIVE_STATES
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts import messages
-from cheqworld.fast_alerts.gate import record_message
+from cheqworld.fast_alerts.gate import people_count, record_message
 
 OPEN_TASK = ("pending", "in_review", "needs_info")
 
@@ -34,20 +35,41 @@ async def on_incident_published(conn: Conn, rules: AlertRules, incident_id: str,
 
 async def on_event_closed(conn: Conn, rules: AlertRules, event_id: str,
                           actor: Actor) -> list[str]:
-    fa, fe, rt, e = t.fast_alerts, t.fast_alert_events, t.review_tasks, t.events
+    fa, fe = t.fast_alerts, t.fast_alert_events
     alert_id = (await conn.execute(
         select(fa.c.id).join(fe, fe.c.fast_alert_id == fa.c.id)
         .where(fe.c.event_id == event_id, fa.c.status == "active"))).scalar_one_or_none()
     if alert_id is None:
         return []
+    return [alert_id] if await _cancel_if_finished(conn, rules, alert_id, actor) else []
+
+
+async def on_incident_closed(conn: Conn, rules: AlertRules, incident_id: str,
+                             actor: Actor) -> list[str]:
+    """The incident ended without (still) being public: retracted, expired, or resolved while
+    unpublished. Alerts whose reports have nothing else open are cancelled."""
+    fa, fe, ev = t.fast_alerts, t.fast_alert_events, t.incident_evidence
+    ids = list((await conn.execute(
+        select(fa.c.id).distinct().join(fe, fe.c.fast_alert_id == fa.c.id)
+        .join(ev, ev.c.event_id == fe.c.event_id)
+        .where(ev.c.incident_id == incident_id, fa.c.status == "active"))).scalars())
+    return [i for i in ids if await _cancel_if_finished(conn, rules, i, actor)]
+
+
+async def _cancel_if_finished(conn: Conn, rules: AlertRules, alert_id: str,
+                              actor: Actor) -> bool:
+    """Cancel when no report of the alert waits for review and none belongs to an incident
+    that is still active (an active incident can still be published -> CONFIRMED)."""
+    fe, rt, ev, i = t.fast_alert_events, t.review_tasks, t.incident_evidence, t.incidents
     members = select(fe.c.event_id).where(fe.c.fast_alert_id == alert_id)
     still_open = (await conn.execute(select(
         exists().where(rt.c.event_id.in_(members), rt.c.status.in_(OPEN_TASK))
-        | exists().where(e.c.id.in_(members), e.c.incident_id.isnot(None))))).scalar_one()
+        | exists().where(ev.c.event_id.in_(members), ev.c.incident_id == i.c.id,
+                         i.c.state.in_([s.value for s in ACTIVE_STATES]))))).scalar_one()
     if still_open:
-        return []
+        return False
     await _resolve(conn, rules, alert_id, "cancelled", actor)
-    return [alert_id]
+    return True
 
 
 async def _resolve(conn: Conn, rules: AlertRules, alert_id: str, status: str, actor: Actor,
@@ -60,7 +82,7 @@ async def _resolve(conn: Conn, rules: AlertRules, alert_id: str, status: str, ac
     await conn.execute(update(fa).where(fa.c.id == alert_id).values(**values))
     kind = "confirmed" if status == "confirmed" else "cancelled"
     title, body = messages.push(rules, kind, hazard=row["hazard"], place=row["place_name"],
-                                count=row["report_count"])
+                                count=await people_count(conn, alert_id))
     await record_message(conn, alert_id, f"fast_alert_{kind}", title, body, row["is_mock"])
     await audit.record(conn, actor, f"fast_alert.{kind}", "fast_alert", alert_id,
                        incident_id=incident_id)

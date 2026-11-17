@@ -58,6 +58,7 @@ def upgrade() -> None:
         "fast_alert_events",
         sa.Column("fast_alert_id", sa.Text, nullable=False),
         sa.Column("event_id", sa.Text, nullable=False),
+        sa.Column("sender_key", sa.Text, nullable=False),
         ts("added_at", nullable=False),
         sa.PrimaryKeyConstraint("fast_alert_id", "event_id", name=op.f("pk_fast_alert_events")),
         sa.ForeignKeyConstraint(["fast_alert_id"], ["fast_alerts.id"], ondelete="CASCADE",

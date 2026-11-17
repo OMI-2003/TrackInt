@@ -52,9 +52,11 @@ def max_upload_bytes(settings: Settings, kind: ReportType) -> int:
 
 def client_ip(request: Request, settings: Settings) -> str:
     if settings.trust_proxy_headers:
+        # Our own proxy APPENDS the address it saw; entries before it come from the client
+        # and can be forged, so only the last one identifies the sender.
         forwarded = request.headers.get("x-forwarded-for", "")
-        if first := forwarded.split(",")[0].strip():
-            return first
+        if last := forwarded.split(",")[-1].strip():
+            return last
     return request.client.host if request.client else "unknown"
 
 

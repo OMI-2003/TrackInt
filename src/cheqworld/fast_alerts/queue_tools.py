@@ -20,6 +20,10 @@ from cheqworld.db import tables as t
 OPEN = ("pending", "in_review", "needs_info")
 PRIORITY_ORDER = {"urgent": 0, "high": 1, "normal": 2, "low": 3}
 AUTO_CLOSE_NOTE = "auto-closed: low priority"
+# Always to a person (design): unclear place or time, and sensitive types - unless it is spam.
+UNCLEAR_REASONS = ("timing_unclear", "location_ambiguous", "location_missing")
+SENSITIVE_LABELS = ("crime", "protest", "medical_emergency", "accident")
+SPAM_REASON = "possible_spam_links"
 
 
 async def _links(conn: Conn, event_ids: list[str]) -> list[tuple[str, str]]:
@@ -97,6 +101,10 @@ async def auto_close_noise(conn: Conn, settings: Settings, rules: AlertRules,
         .where(rt.c.status == "pending", rt.c.priority == "low",
                rt.c.created_at <= now - timedelta(hours=hours),
                e.c.high_impact.is_(False),
+               not_(exists().where(t.event_categories.c.event_id == e.c.id,
+                                   t.event_categories.c.label.in_(SENSITIVE_LABELS))),
+               or_(e.c.review_reasons.contains([SPAM_REASON]),
+                   not_(e.c.review_reasons.overlap(list(UNCLEAR_REASONS)))),
                not_(e.c.extra.has_key("possible_same_events")),
                not_(linked_from_later),
                not_(exists().where(fe.c.event_id == e.c.id))))).scalars())

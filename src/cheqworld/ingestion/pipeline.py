@@ -3,6 +3,7 @@ categories -> duplicate & location matching -> common quality checks -> review /
 """
 
 import asyncio
+import logging
 from dataclasses import dataclass
 
 from cheqworld import PIPELINE_VERSION
@@ -30,6 +31,8 @@ from cheqworld.ingestion.same_event import LINKABLE_SOURCES, find_possible_same_
 from cheqworld.ingestion.timing import classify_timing
 from cheqworld.schemas.common import Signal
 from cheqworld.schemas.records import Event, EventText, ProcessingInfo, RawItem, ReviewTask
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -198,7 +201,13 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         await repo.insert_review_task(conn, task)
     if s.fast_alerts_enabled and raw.source.type == SourceType.USER_REPORT:
         # Early UNVERIFIED alert for urgent dangers (fast_alerts/gate.py); same transaction.
-        await consider_fast_alert(conn, s, load_alert_rules(s.config_dir), event)
+        # A fault here must never stop the report reaching the moderator: savepoint + log.
+        try:
+            async with conn.begin_nested():
+                await consider_fast_alert(conn, s, load_alert_rules(s.config_dir), event)
+        except Exception:  # noqa: BLE001
+            log.exception("Fast-alert check failed for event %s; report goes to review as usual",
+                          event.id)
     await audit.record(conn, SYSTEM_ACTOR, "event.created", "event", event.id,
                        raw_item_id=raw.id, timing=timing.classification,
                        review_required=review.required, review_reasons=review.reasons)

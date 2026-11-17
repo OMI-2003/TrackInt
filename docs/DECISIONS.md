@@ -176,6 +176,13 @@ stops for his answer. Choices made on that approval:
   after 6 h (kept, reopenable). All numbers in `config/alert_rules.yaml` (r3), changeable after
   the MVP. Off until `FAST_ALERTS_ENABLED=true`.
 - Legal check before public use: Disaster Management Act 2005 s.54 (false alarms).
+- After the branch review: "reported by N person(s)" counts different senders; a second witness
+  must itself be a clean GPS report not rejected by the moderator; an incident closed without
+  being published (retracted, expired) cancels its alerts; the public feed shows the location
+  rounded to about 1 km; a fault in the fast check never stops the report reaching review.
+- Deployment rule: behind a reverse proxy set `TRUST_PROXY_HEADERS=true` with exactly one proxy
+  that appends the client address (the LAST X-Forwarded-For entry is used); without it every
+  report would share the proxy's address and the per-sender brakes would act state-wide.
 
 ## Open items (need a decision or approval)
 

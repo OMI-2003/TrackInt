@@ -407,6 +407,7 @@ fast_alert_events = Table(
     Column("fast_alert_id", Text, ForeignKey("fast_alerts.id", ondelete="CASCADE"),
            primary_key=True),
     Column("event_id", Text, ForeignKey("events.id", ondelete="CASCADE"), primary_key=True),
+    Column("sender_key", Text, nullable=False),   # who sent it: "reported by N people"
     ts("added_at", nullable=False),
     UniqueConstraint("event_id", name="uq_fast_alert_events_event_id"),
 )

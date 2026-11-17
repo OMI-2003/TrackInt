@@ -11,6 +11,7 @@ from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, mock_clause
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts import messages
+from cheqworld.fast_alerts.gate import people_count
 
 
 async def active_alerts(conn: Conn, settings: Settings, since=None) -> list[dict]:
@@ -27,8 +28,9 @@ async def feed_items(conn: Conn, settings: Settings, rules: AlertRules) -> list[
     items = []
     for a in await active_alerts(conn, settings):
         hours = messages.hours_since(a["created_at"], now)
-        label = messages.feed_label(rules, count=a["report_count"], hours=hours)
         names = messages.hazard_names(rules, a["hazard"])
+        people = await people_count(conn, a["id"])
+        label = messages.feed_label(rules, count=people, hours=hours)
         items.append({
             "kind": AlertKind.UNVERIFIED_REPORT,
             "id": a["id"],
@@ -37,16 +39,23 @@ async def feed_items(conn: Conn, settings: Settings, rules: AlertRules) -> list[
                                    **names),
             "hazard": a["hazard"],
             "categories": [a["hazard"]],
-            "location": a["location"],
+            # Coarse (about 1 km): never the anonymous reporter's exact GPS position.
+            "location": coarse(a["location"]),
             "radius_m": a["radius_m"],
             "place_name": a["place_name"],
             "district": a["district"],
             "report_count": a["report_count"],
+            "people_count": people,
             "created_at": a["created_at"],
             "unconfirmed_hours": hours,
             "is_mock": a["is_mock"],
         })
     return items
+
+
+def coarse(point: dict, places: int = 2) -> dict:
+    lon, lat = point["coordinates"]
+    return {"type": "Point", "coordinates": [round(lon, places), round(lat, places)]}
 
 
 def risk_reason(rules: AlertRules, alert: dict) -> dict[str, Any]:

@@ -169,13 +169,15 @@ leaves the feed (a published incident replaces it, or it is cancelled).
  "label": "UNVERIFIED - reported by 2 person(s), being checked by CheqWorld. / असत्यापित - …",
  "title": "UNVERIFIED: Flood reported near Uttarkashi / असत्यापित: …",
  "location": {"type": "Point", "coordinates": [78.4354, 30.7268]}, "radius_m": 5000,
- "place_name": "Uttarkashi", "district": "Uttarkashi", "report_count": 2,
+ "place_name": "Uttarkashi", "district": "Uttarkashi", "report_count": 3, "people_count": 2,
  "created_at": "…", "unconfirmed_hours": 0, "is_mock": false}
 ```
 
 - **Show the `label` prominently** (it says UNVERIFIED in English and Hindi). After 3 hours it
   changes to "still unconfirmed after N hours".
 - `radius_m`: who it concerns. Show it as a circle; warn loudly only users inside it.
+  `location` is rounded to about 1 km on purpose (never the reporter's exact position).
+- `people_count` = different people; `report_count` = reports (one person can send several).
 - Never present it as confirmed; never hide `report_count`.
 
 ### 3.4 District risk – `GET /v1/risk/districts` and `GET /v1/risk/point?lat=&lon=`

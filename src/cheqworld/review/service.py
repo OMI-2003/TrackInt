@@ -27,7 +27,11 @@ from cheqworld.core.enums import (
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, repo
 from cheqworld.db import tables as t
-from cheqworld.fast_alerts.followup import on_event_closed, on_incident_published
+from cheqworld.fast_alerts.followup import (
+    on_event_closed,
+    on_incident_closed,
+    on_incident_published,
+)
 from cheqworld.fast_alerts.queue_tools import related_task_ids
 from cheqworld.notifications.service import notify_incident
 from cheqworld.review.lifecycle import TransitionError, check_transition
@@ -286,6 +290,10 @@ async def transition(
         actor_role=str(actor.role), reason=reason, at=now))
     await audit.record(conn, actor, "incident.transition", "incident", incident_id,
                        from_state=incident.state, to_state=target.value, reason=reason)
+    if target not in ACTIVE_STATES and not (incident.published and target ==
+                                            LifecycleState.RESOLVED):
+        # Ended without being confirmed in public: a waiting fast alert is cancelled.
+        await on_incident_closed(conn, rules, incident_id, actor)
     updated = await get_incident(conn, incident_id)
     if incident.published:  # users are notified about material changes/corrections
         await notify_incident(conn, updated, change_kind=f"state:{target.value}")
