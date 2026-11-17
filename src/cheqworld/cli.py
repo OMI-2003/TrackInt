@@ -108,6 +108,40 @@ def _staff_command(args) -> None:
     print(json.dumps(result, indent=2, default=str))
 
 
+def _demo_command(args, settings) -> None:
+    from cheqworld import demo, mock_seed
+
+    try:
+        if args.demo_command == "start":
+            demo.start(settings)
+        elif args.demo_command == "stop":
+            demo.stop(settings, keep_database=args.keep_database)
+        elif args.demo_command == "check":
+            checks = demo.run_checks(settings)
+            demo.print_checks(checks)
+            if any(c.status == demo.FAIL for c in checks):
+                raise SystemExit(1)
+        elif args.demo_command == "remove-samples":
+            result = asyncio.run(_with_ctx(lambda ctx: mock_seed.clear(ctx.engine,
+                                                                       settings.media_dir)))
+            print(json.dumps(result, indent=2))
+            print("All MOCK sample data removed. Real data was not touched.")
+        else:  # load-samples
+            if not settings.mock_mode:
+                raise SystemExit("Refusing to load sample data while MOCK_MODE=false.")
+
+            async def fresh(ctx):
+                removed = await mock_seed.clear(ctx.engine, settings.media_dir)
+                loaded = await mock_seed.seed(ctx, with_incidents=not args.no_incidents)
+                return {"old_samples_removed": removed, "loaded": loaded}
+
+            print(json.dumps(asyncio.run(_with_ctx(fresh)), indent=2))
+            print("Sample data loaded (all marked MOCK). Files are read by the background "
+                  "worker in about a minute; `cheqworld demo check` shows the queue.")
+    except demo.DemoError as exc:
+        raise SystemExit(f"demo {args.demo_command}: {exc}") from None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="cheqworld")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -115,6 +149,19 @@ def main() -> None:
     p = sub.add_parser("hash-key", help="Print the SHA-256 hash for an API key (for API_KEYS)")
     p.add_argument("key")
     sub.add_parser("migrate", help="Apply database migrations (alembic upgrade head)")
+    p = sub.add_parser("demo", help="Local demo on this computer: start, check, stop, sample "
+                                    "data (docs/DEMO.md)")
+    demo_sub = p.add_subparsers(dest="demo_command", required=True)
+    demo_sub.add_parser("start", help="Start database, map routing, API and worker; then check")
+    demo_sub.add_parser("check", help="Show what is working (reads only local things)")
+    d = demo_sub.add_parser("stop", help="Stop worker and API, then database and map routing")
+    d.add_argument("--keep-database", action="store_true",
+                   help="Leave the database and map routing running")
+    d = demo_sub.add_parser("load-samples", help="Replace the MOCK sample data with a fresh set "
+                                                 "(real data is never touched)")
+    d.add_argument("--no-incidents", action="store_true",
+                   help="Only reports: no sample incidents (review them yourself)")
+    demo_sub.add_parser("remove-samples", help="Delete all MOCK sample data")
     sub.add_parser("seed-mock", help="Load clearly-labelled MOCK places, facilities and reports")
     sub.add_parser("clear-mock", help="Delete all MOCK records (is_mock=true)")
     p = sub.add_parser("import-geojson", help="Import OSM-derived GeoJSON (facilities + places)")
@@ -173,8 +220,11 @@ def main() -> None:
         if args.command == "seed-mock" and not settings.mock_mode:
             raise SystemExit("Refusing to seed mock data while MOCK_MODE=false.")
         fn = mock_seed.seed if args.command == "seed-mock" \
-            else (lambda ctx: mock_seed.clear(ctx.engine))
+            else (lambda ctx: mock_seed.clear(ctx.engine, settings.media_dir))
         print(json.dumps(asyncio.run(_with_ctx(fn)), indent=2))
+        return
+    if args.command == "demo":
+        _demo_command(args, settings)
         return
     if args.command == "import-geojson":
         from cheqworld.geo.osm_import import import_geojson

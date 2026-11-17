@@ -49,6 +49,7 @@ Create a moderator key: `uv run cheqworld hash-key "choose-a-long-random-key"`, 
 | Document | Contents |
 |---|---|
 | [docs/SETUP.md](docs/SETUP.md) | Install, configure, run, test |
+| [docs/DEMO.md](docs/DEMO.md) | One-command local demo: start, check, sample data, stop |
 | [docs/API.md](docs/API.md) | Every API route, who can call it, examples |
 | [docs/DATA_FLOW.md](docs/DATA_FLOW.md) | Pipeline steps, timing rules, review and lifecycle |
 | [docs/PROVIDERS.md](docs/PROVIDERS.md) | Every data source, its status and what approval it needs |

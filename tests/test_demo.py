@@ -1,0 +1,253 @@
+"""Step 9B local demo: sample data (through the real pipeline, worker and review rules) and the
+`cheqworld demo` start / check / stop helpers. Nothing here starts Docker or calls the internet."""
+
+import asyncio
+import os
+import subprocess
+import sys
+from datetime import timedelta
+
+import pytest
+from apiutil import MOD, drain_worker
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from test_boundaries import AS_OF, FEATURES, write_seq
+
+from cheqworld import demo, mock_seed
+from cheqworld.config import PROJECT_ROOT
+from cheqworld.config_files import load_taxonomy
+from cheqworld.core.timeutil import utcnow
+from cheqworld.db import create_engine
+from cheqworld.db import tables as t
+from cheqworld.geo.boundaries import import_boundaries
+from cheqworld.ingestion.pipeline import PipelineContext
+from cheqworld.main import create_app
+
+
+def run(settings, fn):
+    async def go():
+        engine = create_engine(settings)
+        try:
+            return await fn(PipelineContext(engine=engine, settings=settings,
+                                            taxonomy=load_taxonomy(settings.config_dir)))
+        finally:
+            await engine.dispose()
+    return asyncio.run(go())
+
+
+def count(settings, table, **where) -> int:
+    async def go(ctx):
+        q = select(func.count()).select_from(table)
+        for col, value in where.items():
+            q = q.where(table.c[col] == value)
+        async with ctx.engine.connect() as conn:
+            return (await conn.execute(q)).scalar_one()
+    return run(settings, go)
+
+
+@pytest.fixture
+def mock_settings(settings, tmp_path):
+    """Mock mode on, made-up district squares ("Dehradun" lon 78-79, "Chamoli" lon 79-80)."""
+    s = settings.model_copy(update={"mock_mode": True})
+    run(s, lambda ctx: import_boundaries(ctx.engine, write_seq(tmp_path / "b.geojsonseq",
+                                                               FEATURES), AS_OF))
+    return s
+
+
+def media_files(settings) -> list:
+    return [p for p in settings.media_dir.rglob("*") if p.is_file()]
+
+
+def test_samples_show_every_step_and_risk_levels(mock_settings):
+    s = mock_settings
+    loaded = run(s, lambda ctx: mock_seed.seed(ctx, with_incidents=True))
+    assert loaded == {"places": 11, "facilities": 7, "reports": len(mock_seed.REPORTS),
+                      "files_queued": 5, "incidents": 2}
+    assert len(media_files(s)) == 5
+    # The files wait for the background worker, like real uploads.
+    assert count(s, t.work_queue, status="queued") == 5
+    assert {j["status"] for j in drain_worker(s)} == {"succeeded"}
+    assert count(s, t.events, is_mock=True) == len(mock_seed.REPORTS)
+    assert count(s, t.events, is_mock=False) == 0
+
+    with TestClient(create_app(s)) as client:
+        body = client.get("/v1/risk/districts").json()
+        levels = {d["district"]: d["level"] for d in body["districts"]}
+        # Joshimath landslide verified -> Chamoli HIGH; Rudraprayag rain preliminary -> MEDIUM
+        # (Rudraprayag lies inside the made-up "Dehradun" square in this test).
+        assert levels == {"Chamoli": "high", "Dehradun": "medium"}
+
+        incidents = client.get("/v1/incidents", headers=MOD).json()
+        assert sorted(i["state"] for i in incidents) == ["preliminary", "verified"]
+        assert all(i["title"].startswith("[MOCK]") and i["is_mock"] for i in incidents)
+        assert all(i["published"] for i in incidents)
+
+        tasks = client.get("/v1/review/tasks", headers=MOD).json()
+        # Two were decided by the sample script; the rest wait for Omar.
+        assert len(tasks) == len(mock_seed.REPORTS) - 2
+        events = client.get("/v1/events", headers=MOD, params={"limit": 100}).json()
+
+    by_text = {(e["text"]["original"] or ""): e for e in events}
+    hindi = next(e for k, e in by_text.items() if "जोशीमठ के पास अभी" in k)
+    assert hindi["extra"]["possible_same_events"]                     # same landslide
+    spam = next(e for k, e in by_text.items() if "Win money" in k)
+    assert "possible_spam_links" in spam["review"]["reasons"]
+    assert spam["review"]["priority"] == "low"
+    assert all(e["is_mock"] for e in events)
+
+    audit = asyncio.run(_audit_actors(s))
+    assert mock_seed.MOCK_ACTOR.id in audit                          # clearly named in history
+
+
+async def _audit_actors(settings) -> set[str]:
+    engine = create_engine(settings)
+    try:
+        async with engine.connect() as conn:
+            return set((await conn.execute(select(t.audit_log.c.actor_id))).scalars())
+    finally:
+        await engine.dispose()
+
+
+def test_samples_without_incidents_leave_everything_for_review(mock_settings):
+    loaded = run(mock_settings, lambda ctx: mock_seed.seed(ctx))
+    assert loaded["incidents"] == 0
+    assert count(mock_settings, t.incidents) == 0
+
+
+def test_loading_twice_adds_nothing_and_remove_deletes_only_mock(mock_settings):
+    s = mock_settings
+    with TestClient(create_app(s)) as client:  # one real report that must survive
+        real = client.post("/v1/reports", data={"report_type": "text",
+                                                "text": "Real report: tree fallen on road"})
+        assert real.status_code == 202
+    run(s, lambda ctx: mock_seed.seed(ctx, with_incidents=True))
+    again = run(s, lambda ctx: mock_seed.seed(ctx, with_incidents=True))
+    assert again["reports"] == 0 and again["incidents"] == 0
+    drain_worker(s)
+
+    removed = run(s, lambda ctx: mock_seed.clear(ctx.engine, s.media_dir))
+    assert removed["raw_items"] == len(mock_seed.REPORTS) and removed["incidents"] == 2
+    assert removed["media_files_deleted"] == 5 and media_files(s) == []
+    assert count(s, t.raw_items, is_mock=True) == 0
+    assert count(s, t.work_queue) == 1                                # the real report's job
+    assert count(s, t.raw_items, is_mock=False) == 1
+
+
+def test_mock_towns_are_not_added_over_real_map_data(mock_settings):
+    from cheqworld.db import repo
+    from cheqworld.schemas.common import GeoPoint, SourceRef
+    from cheqworld.schemas.records import Place
+
+    osm = SourceRef(id="osm_geofabrik", name="OpenStreetMap", type="recognized_org")
+    real = Place(place_key="osm:1", name="Rishikesh", names_lower=["rishikesh"], kind="town",
+                 location=GeoPoint.from_latlon(30.109, 78.292), district="Dehradun", source=osm)
+
+    async def add(ctx):
+        async with ctx.engine.begin() as conn:
+            await repo.upsert_places(conn, [real])
+    run(mock_settings, add)
+    loaded = run(mock_settings, lambda ctx: mock_seed.seed(ctx))
+    assert loaded["places"] == 0 and loaded["facilities"] == 7
+    assert count(mock_settings, t.places, is_mock=True) == 0
+
+
+def test_load_samples_refuses_without_mock_mode(settings):
+    env = {**os.environ, "DATABASE_URL": settings.database_url, "MOCK_MODE": "false"}
+    proc = subprocess.run([sys.executable, "-m", "cheqworld.cli", "demo", "load-samples"],
+                          cwd=PROJECT_ROOT, env=env, capture_output=True, text=True, timeout=60)
+    assert proc.returncode != 0
+    assert "MOCK_MODE=false" in proc.stderr
+
+
+# ------------------------------------------------------------------- start / stop / check
+
+@pytest.mark.parametrize("command, api, worker", [
+    ("/v/bin/python /v/bin/uvicorn cheqworld.main:app --port 8000", True, False),
+    ("/v/bin/python -m uvicorn cheqworld.main:app --host 127.0.0.1", True, False),
+    ("uv run uvicorn cheqworld.main:app", False, False),           # launcher, not the server
+    ("/v/bin/python /v/bin/cheqworld worker", False, True),
+    ("/v/bin/python -m cheqworld.cli worker", False, True),
+    ("/v/bin/python /v/bin/cheqworld worker --drain", False, False),
+    ("uv run cheqworld worker", False, False),
+    ("/v/bin/python /v/bin/cheqworld demo check", False, False),
+    ("vim worker.py", False, False),
+])
+def test_process_matching(command, api, worker):
+    argv = command.split()
+    assert demo.is_api_command(argv) is api
+    assert demo.is_worker_command(argv) is worker
+
+
+def test_start_without_docker_explains_what_to_do(settings, monkeypatch):
+    monkeypatch.setattr(demo, "docker_running", lambda: False)
+    with pytest.raises(demo.DemoError, match="Open it"):
+        demo.start(settings)
+
+
+def test_terminate_stops_a_process():
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        assert demo._terminate([proc.pid], 10) == []
+        assert proc.wait(timeout=5) is not None
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_check_lists_every_part_and_flags_what_is_down(settings, monkeypatch, capsys):
+    s = settings.model_copy(update={"sources_enabled": "usgs_earthquakes",
+                                    "osrm_url": "http://127.0.0.1:1"})
+    monkeypatch.setattr(demo, "docker_running", lambda: True)
+    monkeypatch.setattr(demo, "_get", lambda url, timeout=5: None)  # API + OSRM not answering
+    monkeypatch.setattr(demo, "find_processes", lambda match: [])
+    checks = demo.run_checks(s)
+    status = {c.name: c.status for c in checks}
+    assert status["Database"] == demo.OK
+    assert status["API"] == demo.FAIL and status["Background worker"] == demo.FAIL
+    assert status["Map routing (OSRM)"] == demo.FAIL
+    assert status["Feed: Earthquakes (USGS)"] == demo.WARN               # never fetched
+    assert status["Photo reading (Tesseract)"] == demo.INFO              # switched off in tests
+    assert status["Sample (MOCK) data"] == demo.INFO
+    names = [c.name for c in checks]
+    assert names.index("API") < names.index("Work queue")               # running parts first
+    demo.print_checks(checks)
+    out = capsys.readouterr().out
+    assert "[FAIL] API" in out and "problem(s)" in out
+
+
+def test_feed_lines(settings):
+    now = utcnow()
+    s = settings.model_copy(update={"sources_enabled": "usgs_earthquakes,gdelt,sachet",
+                                    "scheduler_enabled": True})
+    rows = [
+        {"id": "usgs_earthquakes", "name": "x", "state": "live_verified", "freshness": "fresh",
+         "last_success_at": now - timedelta(minutes=3)},
+        {"id": "gdelt", "name": "x", "state": "error", "freshness": "stale",
+         "last_success_at": now - timedelta(hours=5)},
+        {"id": "sachet", "name": "x", "state": "configured_unverified",
+         "freshness": "stale", "last_success_at": now - timedelta(hours=3)},
+        {"id": "imd", "name": "x", "state": "disabled", "freshness": "unavailable",
+         "last_success_at": None},                                         # not enabled: no line
+    ]
+    lines = {c.name: (c.status, c.detail) for c in demo._feed_checks(s, rows)}
+    assert lines == {
+        "Feed: Earthquakes (USGS)": (demo.OK, "last good data 3 min ago"),
+        "Feed: News (GDELT)": (demo.FAIL, "last try failed; last good data 5 h ago"),
+        "Feed: Official warnings (SACHET)": (demo.WARN, "stale; last good data 3 h ago"),
+    }
+
+
+def test_model_checks_report_missing_files(settings, tmp_path):
+    s = settings.model_copy(update={"stt_enabled": True, "stt_model_dir": tmp_path / "none",
+                                    "category_model_enabled": False})
+    lines = {c.name: c for c in demo.model_checks(s)}
+    assert lines["Voice to text (Whisper)"].status == demo.FAIL
+    assert "model.bin" in lines["Voice to text (Whisper)"].detail
+    assert lines["Report type (mDeBERTa)"].status == demo.INFO
+
+
+def test_demo_help_lists_the_commands():
+    proc = subprocess.run([sys.executable, "-m", "cheqworld.cli", "demo", "--help"],
+                          cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=60)
+    for word in ("start", "check", "stop", "load-samples", "remove-samples"):
+        assert word in proc.stdout

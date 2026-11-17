@@ -147,6 +147,19 @@ stops for his answer. Choices made on that approval:
 - PDF and Word text extraction (done 16 Nov 2026).
 - IMD API access request postponed (IMD warnings already arrive through SACHET).
 
+## Step 9B local demo (approved by Omar 17 Nov 2026)
+
+- `cheqworld demo start | check | stop | load-samples | remove-samples` (docs/DEMO.md). Local
+  only (API on 127.0.0.1); the team watches on Omar's screen, so no LAN option. `check` reads
+  only local things and never calls an outside provider. Migrations are never run by `start`.
+- Sample data: 16 MOCK reports through the real pipeline (text processed at once; photo, PDF,
+  voice and video queued for the worker like uploads) and 2 MOCK incidents reviewed and
+  published by the named sample account `MOCK-sample-data` (not a login), so risk levels show
+  HIGH and MEDIUM. `remove-samples` also deletes the MOCK sample files.
+- MOCK towns and facilities are only added while no real OpenStreetMap data is imported: on top
+  of real places they made names look ambiguous ("two Rishikesh").
+- SOURCES_USE_PERMITTED unchanged for the demo (local, internal; permission still pending).
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email not yet sent); IMD

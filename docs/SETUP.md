@@ -92,6 +92,10 @@ schemas, which are not ours. Never accept a generated migration that drops their
 
 ## 6. Run the API
 
+**Shortcut:** `uv run cheqworld demo start` starts the database, map routing, API and worker in
+one go and checks them; `demo check` and `demo stop` go with it ([DEMO.md](DEMO.md)). The
+commands below do the same by hand.
+
 ```bash
 uv run uvicorn cheqworld.main:app --reload
 ```
@@ -120,11 +124,14 @@ uv run cheqworld worker --drain    # processes everything waiting now, then exit
 ## 7. Mock data (development only)
 
 ```bash
-uv run cheqworld seed-mock                      # mock towns, fictional facilities, 5 reports
+uv run cheqworld demo load-samples              # fresh MOCK set: 16 reports, 2 incidents (DEMO.md)
+uv run cheqworld seed-mock                      # same 16 reports, no incidents (adds MOCK towns and
+                                                # facilities only while no OSM data is imported)
 uv run cheqworld run-connector sachet --mock    # mock CAP warning
 uv run cheqworld run-connector nasa_firms --mock
 uv run cheqworld run-connector gdelt --mock
-uv run cheqworld clear-mock                     # delete everything with is_mock=true
+uv run cheqworld clear-mock                     # delete everything with is_mock=true (also
+                                                # `demo remove-samples`)
 ```
 
 Mock data is only served while `MOCK_MODE=true`, and is always labelled
