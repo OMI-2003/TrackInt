@@ -15,7 +15,7 @@ from cheqworld.classification.zero_shot import (
     merge_model_suggestion,
 )
 from cheqworld.config import Settings
-from cheqworld.config_files import Taxonomy, load_alert_rules
+from cheqworld.config_files import Taxonomy, load_alert_rules, load_place_rules
 from cheqworld.core import audit
 from cheqworld.core.enums import ReportType, SourceType
 from cheqworld.core.text import detect_script, guess_language, normalize_text
@@ -99,7 +99,8 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         # The model's own opinion on every label shown (the fast-alert gate checks agreement).
         model_scores = {c.label: round(float(scores[c.label]), 3)
                         for c in categories if c.label in scores}
-    location = await resolve_location(conn, raw, analysis_text, s.mock_mode)
+    location = await resolve_location(conn, raw, analysis_text, s.mock_mode,
+                                      load_place_rules(s.config_dir))
     satellite = raw.source.type == SourceType.SATELLITE
     duplicate = await find_duplicate(
         conn,

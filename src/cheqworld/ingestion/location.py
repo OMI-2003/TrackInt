@@ -4,6 +4,7 @@ import re
 
 from sqlalchemy import select
 
+from cheqworld.config_files import PlaceRules
 from cheqworld.core.geo import haversine_m, in_bbox
 from cheqworld.core.text import nfc
 from cheqworld.db import Conn, mock_clause
@@ -16,16 +17,21 @@ GOOD_ACCURACY_M = 200
 SAME_PLACE_M = 3_000  # candidates closer than this are treated as the same place
 
 
-def match_places(text: str, places: list[dict]) -> list[PlaceCandidate]:
+def match_places(text: str, places: list[dict],
+                 rules: PlaceRules | None = None) -> list[PlaceCandidate]:
     """Pure function: find gazetteer names mentioned in the text.
 
-    Places are dicts with "id", "name", "names_lower", "location" (GeoJSON) and "district".
+    Places are dicts with "id", "name", "names_lower", "location" (GeoJSON), "district" and
+    optionally "kind". With `rules` (config/places.yaml): a name that is an everyday word
+    ("rain", "ghat", "बंद") is never matched on its own, and when a city or town matches,
+    smaller places (villages, hamlets...) that also matched are dropped.
     """
     lowered = nfc(text).casefold()
     found: dict[str, PlaceCandidate] = {}
+    kinds: dict[str, str | None] = {}
     for place in places:
         for name in (nfc(n) for n in place.get("names_lower", [])):
-            if len(name) < 3:
+            if len(name) < 3 or (rules and name.casefold() in rules.ignore):
                 continue
             if name.isascii():
                 hit = re.search(r"\b" + re.escape(name) + r"\b", lowered) is not None
@@ -38,7 +44,10 @@ def match_places(text: str, places: list[dict]) -> list[PlaceCandidate]:
                     point=GeoPoint.model_validate(place["location"]),
                     district=place.get("district"),
                 )
+                kinds[place["id"]] = place.get("kind")
                 break
+    if rules and any(k in rules.big_kinds for k in kinds.values()):
+        return [c for pid, c in found.items() if kinds[pid] not in rules.small_kinds]
     return list(found.values())
 
 
@@ -51,7 +60,8 @@ def _distinct_locations(cands: list[PlaceCandidate]) -> list[PlaceCandidate]:
     return distinct
 
 
-async def resolve_location(conn: Conn, raw: RawItem, text: str, mock_mode: bool) -> LocationInfo:
+async def resolve_location(conn: Conn, raw: RawItem, text: str, mock_mode: bool,
+                           rules: PlaceRules | None = None) -> LocationInfo:
     area = raw.extra.get("area_description")
     if raw.submitted_location:
         point = raw.submitted_location
@@ -82,10 +92,10 @@ async def resolve_location(conn: Conn, raw: RawItem, text: str, mock_mode: bool)
     search_text = " ".join(x for x in (raw.place_text, text, area) if x)
     p = t.places
     rows = await conn.execute(
-        select(p.c.id, p.c.name, p.c.names_lower, p.c.location, p.c.district)
+        select(p.c.id, p.c.name, p.c.names_lower, p.c.location, p.c.district, p.c.kind)
         .where(mock_clause(p.c.is_mock, mock_mode)).limit(20_000)
     )
-    candidates = match_places(search_text, [dict(r) for r in rows.mappings()])
+    candidates = match_places(search_text, [dict(r) for r in rows.mappings()], rules)
     distinct = _distinct_locations(candidates)
 
     if len(distinct) == 1:

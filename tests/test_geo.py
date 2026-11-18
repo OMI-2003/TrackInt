@@ -76,3 +76,61 @@ def test_best_near_duplicate():
     match = best_near_duplicate("Landslide blocks highway near Joshimath!", cands, 0.85)
     assert match and match[0] == "e1"
     assert best_near_duplicate("Bridge damaged in Pithoragarh", cands, 0.85) is None
+
+
+# Place matching fixes (Omar, 18 Nov 2026): everyday words are not places; bigger places win.
+def _p(pid, name, kind, lat=30.0, lon=78.0, alt=()):
+    names = [name.casefold(), *[a for a in alt]]
+    return {"id": pid, "name": name, "names_lower": names, "kind": kind,
+            "location": {"type": "Point", "coordinates": [lon, lat]}, "district": "X"}
+
+
+RISHIKESH = _p("r", "Rishikesh", "town", 30.109, 78.292)
+GHAT = _p("g", "Ghat", "village", 29.5, 80.126)
+MAT = _p("m", "Mat", "hamlet", 29.64, 79.67)
+GAYA = _p("y", "Gaya", "hamlet", 29.93, 79.24)
+RAIN = _p("n", "Rain", "village", 30.2, 78.9)
+DEHRADUN = _p("d", "Dehradun", "city", 30.326, 78.044)
+HALDWANI_HAMLET = _p("h2", "Haldwani", "hamlet", 29.85, 80.19)
+
+
+def _rules():
+    from cheqworld.config import PROJECT_ROOT
+    from cheqworld.config_files import load_place_rules
+    return load_place_rules(PROJECT_ROOT / "config")
+
+
+def names(text, places):
+    return sorted(p.name for p in match_places(text, places, _rules()))
+
+
+def test_ignore_word_alone_is_not_a_place():
+    assert names("Flood near the ghat, do not go", [GHAT]) == []
+    assert names("Heavy rain expected tomorrow", [RAIN]) == []
+
+
+def test_ignore_words_hindi():
+    hindi_band = _p("b", "Band", "hamlet", alt=("बंद",))
+    assert names("सड़क बंद है", [hindi_band]) == []
+
+
+def test_longer_names_still_match():
+    nainital = _p("nt", "Nainital", "town", alt=("नैनीताल",))
+    assert names("Landslide near Nainital", [nainital]) == ["Nainital"]
+    assert names("नैनीताल में बारिश", [nainital]) == ["Nainital"]
+
+
+def test_town_beats_hamlet():
+    assert names("Rishikesh mein pani bahut badh gaya hai, ghat par mat jao",
+                 [RISHIKESH, GHAT, MAT, GAYA]) == ["Rishikesh"]
+    haldwani_city = _p("h1", "Haldwani", "city", 29.214, 79.528)
+    assert names("Bus accident near Haldwani", [haldwani_city, HALDWANI_HAMLET]) == ["Haldwani"]
+
+
+def test_two_towns_stay_ambiguous():
+    assert names("Something happened near Rishikesh and Dehradun",
+                 [RISHIKESH, DEHRADUN]) == ["Dehradun", "Rishikesh"]
+
+
+def test_without_rules_nothing_changes():
+    assert sorted(p.name for p in match_places("ghat", [GHAT])) == ["Ghat"]

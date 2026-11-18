@@ -1,6 +1,7 @@
 """Loaders for the versioned YAML files in `config/`."""
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -127,3 +128,22 @@ def load_alert_rules(config_dir: Path) -> AlertRules:
 
 def load_model_register(config_dir: Path) -> list[dict[str, Any]]:
     return load_yaml(config_dir / "model_register.yaml").get("models", [])
+
+
+@dataclass(frozen=True)
+class PlaceRules:
+    ignore: frozenset[str]
+    big_kinds: frozenset[str]
+    small_kinds: frozenset[str]
+
+
+@lru_cache(maxsize=8)
+def load_place_rules(config_dir: Path) -> PlaceRules:
+    """config/places.yaml: everyday words never matched as places; bigger places win."""
+    from cheqworld.core.text import nfc
+
+    data = load_yaml(config_dir / "places.yaml")
+    words = [w for lang in data.get("ignore_words", {}).values() for w in lang]
+    return PlaceRules(ignore=frozenset(nfc(str(w)).casefold() for w in words),
+                      big_kinds=frozenset(data.get("big_kinds", [])),
+                      small_kinds=frozenset(data.get("small_kinds", [])))
