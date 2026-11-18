@@ -1,0 +1,123 @@
+"""Sign a device up for push alerts (step 9C, approved by Omar 17 Nov 2026).
+
+Public, no login: anyone may get safety warnings. The Firebase token is the device's address
+and the proof of ownership (only someone holding it can change or delete the sign-up). No
+name and no location are stored; districts decide what the device receives. Switching off
+deletes the row at once. Changes are limited per sender (keyed hash, like reports).
+"""
+
+from datetime import timedelta
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Request, Response, status
+from pydantic import BaseModel, Field
+from sqlalchemy import delete, func, select, update
+
+from cheqworld import intake
+from cheqworld.api.deps import Ctx
+from cheqworld.auth import SYSTEM_ACTOR
+from cheqworld.core import audit
+from cheqworld.core.timeutil import utcnow
+from cheqworld.db import Conn
+from cheqworld.db import tables as t
+from cheqworld.risk.service import STATE
+from cheqworld.schemas.common import new_id
+
+router = APIRouter(prefix="/v1", tags=["push"])
+
+ALL = "all"
+CHANGES_PER_HOUR = 20
+LIMIT_MESSAGE = ("Too many alert sign-up changes from this connection. Please try again in an "
+                 "hour.")
+
+
+class TokenIn(BaseModel):
+    token: str = Field(..., min_length=10, max_length=4096,
+                       description="Firebase registration token of this browser or app")
+
+
+class PushSubscriptionIn(TokenIn):
+    platform: Literal["web", "android", "ios"]
+    districts: list[str] = Field(..., min_length=1, max_length=14,
+                                 description='Uttarakhand district names, or ["all"]')
+    language: Literal["en", "hi", "both"] = "both"
+
+
+def _out(row) -> dict:
+    return {"id": row["id"], "platform": row["platform"], "districts": list(row["districts"]),
+            "language": row["language"], "created_at": row["created_at"]}
+
+
+async def _valid_districts(conn: Conn, districts: list[str]) -> list[str]:
+    b = t.admin_boundaries
+    known = set((await conn.execute(select(b.c.name).where(
+        b.c.admin_level == 5, b.c.state_name == STATE))).scalars())
+    wanted = list(dict.fromkeys(d.strip() for d in districts if d.strip()))
+    unknown = [d for d in wanted if d != ALL and d not in known]
+    if unknown or not wanted:
+        raise HTTPException(422, f"Unknown district(s): {', '.join(unknown) or '(none)'}. "
+                                 f"Use 'all' or one of: {', '.join(sorted(known))}.")
+    return [ALL] if ALL in wanted else wanted
+
+
+async def _limit(conn: Conn, sender: str, action: str, now) -> None:
+    a = t.audit_log
+    changes = (await conn.execute(select(func.count()).select_from(a).where(
+        a.c.action.like("push.subscription.%"), a.c.target_id == sender,
+        a.c.at > now - timedelta(hours=1)))).scalar_one()
+    if changes >= CHANGES_PER_HOUR:
+        raise HTTPException(429, LIMIT_MESSAGE, headers={"Retry-After": "3600"})
+    await audit.record(conn, SYSTEM_ACTOR, f"push.subscription.{action}", "push_sender", sender)
+
+
+def _sender(request: Request, ctx) -> str:
+    return intake.sender_hash(intake.client_ip(request, ctx.settings), ctx.settings)
+
+
+@router.post("/push/subscriptions", status_code=status.HTTP_201_CREATED,
+             summary="Sign this device up for alerts (no login). Same token again = update")
+async def subscribe(body: PushSubscriptionIn, request: Request, response: Response, ctx: Ctx):
+    now, sender = utcnow(), _sender(request, ctx)
+    ps = t.push_subscriptions
+    async with ctx.engine.begin() as conn:
+        districts = await _valid_districts(conn, body.districts)
+        existing = (await conn.execute(select(ps.c.id).where(ps.c.token == body.token))).first()
+        await _limit(conn, sender, "updated" if existing else "created", now)
+        values = {"platform": body.platform, "districts": districts, "language": body.language,
+                  "sender_hash": sender, "last_seen_at": now, "failure_count": 0,
+                  "disabled_at": None, "disabled_reason": None}
+        if existing:
+            row = (await conn.execute(update(ps).where(ps.c.token == body.token)
+                                      .values(**values).returning(ps))).mappings().one()
+            response.status_code = status.HTTP_200_OK
+        else:
+            row = (await conn.execute(ps.insert().values(
+                id=new_id(), token=body.token, created_at=now, **values).returning(ps))
+                   ).mappings().one()
+    return _out(row)
+
+
+@router.put("/push/subscriptions", summary="Change districts or language of a signed-up device")
+async def change(body: PushSubscriptionIn, request: Request, ctx: Ctx):
+    now, sender = utcnow(), _sender(request, ctx)
+    ps = t.push_subscriptions
+    async with ctx.engine.begin() as conn:
+        districts = await _valid_districts(conn, body.districts)
+        row = (await conn.execute(update(ps).where(ps.c.token == body.token).values(
+            platform=body.platform, districts=districts, language=body.language,
+            sender_hash=sender, last_seen_at=now).returning(ps))).mappings().first()
+        if row is None:
+            raise HTTPException(404, "This device is not signed up.")
+        await _limit(conn, sender, "updated", now)
+    return _out(row)
+
+
+@router.delete("/push/subscriptions", status_code=status.HTTP_204_NO_CONTENT,
+               summary="Switch alerts off for this device (the sign-up is deleted)")
+async def unsubscribe(body: TokenIn, ctx: Ctx):
+    async with ctx.engine.begin() as conn:
+        gone = (await conn.execute(delete(t.push_subscriptions).where(
+            t.push_subscriptions.c.token == body.token))).rowcount
+    if not gone:
+        raise HTTPException(404, "This device is not signed up.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -1,0 +1,115 @@
+"""Signing a device up for push alerts (step 9C): public, no login; the Firebase token is the
+device's address and the proof of ownership. Districts are the made-up squares of
+test_boundaries ("Dehradun", "Chamoli")."""
+
+import asyncio
+
+import pytest
+from apiutil import run_db as run
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from test_boundaries import AS_OF, FEATURES, write_seq
+
+from cheqworld.db import create_engine
+from cheqworld.db import tables as t
+from cheqworld.geo.boundaries import import_boundaries
+from cheqworld.main import create_app
+
+TOKEN = "fcm-token-abc123-" + "x" * 100
+URL = "/v1/push/subscriptions"
+
+
+@pytest.fixture
+def ps(settings, tmp_path):
+    async def go():
+        engine = create_engine(settings)
+        try:
+            await import_boundaries(engine, write_seq(tmp_path / "b.geojsonseq", FEATURES), AS_OF)
+        finally:
+            await engine.dispose()
+    asyncio.run(go())
+    return settings.model_copy(update={"trust_proxy_headers": True})
+
+
+def body(**kw):
+    return {"token": TOKEN, "platform": "web", "districts": ["Chamoli"], **kw}
+
+
+def rows(s) -> list[dict]:
+    async def go(conn):
+        return [dict(r) for r in (await conn.execute(select(t.push_subscriptions))).mappings()]
+    return asyncio.run(run(s, go))
+
+
+def test_sign_up_without_login(ps):
+    with TestClient(create_app(ps)) as client:
+        res = client.post(URL, json=body())
+    assert res.status_code == 201, res.text
+    out = res.json()
+    assert (out["platform"], out["districts"], out["language"]) == ("web", ["Chamoli"], "both")
+    [row] = rows(ps)
+    assert row["token"] == TOKEN and row["disabled_at"] is None
+
+
+def test_same_token_updates_not_duplicates(ps):
+    with TestClient(create_app(ps)) as client:
+        assert client.post(URL, json=body()).status_code == 201
+        again = client.post(URL, json=body(districts=["Dehradun"], language="hi"))
+    assert again.status_code == 200
+    [row] = rows(ps)
+    assert row["districts"] == ["Dehradun"] and row["language"] == "hi"
+
+
+def test_unknown_district_rejected(ps):
+    with TestClient(create_app(ps)) as client:
+        res = client.post(URL, json=body(districts=["Atlantis"]))
+    assert res.status_code == 422
+    assert "Atlantis" in res.text and "Chamoli" in res.text and "Dehradun" in res.text
+    assert rows(ps) == []
+
+
+def test_all_districts(ps):
+    with TestClient(create_app(ps)) as client:
+        assert client.post(URL, json=body(districts=["all"])).status_code == 201
+    assert rows(ps)[0]["districts"] == ["all"]
+
+
+def test_delete_removes_row(ps):
+    with TestClient(create_app(ps)) as client:
+        client.post(URL, json=body())
+        assert client.request("DELETE", URL, json={"token": TOKEN}).status_code == 204
+        assert client.request("DELETE", URL, json={"token": TOKEN}).status_code == 404
+    assert rows(ps) == []
+
+
+def test_put_changes_and_unknown_token_404(ps):
+    with TestClient(create_app(ps)) as client:
+        assert client.put(URL, json=body()).status_code == 404
+        client.post(URL, json=body())
+        res = client.put(URL, json=body(districts=["Chamoli", "Dehradun"]))
+    assert res.status_code == 200 and res.json()["districts"] == ["Chamoli", "Dehradun"]
+
+
+def test_token_not_echoed(ps):
+    with TestClient(create_app(ps)) as client:
+        res = client.post(URL, json=body())
+    assert res.status_code == 201
+    assert TOKEN not in res.text and "token" not in res.json()
+
+
+def test_too_many_changes_429(ps):
+    with TestClient(create_app(ps)) as client:
+        codes = [client.post(URL, json=body(language=["en", "hi"][n % 2]),
+                             headers={"X-Forwarded-For": "10.9.9.9"}).status_code
+                 for n in range(21)]
+        other = client.post(URL, json=body(token=TOKEN + "other"),
+                            headers={"X-Forwarded-For": "10.8.8.8"})
+    assert codes[:20].count(429) == 0 and codes[20] == 429
+    assert other.status_code == 201
+
+
+def test_long_token_and_bad_platform_rejected(ps):
+    with TestClient(create_app(ps)) as client:
+        assert client.post(URL, json=body(token="t" * 4097)).status_code == 422
+        assert client.post(URL, json=body(platform="fax")).status_code == 422
+        assert client.post(URL, json=body(districts=[])).status_code == 422
