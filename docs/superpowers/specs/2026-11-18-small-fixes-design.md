@@ -17,7 +17,11 @@ the list removes known collisions, the size rule handles new ones from future ma
    dhar, tal. Hindi: बारिश, बंद, घाट, गया, मत, मुख्य, मंदिर, खेत, धार, ताल. Longer names that
    contain them (Nainital, Har ki Pauri) still match.
 2. **Bigger places win:** if the text names a city or town, matched villages/hamlets/localities
-   are dropped (no false "place unclear").
+   in OTHER districts are dropped (no false "place unclear"); a village in the named town's
+   district stays, so "Dharali village in Uttarkashi district" still goes to the moderator
+   (changed after the branch review, 18 Nov). After the review also ignored: road closed,
+   gira, nala, gadhera, kheti, dhara (+ Hindi गिरा, नाला, गधेरा, खेती, धारा). An incident placed by
+   the moderator is named after the matched place nearest to that spot.
 3. **Source notes** in config/sources.yaml rewritten to today's status (OSM, USGS, NASA FIRMS).
 4. **Incident place name:** an incident created from a GPS report gets the nearest settlement
    (within 10 km) as place_name when the report named none.

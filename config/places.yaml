@@ -1,9 +1,13 @@
 # Place-name matching rules (approved by Omar 18 Nov 2026). Everyday words that are also the
 # names of tiny OSM places ("Rain", "Ghat", "Band"...) are never matched on their own; longer
-# names that contain them ("Nainital", "Har ki Pauri Ghat") still match. Add words any time.
+# names that contain them ("Nainital", "Har ki Pauri Ghat") still match. Add words any time,
+# then restart the API and the worker (`cheqworld demo stop --keep-database`, `demo start`).
 ignore_words:
-  en: [rain, band, ghat, gaya, mat, main, top, temple, khet, dhar, tal]
-  hi: [बारिश, बंद, घाट, गया, मत, मुख्य, मंदिर, खेत, धार, ताल]
-# When a report names a city or town, smaller places that also matched are dropped.
+  en: [rain, band, ghat, gaya, mat, main, top, temple, khet, dhar, tal,
+       road closed, gira, nala, gadhera, kheti, dhara]   # 2nd line added after review 18 Nov
+  hi: [बारिश, बंद, घाट, गया, मत, मुख्य, मंदिर, खेत, धार, ताल,
+       गिरा, नाला, गधेरा, खेती, धारा]
+# When a report names a city or town, smaller places that also matched are dropped - but only
+# those in OTHER districts (a village in the named town's district stays for the moderator).
 big_kinds: [city, town]
 small_kinds: [village, hamlet, locality, isolated_dwelling, suburb, neighbourhood]

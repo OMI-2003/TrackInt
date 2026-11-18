@@ -49,3 +49,29 @@ def test_no_place_within_10km_stays_empty(settings):
     inc = incident_from(settings, {"text": "Landslide on the road", "lat": "30.9",
                                    "lon": "78.1", "accuracy_m": "20"})
     assert inc["place_name"] is None
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("lat, lon, expected", [(29.946, 78.165, "Haridwar"),
+                                                 (30.151, 78.779, "Pauri")])
+def test_place_name_follows_the_moderators_location(settings, lat, lon, expected):
+    """Review 18 Nov: a two-town report placed by the moderator gets the name of the place the
+    moderator chose, not an arbitrary one of the matched names."""
+    asyncio.run(run(settings, lambda c: repo.upsert_places(c, [
+        place(20, "Haridwar", "town", 29.945, 78.164, "Haridwar"),
+        place(21, "Pauri", "town", 30.152, 78.78, "Pauri Garhwal")])))
+    with TestClient(create_app(settings)) as client:
+        rid = client.post("/v1/reports", data={
+            "report_type": "text", "text": "Crowd crush risk at Pauri and Haridwar"}
+        ).json()["report_id"]
+        drain_worker(settings)
+        tid = client.get(f"/v1/events/{event_id_for(settings, rid)}",
+                         headers=MOD).json()["event"]["review"]["task_id"]
+        client.post(f"/v1/review/tasks/{tid}/claim", headers=MOD)
+        inc = client.post(f"/v1/review/tasks/{tid}/decision", headers=MOD, json={
+            "decision": "create_incident", "title": "Crowd", "timing_override": "LIVE",
+            "confirmed_categories": ["other"], "location_lat": lat,
+            "location_lon": lon}).json()["incident_id"]
+        assert client.get(f"/v1/incidents/{inc}", headers=MOD).json()["place_name"] == expected

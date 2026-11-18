@@ -208,8 +208,10 @@ stops for his answer. Choices made on that approval:
 
 - Place matching: everyday words that are also tiny OSM place names (rain, band, ghat, gaya, mat,
   main, top, temple, khet, dhar, tal and Hindi equivalents) are never matched on their own;
-  when a city or town is named, smaller places that also matched are dropped
-  (`config/places.yaml`).
+  when a city or town is named, smaller places in OTHER districts are dropped; a village in the
+  named town's district stays for the moderator (`config/places.yaml`). Checked on the real OSM
+  data: Dharali/Uttarkashi and Sonprayag/Rudraprayag stay "unclear"; Rishikesh, Dehradun,
+  Kedarnath, Haldwani are found.
 - Source notes updated; incidents from GPS reports get the nearest place name; moderation
   lists get `mock=include|only|exclude`.
 

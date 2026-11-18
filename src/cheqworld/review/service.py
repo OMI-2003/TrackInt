@@ -24,6 +24,7 @@ from cheqworld.core.enums import (
     ReviewDecision,
     ReviewStatus,
 )
+from cheqworld.core.geo import haversine_m
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, repo
 from cheqworld.db import tables as t
@@ -133,6 +134,13 @@ async def decide(
             raise Conflict("Set timing_override (PRE/LIVE/POST) before creating an incident.")
         location = location_override or event.location.point
         place_name = event.location.candidates[0].name if event.location.candidates else None
+        if location_override is not None:
+            # The moderator chose the spot: name the matched place nearest to it (within
+            # 10 km), otherwise the nearest settlement - never an arbitrary matched name.
+            near = sorted(
+                (haversine_m(location.lat, location.lon, c.point.lat, c.point.lon), c.name)
+                for c in event.location.candidates)
+            place_name = near[0][1] if near and near[0][0] <= 10_000 else None
         if place_name is None and location is not None:
             # Phone-GPS reports name no place: use the nearest settlement (within 10 km).
             place_name = await nearest_place(conn, location)

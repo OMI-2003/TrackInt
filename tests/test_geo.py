@@ -79,19 +79,19 @@ def test_best_near_duplicate():
 
 
 # Place matching fixes (Omar, 18 Nov 2026): everyday words are not places; bigger places win.
-def _p(pid, name, kind, lat=30.0, lon=78.0, alt=()):
+def _p(pid, name, kind, lat=30.0, lon=78.0, alt=(), district="X"):
     names = [name.casefold(), *[a for a in alt]]
     return {"id": pid, "name": name, "names_lower": names, "kind": kind,
-            "location": {"type": "Point", "coordinates": [lon, lat]}, "district": "X"}
+            "location": {"type": "Point", "coordinates": [lon, lat]}, "district": district}
 
 
-RISHIKESH = _p("r", "Rishikesh", "town", 30.109, 78.292)
-GHAT = _p("g", "Ghat", "village", 29.5, 80.126)
-MAT = _p("m", "Mat", "hamlet", 29.64, 79.67)
-GAYA = _p("y", "Gaya", "hamlet", 29.93, 79.24)
+RISHIKESH = _p("r", "Rishikesh", "town", 30.109, 78.292, district="Dehradun")
+GHAT = _p("g", "Ghat", "village", 29.5, 80.126, district="Champawat")
+MAT = _p("m", "Mat", "hamlet", 29.64, 79.67, district="Almora")
+GAYA = _p("y", "Gaya", "hamlet", 29.93, 79.24, district="Almora")
 RAIN = _p("n", "Rain", "village", 30.2, 78.9)
-DEHRADUN = _p("d", "Dehradun", "city", 30.326, 78.044)
-HALDWANI_HAMLET = _p("h2", "Haldwani", "hamlet", 29.85, 80.19)
+DEHRADUN = _p("d", "Dehradun", "city", 30.326, 78.044, district="Dehradun")
+HALDWANI_HAMLET = _p("h2", "Haldwani", "hamlet", 29.85, 80.19, district="Pithoragarh")
 
 
 def _rules():
@@ -123,7 +123,7 @@ def test_longer_names_still_match():
 def test_town_beats_hamlet():
     assert names("Rishikesh mein pani bahut badh gaya hai, ghat par mat jao",
                  [RISHIKESH, GHAT, MAT, GAYA]) == ["Rishikesh"]
-    haldwani_city = _p("h1", "Haldwani", "city", 29.214, 79.528)
+    haldwani_city = _p("h1", "Haldwani", "city", 29.214, 79.528, district="Nainital")
     assert names("Bus accident near Haldwani", [haldwani_city, HALDWANI_HAMLET]) == ["Haldwani"]
 
 
@@ -134,3 +134,22 @@ def test_two_towns_stay_ambiguous():
 
 def test_without_rules_nothing_changes():
     assert sorted(p.name for p in match_places("ghat", [GHAT])) == ["Ghat"]
+
+
+
+def test_village_in_named_district_stays_for_the_moderator():
+    """Review 18 Nov: 'Dharali village in Uttarkashi district' must not jump to Uttarkashi town
+    (48 km away); the village is in the town's district, so both stay (place unclear)."""
+    uttarkashi = _p("u", "Uttarkashi", "town", 30.727, 78.435, district="Uttarkashi")
+    dharali = _p("dh", "Dharali", "village", 31.04, 78.79, district="Uttarkashi")
+    assert names("Flash flood at Dharali village in Uttarkashi district",
+                 [uttarkashi, dharali]) == ["Dharali", "Uttarkashi"]
+
+
+def test_more_everyday_words_ignored():
+    road_closed = _p("rc", "Road Closed", "locality", district="Tehri Garhwal")
+    gira = _p("gi", "Gira", "hamlet", district="Chamoli")
+    nala = _p("na", "Nala", "hamlet", district="Almora")
+    assert names("Road closed near the ghat", [road_closed]) == []
+    assert names("Ghar gira, bahut barish", [gira]) == []
+    assert names("Nala overflowing near school", [nala]) == []

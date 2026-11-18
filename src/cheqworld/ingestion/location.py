@@ -24,7 +24,7 @@ def match_places(text: str, places: list[dict],
     Places are dicts with "id", "name", "names_lower", "location" (GeoJSON), "district" and
     optionally "kind". With `rules` (config/places.yaml): a name that is an everyday word
     ("rain", "ghat", "बंद") is never matched on its own, and when a city or town matches,
-    smaller places (villages, hamlets...) that also matched are dropped.
+    smaller places (villages, hamlets...) in OTHER districts are dropped.
     """
     lowered = nfc(text).casefold()
     found: dict[str, PlaceCandidate] = {}
@@ -46,8 +46,14 @@ def match_places(text: str, places: list[dict],
                 )
                 kinds[place["id"]] = place.get("kind")
                 break
-    if rules and any(k in rules.big_kinds for k in kinds.values()):
-        return [c for pid, c in found.items() if kinds[pid] not in rules.small_kinds]
+    big_districts = {found[pid].district for pid, k in kinds.items() if rules and k in
+                     rules.big_kinds}
+    if big_districts:
+        # A small place is dropped only when the named town is in another district (a far-away
+        # namesake). "Dharali village in Uttarkashi district" keeps Dharali for the moderator.
+        return [c for pid, c in found.items()
+                if kinds[pid] not in rules.small_kinds
+                or (c.district is not None and c.district in big_districts)]
     return list(found.values())
 
 
