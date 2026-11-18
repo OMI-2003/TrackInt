@@ -162,3 +162,12 @@ def test_longest_name_wins():
     haridwar = _p("hw", "Haridwar", "town", 29.945, 78.164, district="Haridwar")
     assert names("Crowd at Har ki Pauri ghat, Haridwar",
                  [har_ki_pauri, pauri, haridwar]) == ["Har Ki Pauri", "Haridwar"]
+
+
+def test_short_name_also_mentioned_on_its_own_is_kept():
+    """Review 18 Nov: 'between Haldwani and Chhoti Haldwani' names BOTH places."""
+    haldwani = _p("h1", "Haldwani", "city", 29.214, 79.528, district="Nainital")
+    chhoti = _p("ch", "Chhoti Haldwani", "village", 29.3, 79.4, district="Nainital")
+    assert names("Road cut between Haldwani and Chhoti Haldwani",
+                 [haldwani, chhoti]) == ["Chhoti Haldwani", "Haldwani"]
+    assert names("Flood in Chhoti Haldwani", [haldwani, chhoti]) == ["Chhoti Haldwani"]

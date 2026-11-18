@@ -29,16 +29,14 @@ def match_places(text: str, places: list[dict],
     lowered = nfc(text).casefold()
     found: dict[str, PlaceCandidate] = {}
     kinds: dict[str, str | None] = {}
-    matched: dict[str, str] = {}
+    spans: dict[str, list[tuple[int, int]]] = {}
     for place in places:
         for name in (nfc(n) for n in place.get("names_lower", [])):
             if len(name) < 3 or (rules and name.casefold() in rules.ignore):
                 continue
-            if name.isascii():
-                hit = re.search(r"\b" + re.escape(name) + r"\b", lowered) is not None
-            else:
-                hit = name in lowered
-            if hit:
+            pattern = (r"\b" + re.escape(name) + r"\b") if name.isascii() else re.escape(name)
+            where = [m.span() for m in re.finditer(pattern, lowered)]
+            if where:
                 found[place["id"]] = PlaceCandidate(
                     place_id=place["id"],
                     name=place["name"],
@@ -46,11 +44,14 @@ def match_places(text: str, places: list[dict],
                     district=place.get("district"),
                 )
                 kinds[place["id"]] = place.get("kind")
-                matched[place["id"]] = name
+                spans[place["id"]] = where
                 break
-    # Longest name wins: "Pauri" found only inside "Har ki Pauri" is not a separate place.
-    for pid, name in list(matched.items()):
-        if any(name != other and name in other for other in matched.values()):
+    # Longest name wins: "Pauri" found ONLY inside "Har ki Pauri" is not a separate place; but
+    # "between Haldwani and Chhoti Haldwani" names both (Haldwani also appears on its own).
+    for pid, mine in list(spans.items()):
+        others = [s for other, ss in spans.items() if other != pid for s in ss]
+        if all(any(o[0] <= a and b <= o[1] and (o[1] - o[0]) > (b - a) for o in others)
+               for a, b in mine):
             found.pop(pid)
             kinds.pop(pid)
     big_districts = {found[pid].district for pid, k in kinds.items() if rules and k in

@@ -86,6 +86,10 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
     now = utcnow()
     fa = t.fast_alerts
     await district_lock(conn, loc.district)  # two workers cannot both pass the brakes
+    if linked and (alert_id := await _active_alert_of(conn, linked)):
+        # Created by another worker while we waited for the lock: join it, no second push.
+        await _attach(conn, alert_id, [event.id])
+        return FastAlertResult(alert_id, False, "joined_group")
     sender = await sender_key(conn, event.raw_item_id)
     sent_by_sender = await _count(conn, fa.c.trigger_sender == sender, event.is_mock,
                                   now - timedelta(days=1))

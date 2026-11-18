@@ -226,3 +226,20 @@ def test_district_lock_is_exclusive(fa):
         finally:
             await engine.dispose()
     assert asyncio.run(go()) == (False, True)
+
+
+def test_join_is_rechecked_after_the_lock(fa, monkeypatch):
+    """Two reports of one event processed at the same moment: the second must join the first's
+    alert (seen only after the lock), not create a second alert and push."""
+    real = gate._active_alert_of
+    calls = {"n": 0}
+
+    async def first_look_misses(conn, ids):
+        calls["n"] += 1
+        return None if calls["n"] == 1 else await real(conn, ids)
+
+    report(fa, "Flash flood in the river", ip="10.0.0.1")
+    monkeypatch.setattr(gate, "_active_alert_of", first_look_misses)
+    report(fa, "Flood water entering houses", lat=30.51, ip="10.0.0.2")
+    [alert] = alerts(fa)
+    assert alert["report_count"] == 2

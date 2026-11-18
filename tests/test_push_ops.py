@@ -111,3 +111,17 @@ def test_demo_check_flags_topics(settings, tmp_path, monkeypatch):
     key.write_text("{}")
     line = _push_line(on, monkeypatch)
     assert line.status == demo.FAIL and "PUSH_STRATEGY" in line.detail
+
+
+def test_push_off_beats_topics_guard(push):
+    """FCM off + PUSH_STRATEGY=topics: the job does nothing (push is off), it does not fail."""
+    import asyncio as aio
+
+    from cheqworld.notifications.deliver import deliver_job
+
+    s = push.model_copy(update={"push_strategy": "topics", "fcm_enabled": False})
+
+    class Ctx:
+        settings = s
+        engine = None
+    assert aio.run(deliver_job(Ctx(), {"payload": {"notification_id": "x"}})) is None
