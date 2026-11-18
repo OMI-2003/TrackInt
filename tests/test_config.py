@@ -88,3 +88,12 @@ def test_exported_openapi_is_up_to_date():
 
     saved = (PROJECT_ROOT / "docs" / "openapi.json").read_text(encoding="utf-8")
     assert saved == openapi_json() + "\n", "run: uv run cheqworld export-openapi"
+
+
+def test_source_notes_current(registry):
+    """Notes the frontend shows must describe today's status (fixed 18 Nov 2026)."""
+    stale = {"osm_geofabrik": "Approval to download",
+             "usgs_earthquakes": "Approval for the first live fetch",
+             "nasa_firms": "until real state borders"}
+    for source_id, old in stale.items():
+        assert old not in (registry[source_id].pending or ""), source_id

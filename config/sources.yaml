@@ -94,7 +94,7 @@ sources:
     stale_after_minutes: 360
     attribution: "NASA FIRMS (LANCE). Satellite detection - not ground confirmation."
     reference: https://firms.modaps.eosdis.nasa.gov/
-    pending: One live test, then mark verified. Every detection reviewed until real state borders (OSM) exist. Rate limit is per MAP_KEY per 10 minutes; we use 3 requests per hourly poll.
+    pending: Live and verified (12 Nov 2026). Real OSM district borders in use since 13 Nov; every detection inside Uttarakhand is still confirmed by a moderator (SATELLITE_INSIDE_REVIEW). Public display needs SOURCES_USE_PERMITTED. Rate limit per MAP_KEY per 10 minutes; we use 3 requests per hourly poll.
 
   - id: usgs_earthquakes
     name: USGS earthquakes (past day, M2.5+)
@@ -106,7 +106,7 @@ sources:
     stale_after_minutes: 60
     attribution: "Source: U.S. Geological Survey (USGS). Not India's official authority."
     reference: https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php
-    pending: Approval for the first live fetch. India's National Center for Seismology (NCS) is the official source for small local quakes; its terms are still to be checked.
+    pending: Live and polled every 15 min since 6 Nov 2026; every earthquake is reviewed. Public display needs SOURCES_USE_PERMITTED. India's National Center for Seismology (NCS) is the official source for small local quakes; its terms are still to be checked.
 
   - id: gdelt
     name: GDELT news files (GKG 2.1, English + translated)
@@ -128,7 +128,7 @@ sources:
     implemented: true   # via `cheqworld import-geojson <file>` (facilities + places)
     attribution: "(c) OpenStreetMap contributors, ODbL 1.0"
     reference: https://download.geofabrik.de/asia/india.html
-    pending: Approval to download the extract and the conversion tool.
+    pending: Imported 13-16 Nov 2026 (data to 12 Nov 2026) - district borders, 14,527 places, 3,109 facilities, routing data. Refresh now and then (cheqworld import-boundaries / import-geojson, rebuild OSRM).
 
   - id: osrm
     name: OSRM (self-hosted routing)
