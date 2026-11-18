@@ -6,7 +6,7 @@ import asyncio
 
 from apiutil import run_db as run
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from cheqworld.db import tables as t
 from cheqworld.main import create_app
@@ -115,3 +115,49 @@ def test_unchanged_sign_up_not_counted(ps, monkeypatch):
                    for lang in ("en", "hi", "en")]
     assert same == [201, 200, 200, 200, 200, 200]          # repeats are free
     assert changes == [200, 200, 429]                       # 1 sign-up + 2 changes = 3
+
+
+def test_blocked_sender_cannot_sign_up(ps):
+    """A sender the admin blocked gets the same polite 'please wait' as a busy one."""
+    from datetime import timedelta
+
+    from cheqworld import intake
+    from cheqworld.core.timeutil import utcnow
+
+    blocked = intake.sender_hash("10.6.6.6", ps)
+
+    async def block(conn):
+        await conn.execute(t.blocked_senders.insert().values(
+            sender_hash=blocked, blocked_until=utcnow() + timedelta(days=7), reason="abuse",
+            blocked_by="adm1"))
+    asyncio.run(run(ps, block))
+    with TestClient(create_app(ps)) as client:
+        res = client.post(URL, json=body(), headers={"X-Forwarded-For": "10.6.6.6"})
+        ok = client.post(URL, json=body(token=TOKEN + "x"), headers={"X-Forwarded-For": "10.5.5.5"})
+    assert res.status_code == 429 and "Please try again" in res.json()["detail"]
+    assert "block" not in res.json()["detail"].lower()
+    assert ok.status_code == 201
+
+
+def test_cleanup_forgets_old_sign_up_senders(ps):
+    """Privacy: sign-up audit rows and the sender hash on a sign-up are not kept beyond
+    SENDER_HASH_RETENTION_DAYS (30), like the senders of reports."""
+    from cheqworld import intake
+    from cheqworld.core.timeutil import utcnow
+
+    with TestClient(create_app(ps)) as client:
+        client.post(URL, json=body())
+
+    async def age_and_clean(conn):
+        await conn.execute(text("UPDATE audit_log SET at = now() - interval '31 days' "
+                                "WHERE action LIKE 'push.subscription.%'"))
+        await conn.execute(text("UPDATE push_subscriptions SET last_seen_at = "
+                                "now() - interval '31 days'"))
+        await intake.cleanup(conn, ps, utcnow())
+        left = (await conn.execute(text("SELECT count(*) FROM audit_log WHERE action LIKE "
+                                         "'push.subscription.%'"))).scalar_one()
+        sender = (await conn.execute(text("SELECT sender_hash FROM push_subscriptions"))
+                  ).scalar_one()
+        return left, sender
+    assert asyncio.run(run(ps, age_and_clean)) == (0, None)
+    assert len(rows(ps)) == 1                                    # the sign-up itself stays

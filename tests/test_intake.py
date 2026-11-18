@@ -177,6 +177,7 @@ def test_cleanup_deletes_old_sender_hashes_and_ended_blocks(settings):
             blocked_by="omar"))
         return await intake.cleanup(conn, settings, utcnow())
     assert asyncio.run(_run(settings, go)) == {"sender_hashes_deleted": 1,
-                                               "expired_blocks_deleted": 1}
+                                               "expired_blocks_deleted": 1,
+                                               "push_signup_records_deleted": 0}
     assert [r["raw_item_id"] for r in rows(settings, t.report_senders)] == [new]
     assert len(rows(settings, t.raw_items)) == 2  # the reports themselves are untouched

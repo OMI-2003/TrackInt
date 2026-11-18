@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi import Request
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from cheqworld.config import Settings
 from cheqworld.core.enums import ReportType
@@ -139,4 +139,11 @@ async def cleanup(conn: Conn, settings: Settings, now: datetime) -> dict[str, in
         t.report_senders.c.received_at < cutoff))).rowcount
     blocks = (await conn.execute(delete(t.blocked_senders).where(
         t.blocked_senders.c.blocked_until < now))).rowcount
-    return {"sender_hashes_deleted": senders, "expired_blocks_deleted": blocks}
+    # Push sign-ups (step 9C): the same retention for their sender hashes.
+    a, ps = t.audit_log, t.push_subscriptions
+    signups = (await conn.execute(delete(a).where(
+        a.c.action.like("push.subscription.%"), a.c.at < cutoff))).rowcount
+    await conn.execute(update(ps).where(ps.c.last_seen_at < cutoff,
+                                        ps.c.sender_hash.isnot(None)).values(sender_hash=None))
+    return {"sender_hashes_deleted": senders, "expired_blocks_deleted": blocks,
+            "push_signup_records_deleted": signups}
