@@ -187,7 +187,8 @@ async def _warnings(conn, settings, snap, now) -> list[dict]:
         add("warning", f"Push: {p['failed'] + p['partly_sent']} of {total} messages did not reach "
                        "every device.")
     if snap["processing"]["dead"]:
-        add("warning", f"{snap['processing']['dead']} background job(s) gave up after 5 tries.")
+        add("warning", f"{snap['processing']['dead']} background job(s) gave up after all "
+                       "retries.")
     folder = Path(settings.media_dir)
     while not folder.exists() and folder != folder.parent:
         folder = folder.parent

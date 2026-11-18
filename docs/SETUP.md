@@ -246,6 +246,12 @@ Off until switched on. Free (Spark plan, no card).
 `PUSH_SEND_MOCK=true` lets MOCK alerts be pushed (demo only; titles start "MOCK - TEST ONLY").
 `PUSH_STRATEGY` must stay `per_device` (topics, approach B, is not built yet).
 
+## 14. Live health page (monitoring)
+
+Open http://127.0.0.1:8000/monitor while the API runs and log in with an admin account. Warnings
+come first (stopped worker, silent feeds, waiting reviews, push failures, low disk), then
+numbers. The same data: `GET /v1/admin/monitor?window=1h|24h|7d` (admin). See docs/DEMO.md.
+
 ## Troubleshooting
 
 | Symptom | Fix |

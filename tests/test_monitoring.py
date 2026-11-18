@@ -49,7 +49,8 @@ def test_monitor_empty_system(settings):
     assert snap["processing"]["done"] == 0 and snap["processing"]["avg_s"] is None
     assert snap["fast_alerts"] == {"created": 0, "confirmed": 0, "cancelled": 0, "active": 0}
     assert snap["push"]["enabled"] is False and snap["push"]["devices"] == 0
-    assert snap["warnings"] == []
+    # (the low-disk warning depends on this machine, so it is left out here)
+    assert [w for w in snap["warnings"] if "disk" not in w["text"]] == []
 
 
 def test_monitor_counts_reports_and_processing(fa):
@@ -106,3 +107,12 @@ def test_monitor_page_uses_login_and_api(settings):
     assert "/v1/auth/login" in page and "/v1/admin/monitor" in page and "/v1/auth/logout" in page
     assert "localStorage" not in page and "sessionStorage" not in page   # token in memory only
     assert "http://" not in page.replace("http://www.w3.org", "") and "https://" not in page
+
+
+def test_monitor_page_says_when_the_server_is_unreachable(settings):
+    """Review 18 Nov: if the backend is down the page must say so, never keep showing 'All good'."""
+    with TestClient(create_app(settings)) as client:
+        page = client.get("/monitor").text
+    assert "Cannot reach the server" in page and "catch" in page
+    assert 'aria-live="polite"' in page                     # warnings are announced
+    assert "clearInterval(timer);\n    timer = setInterval" in page   # one timer, never two
