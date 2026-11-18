@@ -84,6 +84,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("UPDATE review_tasks SET priority = 'high' WHERE priority = 'urgent'")
+    op.execute("UPDATE events SET review_priority = 'high' WHERE review_priority = 'urgent'")
     op.drop_constraint(op.f("ck_review_tasks_priority"), "review_tasks", type_="check")
     op.create_check_constraint(op.f("ck_review_tasks_priority"), "review_tasks",
                                "priority IN ('high','normal','low')")
