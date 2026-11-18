@@ -1,5 +1,7 @@
 """Admin endpoints: run connectors, mark a source verified, model register."""
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -60,3 +62,12 @@ async def mark_verified(source_id: str, body: VerifyIn, engine: DB, registry: Re
 @router.get("/models", summary="Model register and readiness (moderator)")
 async def models(request: Request, settings: SettingsDep, actor: Actor = ModeratorActor):
     return [model_status(m, settings) for m in request.app.state.model_register]
+
+
+@router.get("/admin/monitor", summary="Live health: numbers and warnings (admin)")
+async def monitor(engine: DB, settings: SettingsDep, registry: Registry,
+                  window: Literal["1h", "24h", "7d"] = "24h", actor: Actor = AdminActor):
+    from cheqworld.monitoring.service import snapshot
+
+    async with engine.connect() as conn:
+        return await snapshot(conn, settings, registry, window, utcnow())

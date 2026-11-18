@@ -1,0 +1,197 @@
+"""Live health snapshot: numbers + plain-English warnings (spec P0 "inference and cost
+monitoring - basic"). Read-only; everything comes from tables the system already fills.
+
+A disaster-alert service must never fail silently: "no alerts" has to mean "nothing reported",
+not "the worker stopped" or "the official feed went quiet". The warnings say so in words.
+"""
+
+import shutil
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import and_, func, select
+
+from cheqworld.config import Settings
+from cheqworld.config_files import SourceConfig
+from cheqworld.db import Conn, mock_clause
+from cheqworld.db import tables as t
+from cheqworld.jobs.queue import queue_stats
+from cheqworld.sources.service import source_statuses
+
+WINDOWS = {"1h": timedelta(hours=1), "24h": timedelta(hours=24), "7d": timedelta(days=7)}
+OPEN = ("pending", "in_review", "needs_info")
+FEED_NAMES = {"sachet": "Official warnings (SACHET)", "nasa_firms": "Satellite fires (NASA)",
+              "usgs_earthquakes": "Earthquakes (USGS)", "gdelt": "News (GDELT)"}
+
+
+def _mins(delta: timedelta) -> int:
+    return int(delta.total_seconds() // 60)
+
+
+async def snapshot(conn: Conn, settings: Settings, registry: dict[str, SourceConfig],
+                   window: str, now: datetime) -> dict[str, Any]:
+    since = now - WINDOWS[window]
+    out = {"window": window, "generated_at": now, "mock_included": settings.mock_mode,
+           "reports": await _reports(conn, settings, since, now),
+           "processing": await _processing(conn, since),
+           "feeds": await _feeds(conn, settings, registry, since, now),
+           "models": await _models(conn, settings, since),
+           "push": await _push(conn, settings, since),
+           "fast_alerts": await _fast_alerts(conn, settings, since),
+           "reviews": await _reviews(conn, settings, since)}
+    out["warnings"] = await _warnings(conn, settings, out, now)
+    return out
+
+
+async def _reports(conn, settings, since, now) -> dict:
+    r, rt = t.raw_items, t.review_tasks
+    rows = await conn.execute(
+        select(r.c.report_type, func.count()).where(
+            r.c.source_type == "user_report", r.c.received_at >= since,
+            mock_clause(r.c.is_mock, settings.mock_mode)).group_by(r.c.report_type))
+    by_type = {k: n for k, n in rows}
+    waiting, oldest = (await conn.execute(select(func.count(), func.min(rt.c.created_at)).where(
+        rt.c.status.in_(OPEN), mock_clause(rt.c.is_mock, settings.mock_mode)))).one()
+    return {"total": sum(by_type.values()), "by_type": by_type, "waiting_review": waiting,
+            "oldest_waiting_min": _mins(now - oldest) if oldest else None}
+
+
+async def _processing(conn, since) -> dict:
+    q = t.work_queue
+    took = func.extract("epoch", q.c.finished_at - q.c.created_at)
+    done, avg_s, slowest = (await conn.execute(select(func.count(), func.avg(took),
+                                                      func.max(took)).where(
+        q.c.kind == "process_report", q.c.status == "succeeded",
+        q.c.finished_at >= since))).one()
+    counts = {s: n for s, n in await conn.execute(
+        select(q.c.status, func.count()).where(
+            (q.c.status == "queued") | (q.c.updated_at >= since)).group_by(q.c.status))}
+    return {"done": done, "avg_s": round(float(avg_s), 1) if avg_s is not None else None,
+            "slowest_s": round(float(slowest), 1) if slowest is not None else None,
+            "queued": counts.get("queued", 0), "failed": counts.get("failed", 0),
+            "dead": counts.get("dead", 0)}
+
+
+async def _feeds(conn, settings, registry, since, now) -> list[dict]:
+    j = t.jobs
+    failures = {name: n for name, n in await conn.execute(
+        select(j.c.name, func.count()).where(j.c.status == "failed", j.c.started_at >= since)
+        .group_by(j.c.name))}
+    out = []
+    for s in await source_statuses(conn, settings, registry):
+        if s["id"] not in settings.enabled_source_ids:
+            continue
+        out.append({"id": s["id"], "name": FEED_NAMES.get(s["id"], s["name"]),
+                    "state": str(s["state"]), "freshness": str(s["freshness"]),
+                    "last_success_at": s["last_success_at"],
+                    "failures": failures.get(f"connector:{s['id']}", 0)})
+    return out
+
+
+async def _models(conn, settings, since) -> list[dict]:
+    m, r = t.media_files, t.raw_items
+    rows = await conn.execute(
+        select(m.c.extraction_method, m.c.extraction_status, func.count())
+        .join(r, r.c.id == m.c.raw_item_id)
+        .where(m.c.extraction_method.isnot(None), r.c.received_at >= since,
+               mock_clause(r.c.is_mock, settings.mock_mode))
+        .group_by(m.c.extraction_method, m.c.extraction_status))
+    by: dict[str, dict] = {}
+    for method, status, n in rows:
+        row = by.setdefault(method, {"method": method, "used": 0, "low_confidence": 0,
+                                     "failed": 0})
+        row["used"] += n
+        if status == "low_confidence":
+            row["low_confidence"] += n
+        elif status == "failed":
+            row["failed"] += n
+    return sorted(by.values(), key=lambda x: x["method"])
+
+
+async def _push(conn, settings, since) -> dict:
+    n, ps = t.notifications, t.push_subscriptions
+    statuses = {s: c for s, c in await conn.execute(
+        select(n.c.status, func.count()).where(n.c.created_at >= since,
+                                               mock_clause(n.c.is_mock, settings.mock_mode))
+        .group_by(n.c.status))}
+    devices = (await conn.execute(select(func.count()).select_from(ps).where(
+        ps.c.disabled_at.is_(None)))).scalar_one()
+    return {"enabled": settings.fcm_enabled, "devices": devices,
+            **{k: statuses.get(k, 0) for k in ("sent", "partly_sent", "failed",
+                                                "no_recipients")}}
+
+
+async def _fast_alerts(conn, settings, since) -> dict:
+    fa = t.fast_alerts
+    mock = mock_clause(fa.c.is_mock, settings.mock_mode)
+
+    async def count(*where):
+        return (await conn.execute(select(func.count()).select_from(fa).where(mock, *where))
+                ).scalar_one()
+    return {"created": await count(fa.c.created_at >= since),
+            "confirmed": await count(fa.c.status == "confirmed", fa.c.resolved_at >= since),
+            "cancelled": await count(fa.c.status == "cancelled", fa.c.resolved_at >= since),
+            "active": await count(fa.c.status == "active")}
+
+
+async def _reviews(conn, settings, since) -> dict:
+    rt = t.review_tasks
+    base = and_(rt.c.decided_at >= since, mock_clause(rt.c.is_mock, settings.mock_mode))
+    took = func.extract("epoch", rt.c.decided_at - rt.c.created_at) / 60
+    decided, avg_min = (await conn.execute(select(func.count(), func.avg(took)).where(
+        base, rt.c.decided_by != "system"))).one()
+    auto = (await conn.execute(select(func.count()).select_from(rt).where(
+        base, rt.c.decided_by == "system"))).scalar_one()
+    return {"decided": decided, "auto_closed": auto,
+            "avg_decision_min": round(float(avg_min), 1) if avg_min is not None else None}
+
+
+async def _warnings(conn, settings, snap, now) -> list[dict]:
+    out: list[dict] = []
+
+    def add(level, text):
+        out.append({"level": level, "text": text})
+
+    q = await queue_stats(conn)
+    age = q["oldest_ready_age_s"]
+    if age is not None and age > 300:
+        add("critical", f"Work has waited {round(age / 60)} min to be processed: the background "
+                        "worker may be stopped, so new reports are not reaching moderators.")
+    rt = t.review_tasks
+    mock = mock_clause(rt.c.is_mock, settings.mock_mode)
+    urgent = (await conn.execute(select(func.count()).select_from(rt).where(
+        mock, rt.c.status.in_(OPEN), rt.c.priority == "urgent",
+        rt.c.created_at < now - timedelta(minutes=15)))).scalar_one()
+    if urgent:
+        add("warning", f"{urgent} urgent review(s) (a fast alert already went out) waiting "
+                       "more than 15 min.")
+    old = (await conn.execute(select(func.count()).select_from(rt).where(
+        mock, rt.c.status.in_(OPEN), rt.c.created_at < now - timedelta(hours=1)))).scalar_one()
+    if old:
+        add("warning", f"{old} report(s) waiting for review more than 1 hour.")
+    for f in snap["feeds"]:
+        last = f["last_success_at"]
+        if f["freshness"] == "fresh":
+            continue
+        if last is None:
+            add("warning", f"{f['name']}: no data received yet.")
+        elif now - last > timedelta(hours=3):
+            add("critical", f"{f['name']}: silent for {round((now - last).total_seconds() / 3600)}"
+                            " h. Risk may be higher than shown.")
+        else:
+            add("warning", f"{f['name']}: data is late (last {_mins(now - last)} min ago).")
+    p = snap["push"]
+    total = p["sent"] + p["partly_sent"] + p["failed"]
+    if p["enabled"] and total and (p["failed"] + p["partly_sent"]) / total > 0.2:
+        add("warning", f"Push: {p['failed'] + p['partly_sent']} of {total} messages did not reach "
+                       "every device.")
+    if snap["processing"]["dead"]:
+        add("warning", f"{snap['processing']['dead']} background job(s) gave up after 5 tries.")
+    folder = Path(settings.media_dir)
+    while not folder.exists() and folder != folder.parent:
+        folder = folder.parent
+    free_gb = shutil.disk_usage(folder).free / 1024**3
+    if free_gb < settings.min_free_disk_gb:
+        add("critical", f"Only {free_gb:.1f} GB disk left: photo and voice uploads are refused.")
+    return out
