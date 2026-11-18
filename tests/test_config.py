@@ -97,3 +97,10 @@ def test_source_notes_current(registry):
              "nasa_firms": "until real state borders"}
     for source_id, old in stale.items():
         assert old not in (registry[source_id].pending or ""), source_id
+
+
+def test_alert_rules_cached():
+    """Read once, not for every report."""
+    from cheqworld.config import PROJECT_ROOT
+    from cheqworld.config_files import load_alert_rules
+    assert load_alert_rules(PROJECT_ROOT / "config") is load_alert_rules(PROJECT_ROOT / "config")

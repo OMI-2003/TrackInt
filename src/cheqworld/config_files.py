@@ -113,7 +113,9 @@ class AlertRules:
         return next((r for r in self.auto_display if r["source_type"] == source_type), None)
 
 
+@lru_cache(maxsize=8)
 def load_alert_rules(config_dir: Path) -> AlertRules:
+    """Cached: read once per process (restart the API and worker after editing the file)."""
     data = load_yaml(config_dir / "alert_rules.yaml")
     return AlertRules(
         version=str(data["version"]),

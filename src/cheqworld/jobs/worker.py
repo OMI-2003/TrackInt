@@ -47,6 +47,11 @@ async def _schedule_polls(ctx: PipelineContext) -> None:
         log.info("Queued polls for: %s", ", ".join(queued))
 
 
+class RetryLater(Exception):
+    """An expected, temporary condition (e.g. some push devices failed): retried later and
+    logged as a warning, without a traceback."""
+
+
 class PermanentJobError(Exception):
     """An error that retrying cannot fix (bad input, unknown job kind): the job becomes failed."""
 
@@ -71,6 +76,9 @@ async def run_once(ctx: PipelineContext, worker_id: str,
         await handler(ctx, job)
     except PermanentJobError as exc:
         error, retryable = str(exc), False
+    except RetryLater as exc:
+        error, retryable = str(exc), True
+        log.warning("Job %s (%s) will be retried: %s", job["id"], job["kind"], exc)
     except Exception as exc:  # noqa: BLE001 - any handler error is recorded and retried
         error, retryable = f"{exc.__class__.__name__}: {exc}", True
         log.exception("Job %s (%s) failed on attempt %s", job["id"], job["kind"],

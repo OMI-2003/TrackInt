@@ -25,18 +25,20 @@ from cheqworld.db import Conn
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts import messages
 from cheqworld.jobs import queue
+from cheqworld.jobs.worker import RetryLater
 from cheqworld.notifications.push import PushMessage, SendResult, fcm_payload, get_sender
 
 log = logging.getLogger(__name__)
 
 SEND_NOTIFICATION = "send_notification"
+SHORT_LABEL = {"alert": "UNVERIFIED", "confirmed": "CONFIRMED", "cancelled": "CANCELLED"}
 ALL = "all"
 MAX_FAILURES = 5
 PARALLEL = 10
 RETENTION_DAYS = 30
 
 
-class DeliveryIncomplete(Exception):
+class DeliveryIncomplete(RetryLater):
     """Some devices failed for a temporary reason: the job is retried for them only."""
 
 
@@ -47,14 +49,16 @@ async def queue_delivery(conn: Conn, notification_id: str, district: str | None 
     await queue.enqueue(conn, SEND_NOTIFICATION, payload=payload)
 
 
-async def recipients(conn: Conn, settings: Settings, district: str | None) -> list[dict]:
-    """Enabled devices signed up for the district or for "all" (one row per device)."""
+async def recipients(conn: Conn, settings: Settings, district: str | None,
+                     everyone: bool = False) -> list[dict]:
+    """Enabled devices signed up for the district or for "all" (one row per device);
+    `everyone` (push-test --district all): every enabled device."""
     if settings.push_strategy != "per_device":
         raise RuntimeError("PUSH_STRATEGY=topics (approach B) is not built yet.")
     ps = t.push_subscriptions
     wanted = [ALL, district] if district else [ALL]
-    rows = await conn.execute(select(ps).where(ps.c.disabled_at.is_(None),
-                                               ps.c.districts.overlap(wanted)))
+    where = [ps.c.disabled_at.is_(None)] + ([] if everyone else [ps.c.districts.overlap(wanted)])
+    rows = await conn.execute(select(ps).where(*where))
     return [dict(r) for r in rows.mappings()]
 
 
@@ -73,7 +77,7 @@ async def message_for(conn: Conn, settings: Settings, row: dict,
         text = messages.parts(rules, which, hazard=fa["hazard"], place=fa["place_name"],
                               count=await people_count(conn, fa["id"]))
         lon, lat = coarse(fa["location"])["coordinates"]
-        return PushMessage(kind=kind, ref_id=fa["id"], label=text["title_en"],
+        return PushMessage(kind=kind, ref_id=fa["id"], label=SHORT_LABEL[which],
                            district=fa["district"], lat=lat, lon=lon, radius_m=fa["radius_m"],
                            url=f"/alerts/{fa['id']}", is_mock=row["is_mock"], **text)
     if row["incident_id"]:
@@ -98,7 +102,7 @@ async def message_for(conn: Conn, settings: Settings, row: dict,
 
 
 async def deliver_now(engine, settings: Settings, notification_id: str, sender,
-                      district_hint: str | None = None) -> str:
+                      district_hint: str | None = None, everyone: bool = False) -> str:
     """Send one notification to its devices; returns the notification's new status.
 
     Three steps so no database transaction stays open while messages travel: (1) a short
@@ -119,7 +123,7 @@ async def deliver_now(engine, settings: Settings, notification_id: str, sender,
         earlier = dict((await conn.execute(select(pd.c.subscription_id, pd.c.status).where(
             pd.c.notification_id == notification_id))).all())
         done = {sid for sid, st in earlier.items() if st == "sent"}
-        targets = [r for r in await recipients(conn, settings, msg.district)
+        targets = [r for r in await recipients(conn, settings, msg.district, everyone)
                    if r["id"] not in done]
         if not targets and not done:
             await conn.execute(update(n).where(n.c.id == notification_id)
@@ -240,7 +244,7 @@ async def push_test(engine, settings: Settings, district: str, sender) -> dict[s
             status="not_sent_channel_disabled", message_title=TEST_TITLE,
             message_body=TEST_BODY, created_at=utcnow(), is_mock=False))
     status = await deliver_now(engine, settings, notification_id, sender,
-                               None if district == ALL else district)
+                               None if district == ALL else district, everyone=district == ALL)
     async with engine.connect() as conn:
         devices = (await conn.execute(select(t.push_deliveries.c.subscription_id).where(
             t.push_deliveries.c.notification_id == notification_id))).all()

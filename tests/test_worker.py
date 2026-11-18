@@ -211,3 +211,19 @@ async def test_queue_stats(ctx):
         stats = await queue.queue_stats(conn)
     assert stats["counts"] == {"queued": 2, "running": 0, "succeeded": 1, "failed": 0, "dead": 0}
     assert stats["oldest_ready_age_s"] is not None and stats["oldest_ready_age_s"] >= 0
+
+
+async def test_expected_retry_logged_without_traceback(ctx, caplog):
+    """'Some devices failed, retrying those' is normal: a warning line, no error traceback."""
+    import logging
+
+    from cheqworld.jobs.worker import RetryLater, run_once
+
+    async def handler(c, job):
+        raise RetryLater("push partly_sent: retrying failed devices only")
+    job_id = await add(ctx, kind="later")
+    with caplog.at_level(logging.WARNING, logger="cheqworld.jobs.worker"):
+        done = await run_once(ctx, "w1", {"later": handler})
+    assert done["status"] == "queued" and (await row(ctx, job_id))["status"] == "queued"
+    [rec] = [r for r in caplog.records if r.name == "cheqworld.jobs.worker"]
+    assert rec.levelname == "WARNING" and rec.exc_info is None

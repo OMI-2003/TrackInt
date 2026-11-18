@@ -208,3 +208,20 @@ def test_push_test_unknown_district(push):
 
     with pytest.raises(ValueError, match="Chamoli"):
         asyncio.run(with_engine(push, lambda e: push_test(e, push, "Atlantis", push.fake)))
+
+
+def test_push_test_all_reaches_everyone(push):
+    from cheqworld.notifications.deliver import push_test
+
+    add_sub(push, "tok-chamoli-1234", ["Chamoli"])
+    add_sub(push, "tok-dehradun-123", ["Dehradun"])
+    add_sub(push, "tok-all-12345678", ["all"])
+    result = asyncio.run(with_engine(push, lambda e: push_test(e, push, "all", push.fake)))
+    assert result["devices"] == 3
+
+
+def test_fast_alert_push_label_is_short(push):
+    add_sub(push, "tok-chamoli-1234", ["Chamoli"], language="hi")
+    report(push, "Flash flood in the river", lat=30.5, lon=79.5)
+    data = push.fake.calls[0][1]["message"]["data"]
+    assert data["label"] == "UNVERIFIED"
