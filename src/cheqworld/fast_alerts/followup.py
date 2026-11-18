@@ -27,10 +27,13 @@ OPEN_TASK = ("pending", "in_review", "needs_info")
 async def on_incident_published(conn: Conn, rules: AlertRules, incident_id: str,
                                  actor: Actor) -> list[str]:
     fa, fe, ev = t.fast_alerts, t.fast_alert_events, t.incident_evidence
+    # Also a CANCELLED alert whose report was later proven true: people heard "cancelled",
+    # so they must now hear "confirmed".
     ids = list((await conn.execute(
         select(fa.c.id).distinct().join(fe, fe.c.fast_alert_id == fa.c.id)
         .join(ev, ev.c.event_id == fe.c.event_id)
-        .where(ev.c.incident_id == incident_id, fa.c.status == "active"))).scalars())
+        .where(ev.c.incident_id == incident_id,
+               fa.c.status.in_(["active", "cancelled"])))).scalars())
     for alert_id in ids:
         await _resolve(conn, rules, alert_id, "confirmed", actor, incident_id=incident_id)
     return ids

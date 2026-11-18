@@ -82,3 +82,20 @@ def test_no_alert_no_followup(fa):
     with TestClient(create_app(fa)) as client:
         decide(client, fa, rid, decision="reject", notes="x")
     assert alerts(fa) == [] and fast_notifications(fa) == []
+
+
+def test_reopened_rejected_report_published_reconfirms(fa):
+    """A report first rejected (alert CANCELLED) but later proven true and published: the
+    people who got 'cancelled' must hear 'confirmed' (review 17 Nov)."""
+    rid = report(fa, "Flash flood in the river")
+    with TestClient(create_app(fa)) as client:
+        decide(client, fa, rid, decision="reject", notes="looked like an old video")
+        assert alerts(fa)[0]["status"] == "cancelled"
+        tid = task_id(client, fa, rid)
+        assert client.post(f"/v1/review/tasks/{tid}/reopen", headers=MOD).status_code == 200
+        inc = decide(client, fa, rid, decision="create_incident", title="Flood",
+                     confirmed_categories=["flood"])["incident_id"]
+        client.post(f"/v1/incidents/{inc}/publish", headers=MOD)
+    [alert] = alerts(fa)
+    assert alert["status"] == "confirmed" and alert["incident_id"] == inc
+    assert kinds(fa) == ["fast_alert", "fast_alert_cancelled", "fast_alert_confirmed"]
