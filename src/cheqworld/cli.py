@@ -195,6 +195,9 @@ def main() -> None:
                    help="Write docs/openapi.json (the API reference for the frontend team)")
     sub.add_parser("eval-same-event",
                    help="Measure 'possibly the same event' links on labelled report pairs")
+    p = sub.add_parser("push-test", help="Send a clearly labelled TEST push to the devices "
+                                         "signed up for a district (needs FCM_ENABLED)")
+    p.add_argument("--district", required=True, help="District name, or 'all'")
     p = sub.add_parser("run-connector", help="Run one connector once")
     p.add_argument("source_id")
     p.add_argument("--mock", action="store_true", help="Use bundled mock fixtures (no network)")
@@ -285,6 +288,27 @@ def main() -> None:
         print(json.dumps({name: evaluate_same_event(load_rows(folder / name), categories)
                           for name in ("similar_pairs_v1.jsonl",
                                        "similar_pairs_v2_holdout.jsonl")}, indent=2))
+        return
+    if args.command == "push-test":
+        from cheqworld.notifications.deliver import push_test
+        from cheqworld.notifications.push import get_sender
+
+        sender = get_sender(settings)
+        if sender is None:
+            raise SystemExit("Push is not set up: needs FCM_ENABLED=true, FIREBASE_PROJECT_ID "
+                             "and the key file in Local-Tools/secrets (docs/SETUP.md).")
+
+        async def go(ctx):
+            try:
+                async with ctx.engine.begin() as conn:
+                    return await push_test(conn, settings, args.district, sender)
+            finally:
+                await sender.aclose()
+
+        try:
+            print(json.dumps(asyncio.run(_with_ctx(go)), indent=2))
+        except ValueError as exc:
+            raise SystemExit(f"push-test: {exc}") from None
         return
     if args.command == "run-connector":
         import httpx

@@ -108,6 +108,7 @@ login and cannot be used to sign in.
 | `CORS_ORIGINS` | empty | Web address of the frontend app, once the frontend team gives it to us. |
 | `SCHEDULER_ENABLED` | `true` | The worker polls the outside feeds. |
 | `OCR_ENABLED`, `CATEGORY_MODEL_ENABLED`, `STT_ENABLED` | `true` | Photo reading, report type model, voice to text. |
+| `FCM_ENABLED` | `false` | Push notifications through Firebase (docs/SETUP.md section 13). `demo check` shows "Push (Firebase)". |
 | `FAST_ALERTS_ENABLED` | `false` | Fast UNVERIFIED alerts before review, plus auto-closing of low-priority noise. To try it: set `true`, `demo stop --keep-database`, `demo start`, `demo load-samples --no-incidents`. `GET /v1/alerts` then shows two `unverified_report` items (Joshimath landslide, Uttarkashi flood); the review queue shows them as `urgent`; publishing or rejecting them resolves the alert. |
 
 `demo check` prints the current values of the first three.

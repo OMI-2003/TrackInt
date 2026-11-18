@@ -184,6 +184,20 @@ stops for his answer. Choices made on that approval:
   that appends the client address (the LAST X-Forwarded-For entry is used); without it every
   report would share the proxy's address and the per-sender brakes would act state-wide.
 
+## Push notifications - step 9C (approved by Omar 17 Nov 2026)
+
+- MVP = working website + static app wireframe (frontend plan, 30 Oct), so push goes to the
+  website (browser push via Firebase). The app uses the same backend later (device type
+  stored).
+- Approach A: the backend keeps the list of signed-up devices (no login, no name, no location;
+  districts + language) and sends to each device, with per-device results; devices gone or
+  failing 5 times are switched off; switched-off devices and delivery records are deleted after
+  30 days. Approach B (Firebase topics) stays possible: `PUSH_STRATEGY`, same sign-up API.
+- The Firebase private key stays in `Local-Tools/secrets` on the server; MOCK alerts are not
+  pushed unless `PUSH_SEND_MOCK=true`. Email and SMS are not in 9C (SMS: paid + DLT).
+- The frontend team plans Supabase (PostgreSQL + PostGIS) instead of MongoDB; push does not
+  depend on it. Hosting decision (Supabase or other) is for step 10.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email not yet sent); IMD

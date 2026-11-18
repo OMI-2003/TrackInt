@@ -186,3 +186,26 @@ def test_disabled_channel_sends_nothing(push):
     report(off, "Flash flood in the river", lat=30.5, lon=79.5)
     assert push.fake.calls == []
     assert note(off, "fast_alert")["status"] == "not_sent_channel_disabled"
+
+
+def test_push_test_command_sends_to_district(push):
+    """`cheqworld push-test --district X`: a clearly labelled TEST message to X's devices."""
+    from cheqworld.notifications.deliver import push_test
+
+    add_sub(push, "tok-chamoli-1234", ["Chamoli"])
+    add_sub(push, "tok-dehradun-123", ["Dehradun"])
+    result = asyncio.run(run(push, lambda c: push_test(c, push, "Chamoli", push.fake)))
+    assert result["status"] == "sent" and result["devices"] == 1
+    [(token, payload)] = push.fake.calls
+    assert token == "tok-chamoli-1234"
+    data = payload["message"]["data"]
+    assert data["kind"] == "test" and data["title"].startswith("TEST")
+    assert data["district"] == "Chamoli"
+    assert note(push, "test")["status"] == "sent"
+
+
+def test_push_test_unknown_district(push):
+    from cheqworld.notifications.deliver import push_test
+
+    with pytest.raises(ValueError, match="Chamoli"):
+        asyncio.run(run(push, lambda c: push_test(c, push, "Atlantis", push.fake)))

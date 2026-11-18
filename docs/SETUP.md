@@ -221,6 +221,30 @@ Log in with `PGADMIN_EMAIL` / `PGADMIN_PASSWORD`, open **CheQworld > CheQworld d
 column (e.g. `admin_boundaries`, `events`) and use the Geometry Viewer on the `area` /
 `location` column. pgAdmin settings live in the Docker volume `cheqworld-pgadmin`.
 
+## 13. Push notifications (Firebase, step 9C)
+
+Off until switched on. Free (Spark plan, no card).
+
+1. https://console.firebase.google.com → **Create a project** (`cheqworld-dev`; Google Analytics
+   off). The live project later should be organisation-owned.
+2. **Project settings → General → Your apps → Web `</>`** → register `cheqworld-web-dev`. The
+   shown config (apiKey, projectId, …) is public: it goes into the website / test page.
+3. **Project settings → Cloud Messaging → Web Push certificates → Generate key pair** (public).
+4. **Project settings → Service accounts → Generate new private key** → save as
+   `Local-Tools/secrets/firebase-service-account.json` (folder is private, outside Git).
+   **Secret: never paste, email or commit it.**
+5. `.env`: `FCM_ENABLED=true`, `FIREBASE_PROJECT_ID=<project id>`. Install the library once
+   (approved separately): `uv add google-auth`. Restart the worker; `cheqworld demo check` shows
+   "Push (Firebase): on".
+6. Test on this Mac: add `http://localhost:8080` to `CORS_ORIGINS`, restart the API, run
+   `python3 -m http.server 8080 --bind 127.0.0.1 --directory tools/push-test`, open
+   http://localhost:8080, paste the web config and the public key, allow notifications, pick a
+   district. Then `uv run cheqworld push-test --district <that district>`: a TEST notification
+   appears.
+
+`PUSH_SEND_MOCK=true` lets MOCK alerts be pushed (demo only; titles start "MOCK - TEST ONLY").
+`PUSH_STRATEGY` must stay `per_device` (topics, approach B, is not built yet).
+
 ## Troubleshooting
 
 | Symptom | Fix |

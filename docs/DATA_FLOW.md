@@ -62,6 +62,15 @@ follow-up message (recorded in `notifications`; push in step 9C). Active alerts 
 texts: `config/alert_rules.yaml` → `fast_alerts`. The hourly worker run also closes
 low-priority noise after 6 h (decision `acknowledge` by `system`, reopenable).
 
+## Push notifications (step 9C, off unless `FCM_ENABLED=true`)
+
+Every recorded notification (fast alert, CONFIRMED/CANCELLED, incident published or changed,
+TEST) queues a `send_notification` job in the same transaction. The worker sends it through
+Firebase to enabled devices signed up for its district or "all" (`push_subscriptions`), once
+per device, and stores each result (`push_deliveries`); the notification becomes `sent`,
+`partly_sent`, `failed` or `no_recipients`. A retry re-sends only to failed devices. Code:
+`notifications/deliver.py`, `notifications/push.py`, `api/routes_push.py`.
+
 ## Incident lifecycle
 
 `candidate → preliminary → verified → updated / corrected / resolved / expired / retracted`.

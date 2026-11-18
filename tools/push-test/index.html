@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CheqWorld push test (local only)</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 640px; margin: 24px auto; padding: 0 16px; }
+  label { display: block; margin-top: 14px; font-weight: 600; }
+  textarea, input, select { width: 100%; box-sizing: border-box; font: 14px monospace; padding: 6px; }
+  button { margin-top: 16px; padding: 8px 14px; font-size: 15px; }
+  #log { white-space: pre-wrap; background: #f3f5f8; padding: 10px; margin-top: 16px; min-height: 60px; }
+  .note { color: #555; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>CheqWorld push test</h1>
+<p class="note">Local tool for the backend owner (docs/SETUP.md, "Push notifications"). Runs on
+this Mac only. The Firebase web values below are public settings, kept in this browser only.
+Never paste the service-account key file here.</p>
+
+<label>Firebase web config (JSON from Project settings → Your apps)</label>
+<textarea id="config" rows="7" placeholder='{"apiKey":"…","authDomain":"…","projectId":"…","messagingSenderId":"…","appId":"…"}'></textarea>
+<label>Web push public key (Project settings → Cloud Messaging → Web Push certificates)</label>
+<input id="vapid">
+<label>Backend address</label>
+<input id="api" value="http://127.0.0.1:8000">
+<label>District (or all)</label>
+<select id="district">
+  <option>all</option><option>Almora</option><option>Bageshwar</option><option>Chamoli</option>
+  <option>Champawat</option><option>Dehradun</option><option>Haridwar</option><option>Nainital</option>
+  <option>Pauri Garhwal</option><option>Pithoragarh</option><option>Rudraprayag</option>
+  <option>Tehri Garhwal</option><option>Udham Singh Nagar</option><option>Uttarkashi</option>
+</select>
+<label>Language</label>
+<select id="language"><option>both</option><option>en</option><option>hi</option></select>
+<button id="go">Allow notifications and sign up</button>
+<button id="off">Switch off</button>
+<div id="log"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const log = (m) => { $("log").textContent += m + "\n"; };
+for (const k of ["config", "vapid", "api"]) {
+  try { const v = localStorage.getItem("pt-" + k); if (v) $(k).value = v; } catch (e) {}
+}
+let token = null;
+
+async function getToken() {
+  const config = JSON.parse($("config").value);
+  for (const k of ["config", "vapid", "api"]) {
+    try { localStorage.setItem("pt-" + k, $(k).value); } catch (e) {}
+  }
+  if (!firebase.apps.length) firebase.initializeApp(config);
+  const reg = await navigator.serviceWorker.register(
+    "firebase-messaging-sw.js?config=" + encodeURIComponent(JSON.stringify(config)));
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") throw new Error("Notifications were not allowed.");
+  const messaging = firebase.messaging();
+  messaging.onMessage((p) => {           // page open: show it ourselves
+    const d = p.data || {};
+    log("Received: " + d.title);
+    new Notification(d.title || "CheqWorld", { body: d.body || "" });
+  });
+  return messaging.getToken({ vapidKey: $("vapid").value.trim(), serviceWorkerRegistration: reg });
+}
+
+async function call(method, body) {
+  const res = await fetch($("api").value.replace(/\/$/, "") + "/v1/push/subscriptions",
+    { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  log(method + " → " + res.status + " " + (res.status === 204 ? "" : await res.text()));
+}
+
+$("go").onclick = async () => {
+  try {
+    token = await getToken();
+    log("Browser token received (" + token.slice(0, 8) + "…)");
+    await call("POST", { token, platform: "web", districts: [$("district").value],
+                         language: $("language").value });
+    log("Now run:  uv run cheqworld push-test --district " + $("district").value);
+  } catch (e) { log("Problem: " + e.message); }
+};
+$("off").onclick = async () => {
+  try { token = token || await getToken(); await call("DELETE", { token }); }
+  catch (e) { log("Problem: " + e.message); }
+};
+</script>
+</body>
+</html>

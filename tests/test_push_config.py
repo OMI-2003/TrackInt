@@ -11,3 +11,9 @@ def test_push_settings_defaults():
     assert s.push_strategy == "per_device"
     assert str(s.firebase_credentials_path).endswith("secrets/firebase-service-account.json")
     assert s.firebase_credentials_path.parent.parent == s.local_tools_dir
+
+
+def test_sources_register_fcm_implemented(registry):
+    fcm = registry["fcm"]
+    assert fcm.implemented is True
+    assert "Local-Tools/secrets" in fcm.pending

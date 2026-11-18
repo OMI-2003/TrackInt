@@ -145,9 +145,11 @@ sources:
     source_type: recognized_org
     task: Website push notifications
     access: free_key_required
-    implemented: false
+    implemented: true    # step 9C (18 Nov 2026): backend sends; off until FCM_ENABLED=true
     reference: https://firebase.google.com/docs/cloud-messaging
-    pending: Requires creating an organisation-owned Firebase project (cloud resource) - approval gate.
+    pending: Omar creates the Firebase project (organisation-owned for live; dev project first),
+      puts the service-account key in Local-Tools/secrets/firebase-service-account.json and sets
+      FCM_ENABLED=true + FIREBASE_PROJECT_ID; check with `cheqworld push-test`.
 
   # ---- Paid / not suitable - out of scope for this stage ----
   - id: openweather

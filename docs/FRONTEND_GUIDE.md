@@ -439,6 +439,39 @@ Evidence can also be linked directly: `POST /v1/incidents/{id}/evidence`
 
 ---
 
+## 4.4 Push notifications (website now, app later)
+
+The backend sends push messages through Firebase Cloud Messaging to devices that signed up.
+**No login is needed** to receive alerts. The backend owner gives you the Firebase **web** values
+(project config and the web push public key - public, safe in the website). Never ask for or
+store the server key.
+
+1. Ask permission only when the user taps "Get alerts". Get the Firebase token
+   (`getToken({vapidKey, serviceWorkerRegistration})`).
+2. `POST /v1/push/subscriptions`
+   `{"token": "<firebase token>", "platform": "web", "districts": ["Chamoli"], "language": "both"}`
+   → `201` (new) or `200` (same token again: updated). `districts`: Uttarakhand district names or
+   `["all"]` (`422` lists valid names). `language`: `en`, `hi` or `both`.
+3. Change: `PUT` same body (`404` if unknown). Switch off: `DELETE` `{"token"}` → `204`.
+   Call `POST` again when Firebase gives a new token. `429` = too many changes (20/hour).
+4. Messages are **data messages**; your service worker / page shows them. `data` (all strings):
+
+| Field | Meaning |
+|---|---|
+| `kind` | `fast_alert`, `fast_alert_confirmed`, `fast_alert_cancelled`, `incident`, `test` |
+| `id` | alert or incident id (open its page) · `url`: suggested path |
+| `title`, `body` | already in the language the device chose (`both` = "English / Hindi") |
+| `label` | status wording; always show it (UNVERIFIED / CONFIRMED / CANCELLED / Preliminary…) |
+| `district`, `lat`, `lon`, `radius_m` | area: coordinates rounded to ~1 km; `radius_m` for fast alerts |
+| `is_mock` | `"true"` = test data (title starts with "MOCK - TEST ONLY") |
+
+**Rule:** warn loudly (sound, stays on screen) only for `fast_alert` when the device's own
+location is inside `radius_m` of `lat`/`lon`; otherwise show a normal notification. Fast alerts
+expire after 1 hour, other messages after 6 hours if the device is offline. A local test page
+is in the backend repository: `tools/push-test/`.
+
+---
+
 ## 5. Health
 
 `GET /health` (process up) and `GET /health/ready` (`200` with `"status": "ready"` when the
@@ -463,8 +496,8 @@ database is reachable and up to date, `503` otherwise). Use `/health/ready` for 
 
 ## 7. Not available yet (MVP)
 
-- **Push notifications** (Firebase) – planned next; until then poll `/v1/alerts`. Fast alerts
-  and their CONFIRMED / CANCELLED follow-ups are already recorded and will be sent by push.
+- **Push notifications** are built (section 4.4) but switched on only once the Firebase project
+  exists; keep polling `/v1/alerts` as well. Native app push needs the real app (V2).
 - **Translation** – none; text is shown as sent (Hindi/English).
 - **Video pictures** are not analysed (their sound is transcribed, see below).
 - No public map of raw reports: only published incidents and permitted official/satellite items.

@@ -183,3 +183,33 @@ async def cleanup_push(conn: Conn, now: datetime) -> dict[str, int]:
         ps.c.disabled_at.isnot(None), ps.c.disabled_at < cutoff))).rowcount
     deliveries = (await conn.execute(delete(pd).where(pd.c.attempted_at < cutoff))).rowcount
     return {"devices_deleted": devices, "deliveries_deleted": deliveries}
+
+
+TEST_TITLE = "TEST - CheqWorld push check"
+TEST_BODY = ("This is a test message from the CheqWorld backend. There is no alert. "
+             "/ यह केवल परीक्षण संदेश है, कोई चेतावनी नहीं।")
+
+
+async def push_test(conn: Conn, settings: Settings, district: str, sender) -> dict[str, Any]:
+    """`cheqworld push-test`: record a clearly labelled TEST message and send it now to the
+    devices signed up for `district` (or "all")."""
+    from cheqworld.risk.service import STATE
+    from cheqworld.schemas.common import new_id
+
+    b = t.admin_boundaries
+    known = set((await conn.execute(select(b.c.name).where(
+        b.c.admin_level == 5, b.c.state_name == STATE))).scalars())
+    if district != ALL and district not in known:
+        raise ValueError(f"Unknown district {district!r}. Use 'all' or one of: "
+                         f"{', '.join(sorted(known))}.")
+    notification_id = new_id()
+    await conn.execute(t.notifications.insert().values(
+        id=notification_id, kind="test", channel="fcm_web_push",
+        status="not_sent_channel_disabled", message_title=TEST_TITLE, message_body=TEST_BODY,
+        created_at=utcnow(), is_mock=False))
+    status = await deliver_now(conn, settings, notification_id, sender,
+                               None if district == ALL else district)
+    devices = (await conn.execute(select(t.push_deliveries.c.subscription_id).where(
+        t.push_deliveries.c.notification_id == notification_id))).all()
+    return {"notification_id": notification_id, "status": status, "devices": len(devices)}
+
