@@ -353,6 +353,10 @@ async def _push_check(settings: Settings, engine) -> Check:
     if not settings.firebase_credentials_path.is_file():
         return Check(FAIL, name, "FCM_ENABLED is on but the key file is missing in "
                                  "Local-Tools/secrets (docs/SETUP.md)")
+    from cheqworld.notifications.push import google_library_ready
+
+    if not google_library_ready():
+        return Check(FAIL, name, 'library missing: uv add "google-auth[requests]"')
     ps = t.push_subscriptions
     async with engine.connect() as conn:
         devices = (await conn.execute(select(func.count()).select_from(ps).where(

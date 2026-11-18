@@ -4,31 +4,15 @@ test_boundaries ("Dehradun", "Chamoli")."""
 
 import asyncio
 
-import pytest
 from apiutil import run_db as run
 from fastapi.testclient import TestClient
 from sqlalchemy import select
-from test_boundaries import AS_OF, FEATURES, write_seq
 
-from cheqworld.db import create_engine
 from cheqworld.db import tables as t
-from cheqworld.geo.boundaries import import_boundaries
 from cheqworld.main import create_app
 
 TOKEN = "fcm-token-abc123-" + "x" * 100
 URL = "/v1/push/subscriptions"
-
-
-@pytest.fixture
-def ps(settings, tmp_path):
-    async def go():
-        engine = create_engine(settings)
-        try:
-            await import_boundaries(engine, write_seq(tmp_path / "b.geojsonseq", FEATURES), AS_OF)
-        finally:
-            await engine.dispose()
-    asyncio.run(go())
-    return settings.model_copy(update={"trust_proxy_headers": True})
 
 
 def body(**kw):

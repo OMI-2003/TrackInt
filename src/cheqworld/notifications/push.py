@@ -46,6 +46,9 @@ class PushMessage:
 class SendResult:
     status: Literal["sent", "gone", "failed"]
     error: str | None = None
+    # True only when the device itself is the problem (e.g. a malformed token). Outages, rate
+    # limits and setup mistakes (401/403/404/429/5xx, network) never count against devices.
+    device_fault: bool = False
 
 
 def short(token: str) -> str:
@@ -53,6 +56,8 @@ def short(token: str) -> str:
 
 
 def _pick(en: str, hi: str, language: str) -> str:
+    if en == hi:  # text that exists in one form only (incident titles, TEST) is shown once
+        return en
     return {"en": en, "hi": hi}.get(language, f"{en} / {hi}")
 
 
@@ -95,7 +100,7 @@ class FcmSender:
             access = await asyncio.to_thread(self._token)
             res = await self._client.post(self.url, json=payload,
                                           headers={"Authorization": f"Bearer {access}"})
-        except (httpx.HTTPError, OSError) as exc:
+        except Exception as exc:  # noqa: BLE001 - never crash a fan-out; recorded as failed
             return SendResult("failed", f"{exc.__class__.__name__}")
         if res.status_code == 200:
             return SendResult("sent")
@@ -103,12 +108,13 @@ class FcmSender:
             body = res.json()
         except ValueError:
             body = {}
-        if res.status_code == 404 or _gone(body):
+        if _gone(body):  # only Firebase's UNREGISTERED means the device is gone
             log.info("Push: device %s no longer exists", short(token))
             return SendResult("gone", "UNREGISTERED")
         err = body.get("error") or {}
         return SendResult("failed", f"HTTP {res.status_code} {err.get('status', '')} "
-                                    f"{err.get('message', '')}".strip()[:300])
+                                    f"{err.get('message', '')}".strip()[:300],
+                          device_fault=res.status_code == 400)
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -151,10 +157,21 @@ def google_token_provider(path: Path) -> Callable[[], str]:
     return token
 
 
+def google_library_ready() -> bool:
+    """google-auth with its requests transport: `uv add "google-auth[requests]"`."""
+    import importlib.util
+
+    return all(importlib.util.find_spec(m) is not None
+               for m in ("google.oauth2", "google.auth.transport.requests", "requests"))
+
+
 def get_sender(settings: Settings) -> FcmSender | None:
     """The real sender, or None when push is off or not configured (then nothing is sent)."""
     path = settings.firebase_credentials_path
     if not (settings.fcm_enabled and settings.firebase_project_id and path.is_file()):
+        return None
+    if not google_library_ready():
+        log.warning('Push is on but google-auth is missing: uv add "google-auth[requests]"')
         return None
     return FcmSender(settings.firebase_project_id, google_token_provider(path),
                      timeout_s=settings.http_timeout_s)

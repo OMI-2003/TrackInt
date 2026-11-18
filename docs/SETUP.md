@@ -234,13 +234,14 @@ Off until switched on. Free (Spark plan, no card).
    `Local-Tools/secrets/firebase-service-account.json` (folder is private, outside Git).
    **Secret: never paste, email or commit it.**
 5. `.env`: `FCM_ENABLED=true`, `FIREBASE_PROJECT_ID=<project id>`. Install the library once
-   (approved separately): `uv add google-auth`. Restart the worker; `cheqworld demo check` shows
+   (approved separately): `uv add "google-auth[requests]"` (the `[requests]` part is needed;
+   `demo check` says so if it is missing). Restart the worker; `cheqworld demo check` shows
    "Push (Firebase): on".
 6. Test on this Mac: add `http://localhost:8080` to `CORS_ORIGINS`, restart the API, run
    `python3 -m http.server 8080 --bind 127.0.0.1 --directory tools/push-test`, open
    http://localhost:8080, paste the web config and the public key, allow notifications, pick a
    district. Then `uv run cheqworld push-test --district <that district>`: a TEST notification
-   appears.
+   appears. Afterwards remove `http://localhost:8080` from `CORS_ORIGINS` again.
 
 `PUSH_SEND_MOCK=true` lets MOCK alerts be pushed (demo only; titles start "MOCK - TEST ONLY").
 `PUSH_STRATEGY` must stay `per_device` (topics, approach B, is not built yet).

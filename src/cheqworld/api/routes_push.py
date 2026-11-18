@@ -11,7 +11,8 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, literal_column, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from cheqworld import intake
 from cheqworld.api.deps import Ctx
@@ -81,19 +82,17 @@ async def subscribe(body: PushSubscriptionIn, request: Request, response: Respon
     ps = t.push_subscriptions
     async with ctx.engine.begin() as conn:
         districts = await _valid_districts(conn, body.districts)
-        existing = (await conn.execute(select(ps.c.id).where(ps.c.token == body.token))).first()
-        await _limit(conn, sender, "updated" if existing else "created", now)
+        await _limit(conn, sender, "saved", now)
         values = {"platform": body.platform, "districts": districts, "language": body.language,
                   "sender_hash": sender, "last_seen_at": now, "failure_count": 0,
                   "disabled_at": None, "disabled_reason": None}
-        if existing:
-            row = (await conn.execute(update(ps).where(ps.c.token == body.token)
-                                      .values(**values).returning(ps))).mappings().one()
-            response.status_code = status.HTTP_200_OK
-        else:
-            row = (await conn.execute(ps.insert().values(
-                id=new_id(), token=body.token, created_at=now, **values).returning(ps))
-                   ).mappings().one()
+        # One statement: two tabs signing up at the same moment cannot collide.
+        stmt = (pg_insert(ps).values(id=new_id(), token=body.token, created_at=now, **values)
+                .on_conflict_do_update(index_elements=[ps.c.token], set_=values)
+                .returning(*ps.c, literal_column("(xmax = 0)").label("inserted")))
+        row = (await conn.execute(stmt)).mappings().one()
+    if not row["inserted"]:
+        response.status_code = status.HTTP_200_OK
     return _out(row)
 
 
@@ -105,7 +104,8 @@ async def change(body: PushSubscriptionIn, request: Request, ctx: Ctx):
         districts = await _valid_districts(conn, body.districts)
         row = (await conn.execute(update(ps).where(ps.c.token == body.token).values(
             platform=body.platform, districts=districts, language=body.language,
-            sender_hash=sender, last_seen_at=now).returning(ps))).mappings().first()
+            sender_hash=sender, last_seen_at=now, failure_count=0, disabled_at=None,
+            disabled_reason=None).returning(ps))).mappings().first()
         if row is None:
             raise HTTPException(404, "This device is not signed up.")
         await _limit(conn, sender, "updated", now)

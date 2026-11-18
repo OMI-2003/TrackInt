@@ -107,3 +107,34 @@ def fa(settings, tmp_path, monkeypatch):
     monkeypatch.setattr("cheqworld.ingestion.pipeline.get_category_model",
                         lambda _s: AgreeingModel())
     return s
+
+
+@pytest.fixture
+def ps(settings, tmp_path):
+    from test_boundaries import AS_OF, FEATURES, write_seq
+
+    from cheqworld.db import create_engine
+    from cheqworld.geo.boundaries import import_boundaries
+
+    async def go():
+        engine = create_engine(settings)
+        try:
+            await import_boundaries(engine, write_seq(tmp_path / "b.geojsonseq", FEATURES), AS_OF)
+        finally:
+            await engine.dispose()
+    asyncio.run(go())
+    return settings.model_copy(update={"trust_proxy_headers": True})
+
+
+@pytest.fixture
+def push(fa, monkeypatch):
+    """Fast alerts + push on, Firebase replaced by a FakeSender (returned as .fake)."""
+    from cheqworld.notifications.push import FakeSender
+
+    s = fa.model_copy(update={"fcm_enabled": True, "firebase_project_id": "demo"})
+    fake = FakeSender()
+    # Like the real get_sender: nothing when push is switched off.
+    monkeypatch.setattr("cheqworld.notifications.deliver.get_sender",
+                        lambda _s: fake if _s.fcm_enabled else None)
+    s.__dict__["fake"] = fake  # settings is a plain object for tests; keep the fake with it
+    return s

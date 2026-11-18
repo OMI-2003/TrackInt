@@ -452,7 +452,8 @@ store the server key.
    `{"token": "<firebase token>", "platform": "web", "districts": ["Chamoli"], "language": "both"}`
    → `201` (new) or `200` (same token again: updated). `districts`: Uttarakhand district names or
    `["all"]` (`422` lists valid names). `language`: `en`, `hi` or `both`.
-3. Change: `PUT` same body (`404` if unknown). Switch off: `DELETE` `{"token"}` → `204`.
+3. Change: `PUT` same body (`404` if unknown); it also switches a device back on if the
+   backend had paused it. Switch off: `DELETE` `{"token"}` → `204`.
    Call `POST` again when Firebase gives a new token. `429` = too many changes (20/hour).
 4. Messages are **data messages**; your service worker / page shows them. `data` (all strings):
 

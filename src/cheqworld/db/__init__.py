@@ -32,6 +32,7 @@ def create_engine(settings: Settings) -> AsyncEngine:
         pool_pre_ping=True,
         json_serializer=json_dumps,
         echo=settings.db_echo,
+        hide_parameters=True,  # errors never write values (e.g. device tokens) to the logs
     )
 
 

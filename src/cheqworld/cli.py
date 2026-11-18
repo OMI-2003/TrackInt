@@ -300,8 +300,7 @@ def main() -> None:
 
         async def go(ctx):
             try:
-                async with ctx.engine.begin() as conn:
-                    return await push_test(conn, settings, args.district, sender)
+                return await push_test(ctx.engine, settings, args.district, sender)
             finally:
                 await sender.aclose()
 

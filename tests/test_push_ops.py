@@ -58,6 +58,7 @@ def _push_line(s, monkeypatch) -> demo.Check:
 
 
 def test_demo_check_push_line(settings, tmp_path, monkeypatch):
+    monkeypatch.setattr("cheqworld.notifications.push.google_library_ready", lambda: True)
     s = settings.model_copy(update={"local_tools_dir": tmp_path})
     assert _push_line(s, monkeypatch).status == demo.INFO                # switched off
     on = s.model_copy(update={"fcm_enabled": True, "firebase_project_id": "demo"})

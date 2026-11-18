@@ -85,7 +85,8 @@ def test_fcm_sender_results():
         return [await sender.send(tok, fcm_payload(msg(), tok, "en"))
                 for tok in ("ok", "gone404", "unregistered", "busy")]
     results = asyncio.run(go())
-    assert [r.status for r in results] == ["sent", "gone", "gone", "failed"]
+    # A plain 404 is NOT "gone" (could be a wrong project id): only UNREGISTERED is.
+    assert [r.status for r in results] == ["sent", "failed", "gone", "failed"]
     assert "UNAVAILABLE" in results[3].error and "busy" not in results[3].error
     assert str(seen[0].url) == ("https://fcm.googleapis.com/v1/projects/demo-project/"
                                 "messages:send")
@@ -101,7 +102,8 @@ def test_fake_sender_records():
     assert [t for t, _ in fake.calls] == ["good", "bad"]
 
 
-def test_get_sender_off_without_key_file(tmp_path):
+def test_get_sender_off_without_key_file(tmp_path, monkeypatch):
+    monkeypatch.setattr("cheqworld.notifications.push.google_library_ready", lambda: True)
     base = Settings(_env_file=None, local_tools_dir=tmp_path)
     assert get_sender(base) is None                                   # FCM_ENABLED=false
     on = base.model_copy(update={"fcm_enabled": True, "firebase_project_id": "demo"})

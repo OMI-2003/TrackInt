@@ -16,6 +16,7 @@ from typing import Any
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
 
 from cheqworld.config import Settings
 from cheqworld.config_files import load_alert_rules
@@ -24,7 +25,7 @@ from cheqworld.db import Conn
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts import messages
 from cheqworld.jobs import queue
-from cheqworld.notifications.push import PushMessage, fcm_payload, get_sender
+from cheqworld.notifications.push import PushMessage, SendResult, fcm_payload, get_sender
 
 log = logging.getLogger(__name__)
 
@@ -96,57 +97,82 @@ async def message_for(conn: Conn, settings: Settings, row: dict,
                        lat=None, lon=None, radius_m=None, url="/", is_mock=row["is_mock"])
 
 
-async def deliver_now(conn: Conn, settings: Settings, notification_id: str, sender,
+async def deliver_now(engine, settings: Settings, notification_id: str, sender,
                       district_hint: str | None = None) -> str:
-    """Send one notification to its devices; returns the notification's new status."""
-    n = t.notifications
-    row = (await conn.execute(select(n).where(n.c.id == notification_id))).mappings().first()
-    if row is None:
-        return "gone"
-    row = dict(row)
-    if row["is_mock"] and not settings.push_send_mock:
-        return row["status"]
-    msg = await message_for(conn, settings, row, district_hint)
-    pd = t.push_deliveries
-    done = set((await conn.execute(select(pd.c.subscription_id).where(
-        pd.c.notification_id == notification_id, pd.c.status == "sent"))).scalars())
-    targets = [r for r in await recipients(conn, settings, msg.district) if r["id"] not in done]
-    if not targets and not done:
-        await conn.execute(update(n).where(n.c.id == notification_id)
-                           .values(status="no_recipients"))
-        return "no_recipients"
+    """Send one notification to its devices; returns the notification's new status.
+
+    Three steps so no database transaction stays open while messages travel: (1) a short
+    transaction picks the devices, (2) messages are sent with no transaction open, (3) a short
+    transaction saves the results. A device deleted meanwhile is simply skipped, so a problem
+    with one device never rolls back - and never re-sends - the others.
+    """
+    n, pd = t.notifications, t.push_deliveries
+    async with engine.begin() as conn:
+        row = (await conn.execute(select(n).where(n.c.id == notification_id))
+               ).mappings().first()
+        if row is None:
+            return "gone"
+        row = dict(row)
+        if row["is_mock"] and not settings.push_send_mock:
+            return row["status"]
+        msg = await message_for(conn, settings, row, district_hint)
+        earlier = dict((await conn.execute(select(pd.c.subscription_id, pd.c.status).where(
+            pd.c.notification_id == notification_id))).all())
+        done = {sid for sid, st in earlier.items() if st == "sent"}
+        targets = [r for r in await recipients(conn, settings, msg.district)
+                   if r["id"] not in done]
+        if not targets and not done:
+            await conn.execute(update(n).where(n.c.id == notification_id)
+                               .values(status="no_recipients"))
+            return "no_recipients"
 
     limit = asyncio.Semaphore(PARALLEL)
 
     async def one(sub):
         async with limit:
-            return sub, await sender.send(sub["token"],
-                                          fcm_payload(msg, sub["token"], sub["language"]))
+            try:
+                return sub, await sender.send(sub["token"],
+                                              fcm_payload(msg, sub["token"], sub["language"]))
+            except Exception as exc:  # noqa: BLE001 - one device never stops the others
+                return sub, SendResult("failed", exc.__class__.__name__)
 
     results = await asyncio.gather(*(one(s) for s in targets))
+
     now = utcnow()
     ps = t.push_subscriptions
-    for sub, res in results:
-        await conn.execute(pg_insert(pd).values(
-            notification_id=notification_id, subscription_id=sub["id"], status=res.status,
-            error=res.error, attempted_at=now).on_conflict_do_update(
-            index_elements=[pd.c.notification_id, pd.c.subscription_id],
-            set_={"status": res.status, "error": res.error, "attempted_at": now}))
-        if res.status == "sent":
-            await conn.execute(update(ps).where(ps.c.id == sub["id"]).values(failure_count=0))
-        elif res.status == "gone":
-            await conn.execute(update(ps).where(ps.c.id == sub["id"]).values(
-                disabled_at=now, disabled_reason="gone"))
-        else:
-            failures = sub["failure_count"] + 1
-            await conn.execute(update(ps).where(ps.c.id == sub["id"]).values(
-                failure_count=failures,
-                **({"disabled_at": now, "disabled_reason": "failures"}
-                   if failures >= MAX_FAILURES else {})))
-    sent = len(done) + sum(r.status == "sent" for _, r in results)
-    total = len(done) + len(results)
-    status = "sent" if sent == total else ("partly_sent" if sent else "failed")
-    await conn.execute(update(n).where(n.c.id == notification_id).values(status=status))
+    saved = []
+    async with engine.begin() as conn:
+        for sub, res in results:
+            try:
+                async with conn.begin_nested():
+                    await conn.execute(pg_insert(pd).values(
+                        notification_id=notification_id, subscription_id=sub["id"],
+                        status=res.status, error=res.error, attempted_at=now)
+                        .on_conflict_do_update(
+                            index_elements=[pd.c.notification_id, pd.c.subscription_id],
+                            set_={"status": res.status, "error": res.error,
+                                  "attempted_at": now}))
+            except IntegrityError:
+                continue  # the device was switched off while we were sending
+            saved.append(res)
+            if res.status == "sent":
+                await conn.execute(update(ps).where(ps.c.id == sub["id"])
+                                   .values(failure_count=0))
+            elif res.status == "gone":
+                await conn.execute(update(ps).where(ps.c.id == sub["id"]).values(
+                    disabled_at=now, disabled_reason="gone"))
+            elif res.device_fault and earlier.get(sub["id"]) != "failed":
+                # Counted once per message per device; outages never count.
+                failures = sub["failure_count"] + 1
+                await conn.execute(update(ps).where(ps.c.id == sub["id"]).values(
+                    failure_count=failures,
+                    **({"disabled_at": now, "disabled_reason": "failures"}
+                       if failures >= MAX_FAILURES else {})))
+        sent = len(done) + sum(r.status == "sent" for r in saved)
+        total = len(done) + len(saved)
+        status = "no_recipients" if total == 0 else (
+            "sent" if sent == total else ("partly_sent" if sent else "failed"))
+        await conn.execute(update(n).where(n.c.id == notification_id).values(status=status))
     return status
 
 
@@ -156,15 +182,15 @@ async def deliver_job(ctx, job: dict) -> None:
     if sender is None:
         return  # push off or not configured: the notification keeps its honest status
     try:
-        async with ctx.engine.begin() as conn:
-            status = await deliver_now(conn, ctx.settings, payload["notification_id"], sender,
-                                       payload.get("district"))
-            retry = status in ("partly_sent", "failed") and await _retryable(
-                conn, payload["notification_id"])
+        status = await deliver_now(ctx.engine, ctx.settings, payload["notification_id"],
+                                   sender, payload.get("district"))
     finally:
         await sender.aclose()
-    if retry:
-        raise DeliveryIncomplete(f"push {status}: some devices failed; retrying those only")
+    if status in ("partly_sent", "failed"):
+        async with ctx.engine.connect() as conn:
+            retry = await _retryable(conn, payload["notification_id"])
+        if retry:
+            raise DeliveryIncomplete(f"push {status}: some devices failed; retrying those only")
 
 
 async def _retryable(conn: Conn, notification_id: str) -> bool:
@@ -190,26 +216,27 @@ TEST_BODY = ("This is a test message from the CheqWorld backend. There is no ale
              "/ यह केवल परीक्षण संदेश है, कोई चेतावनी नहीं।")
 
 
-async def push_test(conn: Conn, settings: Settings, district: str, sender) -> dict[str, Any]:
+async def push_test(engine, settings: Settings, district: str, sender) -> dict[str, Any]:
     """`cheqworld push-test`: record a clearly labelled TEST message and send it now to the
     devices signed up for `district` (or "all")."""
     from cheqworld.risk.service import STATE
     from cheqworld.schemas.common import new_id
 
     b = t.admin_boundaries
-    known = set((await conn.execute(select(b.c.name).where(
-        b.c.admin_level == 5, b.c.state_name == STATE))).scalars())
-    if district != ALL and district not in known:
-        raise ValueError(f"Unknown district {district!r}. Use 'all' or one of: "
-                         f"{', '.join(sorted(known))}.")
-    notification_id = new_id()
-    await conn.execute(t.notifications.insert().values(
-        id=notification_id, kind="test", channel="fcm_web_push",
-        status="not_sent_channel_disabled", message_title=TEST_TITLE, message_body=TEST_BODY,
-        created_at=utcnow(), is_mock=False))
-    status = await deliver_now(conn, settings, notification_id, sender,
+    async with engine.begin() as conn:
+        known = set((await conn.execute(select(b.c.name).where(
+            b.c.admin_level == 5, b.c.state_name == STATE))).scalars())
+        if district != ALL and district not in known:
+            raise ValueError(f"Unknown district {district!r}. Use 'all' or one of: "
+                             f"{', '.join(sorted(known))}.")
+        notification_id = new_id()
+        await conn.execute(t.notifications.insert().values(
+            id=notification_id, kind="test", channel="fcm_web_push",
+            status="not_sent_channel_disabled", message_title=TEST_TITLE,
+            message_body=TEST_BODY, created_at=utcnow(), is_mock=False))
+    status = await deliver_now(engine, settings, notification_id, sender,
                                None if district == ALL else district)
-    devices = (await conn.execute(select(t.push_deliveries.c.subscription_id).where(
-        t.push_deliveries.c.notification_id == notification_id))).all()
+    async with engine.connect() as conn:
+        devices = (await conn.execute(select(t.push_deliveries.c.subscription_id).where(
+            t.push_deliveries.c.notification_id == notification_id))).all()
     return {"notification_id": notification_id, "status": status, "devices": len(devices)}
-

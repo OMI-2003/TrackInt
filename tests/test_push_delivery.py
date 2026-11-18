@@ -14,20 +14,18 @@ from test_fast_alert_gate import report
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import tables as t
 from cheqworld.main import create_app
-from cheqworld.notifications.push import FakeSender, SendResult
+from cheqworld.notifications.push import SendResult
 from cheqworld.schemas.common import new_id
 
 
-@pytest.fixture
-def push(fa, monkeypatch):
-    """Fast alerts + push on, Firebase replaced by a FakeSender (returned as .fake)."""
-    s = fa.model_copy(update={"fcm_enabled": True, "firebase_project_id": "demo"})
-    fake = FakeSender()
-    # Like the real get_sender: nothing when push is switched off.
-    monkeypatch.setattr("cheqworld.notifications.deliver.get_sender",
-                        lambda _s: fake if _s.fcm_enabled else None)
-    s.__dict__["fake"] = fake  # settings is a plain object for tests; keep the fake with it
-    return s
+async def with_engine(s, fn):
+    from cheqworld.db import create_engine
+
+    engine = create_engine(s)
+    try:
+        return await fn(engine)
+    finally:
+        await engine.dispose()
 
 
 def add_sub(s, token, districts, language="both", platform="web") -> str:
@@ -132,7 +130,8 @@ def test_five_failures_disable(push):
         await conn.execute(text(f"UPDATE push_subscriptions SET failure_count = 4 "
                                 f"WHERE id = '{sid}'"))
     asyncio.run(run(push, four))
-    push.fake.results["tok-flaky-123456"] = SendResult("failed", "HTTP 500")
+    push.fake.results["tok-flaky-123456"] = SendResult("failed", "INVALID_ARGUMENT",
+                                                       device_fault=True)
     report(push, "Flash flood in the river", lat=30.5, lon=79.5)
     [sub] = rows(push, t.push_subscriptions, id=sid)
     assert sub["failure_count"] == 5 and sub["disabled_reason"] == "failures"
@@ -166,10 +165,10 @@ def test_mock_not_sent_unless_allowed(push):
     asyncio.run(run(push, mock_all))
     from cheqworld.notifications.deliver import deliver_now
     n = note(push, "fast_alert")
-    asyncio.run(run(push, lambda c: deliver_now(c, push, n["id"], push.fake)))
+    asyncio.run(with_engine(push, lambda e: deliver_now(e, push, n["id"], push.fake)))
     assert push.fake.calls == []
     allowed = push.model_copy(update={"push_send_mock": True})
-    asyncio.run(run(allowed, lambda c: deliver_now(c, allowed, n["id"], push.fake)))
+    asyncio.run(with_engine(allowed, lambda e: deliver_now(e, allowed, n["id"], push.fake)))
     [(_, payload)] = push.fake.calls
     assert payload["message"]["data"]["title"].startswith("MOCK - TEST ONLY: ")
 
@@ -194,7 +193,7 @@ def test_push_test_command_sends_to_district(push):
 
     add_sub(push, "tok-chamoli-1234", ["Chamoli"])
     add_sub(push, "tok-dehradun-123", ["Dehradun"])
-    result = asyncio.run(run(push, lambda c: push_test(c, push, "Chamoli", push.fake)))
+    result = asyncio.run(with_engine(push, lambda e: push_test(e, push, "Chamoli", push.fake)))
     assert result["status"] == "sent" and result["devices"] == 1
     [(token, payload)] = push.fake.calls
     assert token == "tok-chamoli-1234"
@@ -208,4 +207,4 @@ def test_push_test_unknown_district(push):
     from cheqworld.notifications.deliver import push_test
 
     with pytest.raises(ValueError, match="Chamoli"):
-        asyncio.run(run(push, lambda c: push_test(c, push, "Atlantis", push.fake)))
+        asyncio.run(with_engine(push, lambda e: push_test(e, push, "Atlantis", push.fake)))

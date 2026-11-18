@@ -193,6 +193,10 @@ stops for his answer. Choices made on that approval:
   districts + language) and sends to each device, with per-device results; devices gone or
   failing 5 times are switched off; switched-off devices and delivery records are deleted after
   30 days. Approach B (Firebase topics) stays possible: `PUSH_STRATEGY`, same sign-up API.
+- After the branch review (18 Nov): only Firebase's `UNREGISTERED` removes a device; outages and
+  setup errors never count against devices; sending happens with no database transaction open
+  (results saved afterwards, a device removed meanwhile is skipped); same-device sign-ups are
+  one database statement; database errors never log values such as device tokens.
 - The Firebase private key stays in `Local-Tools/secrets` on the server; MOCK alerts are not
   pushed unless `PUSH_SEND_MOCK=true`. Email and SMS are not in 9C (SMS: paid + DLT).
 - The frontend team plans Supabase (PostgreSQL + PostGIS) instead of MongoDB; push does not
