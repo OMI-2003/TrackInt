@@ -45,7 +45,7 @@ def test_monitor_empty_system(settings):
     snap = snapshot(settings)
     assert snap["window"] == "24h" and snap["mock_included"] is False
     assert snap["reports"] == {"total": 0, "by_type": {}, "waiting_review": 0,
-                               "oldest_waiting_min": None}
+                               "oldest_waiting_min": None, "background_waiting": {}}
     assert snap["processing"]["done"] == 0 and snap["processing"]["avg_s"] is None
     assert snap["fast_alerts"] == {"created": 0, "confirmed": 0, "cancelled": 0, "active": 0}
     assert snap["push"]["enabled"] is False and snap["push"]["devices"] == 0
@@ -116,3 +116,54 @@ def test_monitor_page_says_when_the_server_is_unreachable(settings):
     assert "Cannot reach the server" in page and "catch" in page
     assert 'aria-live="polite"' in page                     # warnings are announced
     assert "clearInterval(timer);\n    timer = setInterval" in page   # one timer, never two
+
+
+def test_feed_poll_failures_left_out_and_lost_report_warns(settings):
+    """Omar 18 Nov (A): feed timeouts are in the feeds table, not 'failed jobs'; a report or push
+    job that failed for good is a warning (that report will never reach a moderator)."""
+    sql(settings, "INSERT INTO work_queue (id, kind, payload, status) VALUES "
+                  "('p1', 'poll_source', '{}', 'failed'), ('r1', 'process_report', '{}', 'failed')")
+    snap = snapshot(settings)
+    assert snap["processing"]["failed"] == 1
+    assert any("will not retry" in w["text"] for w in snap["warnings"])
+
+
+def test_review_warning_only_for_reports_and_official(fa):
+    """Omar 18 Nov (B): only community reports and official warnings raise the 1-hour review
+    warning; news and satellite items are counted separately without a warning."""
+    import asyncio as aio
+    from datetime import UTC, datetime
+
+    from cheqworld.config_files import load_taxonomy
+    from cheqworld.core.enums import ReportType, SourceType
+    from cheqworld.db import create_engine
+    from cheqworld.ingestion.pipeline import PipelineContext, ingest
+    from cheqworld.schemas.common import SourceRef, Timestamps
+    from cheqworld.schemas.records import RawItem
+
+    async def add_news():
+        engine = create_engine(fa)
+        try:
+            ctx = PipelineContext(engine=engine, settings=fa,
+                                  taxonomy=load_taxonomy(fa.config_dir))
+            now = datetime.now(UTC)
+            await ingest(ctx, RawItem(
+                source=SourceRef(id="gdelt", name="GDELT", type=SourceType.PUBLISHER),
+                report_type=ReportType.FEED_ITEM, external_id="n1",
+                original_text="Flood warning issued for Chamoli villages",
+                timestamps=Timestamps(received_at=now, retrieved_at=now), content_hash="n1"))
+        finally:
+            await engine.dispose()
+    aio.run(add_news())
+    sql(fa, "UPDATE review_tasks SET created_at = now() - interval '2 hours'")
+    snap = snapshot(fa)
+    assert snap["reports"]["waiting_review"] == 0
+    assert snap["reports"]["background_waiting"] == {"news": 1}
+    assert not any("more than 1 hour" in w["text"] for w in snap["warnings"])
+
+    report(fa, "Landslide on the road", lat=30.1, lon=79.1, ip="10.0.0.3")
+    sql(fa, "UPDATE review_tasks SET created_at = now() - interval '2 hours'")
+    snap = snapshot(fa)
+    assert snap["reports"]["waiting_review"] == 1
+    assert any("1 report(s) waiting for review more than 1 hour" in w["text"]
+               for w in snap["warnings"])

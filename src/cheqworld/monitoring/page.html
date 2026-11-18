@@ -160,12 +160,12 @@ td.n { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size
       tile("Overall", crit ? "Problem" : s.warnings.length ? "Check" : "OK",
            crit ? "critical" : s.warnings.length ? "warning" : "ok"),
       tile("Reports in period", s.reports.total, "ok"),
-      tile("Waiting for review", s.reports.waiting_review,
+      tile("Review queue (reports + official)", s.reports.waiting_review,
            s.reports.oldest_waiting_min > 60 ? "warning" : "ok"),
       tile("Feeds working", `${feedsOk} / ${s.feeds.length}`,
            feedsOk === s.feeds.length ? "ok" : "warning"),
-      tile("Failed jobs", s.processing.failed + s.processing.dead,
-           s.processing.dead ? "warning" : "ok"),
+      tile("Failed (will not retry)", s.processing.failed + s.processing.dead,
+           s.processing.failed + s.processing.dead ? "warning" : "ok"),
       tile("Push", s.push.enabled ? `${s.push.devices} devices` : "off",
            s.push.enabled ? "ok" : "off"),
     ].join("");
@@ -180,8 +180,8 @@ td.n { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size
       : '<tr><td colspan="4" class="muted">No photos, files or voice notes in this period.</td></tr>';
     rows("processing", [["Reports processed", s.processing.done],
       ["Average time (s)", s.processing.avg_s], ["Slowest (s)", s.processing.slowest_s],
-      ["Waiting in queue", s.processing.queued], ["Failed (retrying)", s.processing.failed],
-      ["Gave up", s.processing.dead]]);
+      ["Waiting in queue", s.processing.queued],
+      ["Failed (will not retry)", s.processing.failed], ["Gave up after retries", s.processing.dead]]);
     rows("push", [["Switched on", s.push.enabled ? "yes" : "no"],
       ["Signed-up devices", s.push.devices], ["Sent to all", s.push.sent],
       ["Partly sent", s.push.partly_sent], ["Failed", s.push.failed],
@@ -191,7 +191,9 @@ td.n { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size
     rows("reviews", [["Decided by people", s.reviews.decided],
       ["Closed automatically", s.reviews.auto_closed],
       ["Average time to decide (min)", s.reviews.avg_decision_min],
-      ["Oldest waiting (min)", s.reports.oldest_waiting_min]]);
+      ["Oldest report waiting (min)", s.reports.oldest_waiting_min],
+      ...Object.entries(s.reports.background_waiting || {}).map(([k, n]) =>
+        [`Background (${k}), no warning`, n])]);
   }
 
   function showLogin(message) {

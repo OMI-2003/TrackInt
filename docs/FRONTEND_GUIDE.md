@@ -434,7 +434,9 @@ Evidence can also be linked directly: `POST /v1/incidents/{id}/evidence`
 **System health** – `GET /v1/admin/monitor?window=1h|24h|7d` returns live numbers and
 `warnings[{level: "warning"|"critical", text}]` (plain English; show them first, critical in
 red). Sections: `reports`, `processing`, `feeds[]`, `models[]`, `push`, `fast_alerts`,
-`reviews`. The backend also serves a simple built-in page at `/monitor` for the backend owner.
+`reviews`. `reports.waiting_review` counts community reports and official warnings; news and
+satellite items waiting are in `reports.background_waiting` (they never raise a warning). The
+backend also serves a simple built-in page at `/monitor` for the backend owner.
 
 
 | Call | Purpose |

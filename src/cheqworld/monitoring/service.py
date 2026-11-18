@@ -21,6 +21,11 @@ from cheqworld.sources.service import source_statuses
 
 WINDOWS = {"1h": timedelta(hours=1), "24h": timedelta(hours=24), "7d": timedelta(days=7)}
 OPEN = ("pending", "in_review", "needs_info")
+# Review backlog that should warn (Omar 18 Nov, B): people's reports and official warnings.
+# News and satellite items are counted separately, without a warning.
+IMPORTANT_SOURCES = ("user_report", "official_agency")
+BACKGROUND_NAMES = {"publisher": "news", "unverified_social": "news", "satellite": "satellite",
+                    "recognized_org": "other"}
 FEED_NAMES = {"sachet": "Official warnings (SACHET)", "nasa_firms": "Satellite fires (NASA)",
               "usgs_earthquakes": "Earthquakes (USGS)", "gdelt": "News (GDELT)"}
 
@@ -51,10 +56,23 @@ async def _reports(conn, settings, since, now) -> dict:
             r.c.source_type == "user_report", r.c.received_at >= since,
             mock_clause(r.c.is_mock, settings.mock_mode)).group_by(r.c.report_type))
     by_type = {k: n for k, n in rows}
-    waiting, oldest = (await conn.execute(select(func.count(), func.min(rt.c.created_at)).where(
-        rt.c.status.in_(OPEN), mock_clause(rt.c.is_mock, settings.mock_mode)))).one()
+    e = t.events
+    rows = await conn.execute(
+        select(r.c.source_type, func.count(), func.min(rt.c.created_at))
+        .select_from(rt.join(e, e.c.id == rt.c.event_id).join(r, r.c.id == e.c.raw_item_id))
+        .where(rt.c.status.in_(OPEN), mock_clause(rt.c.is_mock, settings.mock_mode))
+        .group_by(r.c.source_type))
+    waiting, oldest, background = 0, None, {}
+    for source_type, n, first in rows:
+        if source_type in IMPORTANT_SOURCES:
+            waiting += n
+            oldest = first if oldest is None or first < oldest else oldest
+        else:
+            name = BACKGROUND_NAMES.get(source_type, "other")
+            background[name] = background.get(name, 0) + n
     return {"total": sum(by_type.values()), "by_type": by_type, "waiting_review": waiting,
-            "oldest_waiting_min": _mins(now - oldest) if oldest else None}
+            "oldest_waiting_min": _mins(now - oldest) if oldest else None,
+            "background_waiting": background}
 
 
 async def _processing(conn, since) -> dict:
@@ -64,8 +82,10 @@ async def _processing(conn, since) -> dict:
                                                       func.max(took)).where(
         q.c.kind == "process_report", q.c.status == "succeeded",
         q.c.finished_at >= since))).one()
+    # Feed polls are left out (Omar 18 Nov, A): the feeds table already shows their failures.
     counts = {s: n for s, n in await conn.execute(
         select(q.c.status, func.count()).where(
+            q.c.kind != "poll_source",
             (q.c.status == "queued") | (q.c.updated_at >= since)).group_by(q.c.status))}
     return {"done": done, "avg_s": round(float(avg_s), 1) if avg_s is not None else None,
             "slowest_s": round(float(slowest), 1) if slowest is not None else None,
@@ -166,8 +186,12 @@ async def _warnings(conn, settings, snap, now) -> list[dict]:
     if urgent:
         add("warning", f"{urgent} urgent review(s) (a fast alert already went out) waiting "
                        "more than 15 min.")
-    old = (await conn.execute(select(func.count()).select_from(rt).where(
-        mock, rt.c.status.in_(OPEN), rt.c.created_at < now - timedelta(hours=1)))).scalar_one()
+    e, r = t.events, t.raw_items
+    old = (await conn.execute(
+        select(func.count()).select_from(
+            rt.join(e, e.c.id == rt.c.event_id).join(r, r.c.id == e.c.raw_item_id))
+        .where(mock, rt.c.status.in_(OPEN), rt.c.created_at < now - timedelta(hours=1),
+               r.c.source_type.in_(IMPORTANT_SOURCES)))).scalar_one()
     if old:
         add("warning", f"{old} report(s) waiting for review more than 1 hour.")
     for f in snap["feeds"]:
@@ -186,9 +210,10 @@ async def _warnings(conn, settings, snap, now) -> list[dict]:
     if p["enabled"] and total and (p["failed"] + p["partly_sent"]) / total > 0.2:
         add("warning", f"Push: {p['failed'] + p['partly_sent']} of {total} messages did not reach "
                        "every device.")
-    if snap["processing"]["dead"]:
-        add("warning", f"{snap['processing']['dead']} background job(s) gave up after all "
-                       "retries.")
+    lost = snap["processing"]["failed"] + snap["processing"]["dead"]
+    if lost:
+        add("warning", f"{lost} report or push job(s) failed and will not retry: a report may "
+                       "not reach moderators or a message may not be sent. See the worker log.")
     folder = Path(settings.media_dir)
     while not folder.exists() and folder != folder.parent:
         folder = folder.parent

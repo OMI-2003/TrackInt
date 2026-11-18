@@ -224,6 +224,10 @@ stops for his answer. Choices made on that approval:
   worker, silent or late feeds, urgent reviews waiting, push failure rate, jobs that gave up,
   low disk) and a built-in page `/monitor` (login on the page, token in memory only). No new
   tables, no outside service, Rs 0. Alerts by email/SMS to the owner: later.
+- After the review (Omar, 18 Nov): feed-poll failures are left out of "failed jobs" (the feeds
+  table shows them); a report or push job that fails for good is a warning; the 1-hour review
+  warning covers only community reports and official warnings (news and satellite are counted
+  separately, no warning). The page says "Cannot reach the server" when the API is down.
 
 ## Open items (need a decision or approval)
 
