@@ -94,6 +94,12 @@ class Settings(BaseSettings):
 
     osrm_url: str = ""
     fcm_enabled: bool = False
+    # Push notifications through Firebase (step 9C, approved 17 Nov 2026). The key file stays
+    # outside Git (Local-Tools/secrets); it is never logged or sent anywhere except to Google.
+    firebase_project_id: str = ""
+    firebase_credentials_file: Path | None = None
+    push_send_mock: bool = False         # MOCK alerts are not pushed unless this is true
+    push_strategy: str = "per_device"    # "topics" (approach B) is not built yet
     # Fast unverified alerts (approved 17 Nov 2026; config/alert_rules.yaml -> fast_alerts).
     # Off until Omar switches it on.
     fast_alerts_enabled: bool = False
@@ -111,6 +117,11 @@ class Settings(BaseSettings):
     @property
     def stt_model_path(self) -> Path:
         return self.stt_model_dir or (self.models_dir / "faster-whisper-large-v3-turbo")
+
+    @property
+    def firebase_credentials_path(self) -> Path:
+        return self.firebase_credentials_file or (
+            self.local_tools_dir / "secrets" / "firebase-service-account.json")
 
     @property
     def cors_origin_list(self) -> set[str]:

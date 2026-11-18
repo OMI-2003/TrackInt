@@ -424,7 +424,42 @@ notifications = Table(
     Column("message_body", Text, nullable=False),
     ts("created_at", nullable=False),
     Column("is_mock", Boolean, nullable=False, server_default=text("false")),
-    CheckConstraint("(incident_id IS NULL) <> (fast_alert_id IS NULL)", name="one_target"),
+    # One target, except TEST messages (cheqworld push-test), which have none.
+    CheckConstraint("(kind = 'test' AND incident_id IS NULL AND fast_alert_id IS NULL) OR "
+                    "((incident_id IS NULL) <> (fast_alert_id IS NULL))", name="one_target"),
+)
+
+# Devices signed up for push (step 9C). No name, no location: the Firebase token is the address
+# and the proof of ownership; districts decide what the device receives.
+push_subscriptions = Table(
+    "push_subscriptions", metadata,
+    Column("id", Text, primary_key=True),
+    Column("token", Text, nullable=False, unique=True),
+    Column("platform", Text, nullable=False),
+    text_array("districts"),
+    Column("language", Text, nullable=False, server_default=text("'both'")),
+    Column("sender_hash", Text),
+    ts("created_at", nullable=False),
+    ts("last_seen_at", nullable=False),
+    Column("failure_count", Integer, nullable=False, server_default=text("0")),
+    ts("disabled_at"),
+    Column("disabled_reason", Text),
+    CheckConstraint("platform IN ('web','android','ios')", name="platform"),
+    CheckConstraint("language IN ('en','hi','both')", name="language"),
+)
+Index("ix_push_subscriptions_districts", push_subscriptions.c.districts,
+      postgresql_using="gin")
+
+push_deliveries = Table(
+    "push_deliveries", metadata,
+    Column("notification_id", Text, ForeignKey("notifications.id", ondelete="CASCADE"),
+           primary_key=True),
+    Column("subscription_id", Text, ForeignKey("push_subscriptions.id", ondelete="CASCADE"),
+           primary_key=True),
+    Column("status", Text, nullable=False),
+    Column("error", Text),
+    ts("attempted_at", nullable=False),
+    CheckConstraint("status IN ('sent','failed','gone')", name="status"),
 )
 
 # ---------------------------------------------------------------- background work queue
