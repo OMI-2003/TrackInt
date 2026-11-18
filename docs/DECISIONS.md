@@ -197,6 +197,8 @@ stops for his answer. Choices made on that approval:
   setup errors never count against devices; sending happens with no database transaction open
   (results saved afterwards, a device removed meanwhile is skipped); same-device sign-ups are
   one database statement; database errors never log values such as device tokens.
+- Sign-up limit 200 changes per hour per internet address (Omar, 18 Nov; mobile users share
+  addresses); unchanged re-sign-ups are not counted.
 - The Firebase private key stays in `Local-Tools/secrets` on the server; MOCK alerts are not
   pushed unless `PUSH_SEND_MOCK=true`. Email and SMS are not in 9C (SMS: paid + DLT).
 - The frontend team plans Supabase (PostgreSQL + PostGIS) instead of MongoDB; push does not

@@ -15,7 +15,7 @@
 - Off by default: `FCM_ENABLED=false`; then notifications keep status `not_sent_channel_disabled` and no job sends anything.
 - Settings: `FIREBASE_PROJECT_ID=""`, `FIREBASE_CREDENTIALS_FILE` default `Local-Tools/secrets/firebase-service-account.json`, `PUSH_SEND_MOCK=false`, `PUSH_STRATEGY=per_device` (only value accepted now; `topics` → clear "not built yet" error at startup).
 - The key file is never read into logs, Git, API responses or the website. Tokens are never logged in full (first 8 characters only).
-- Sign-up needs no login; the token proves ownership. Platforms `web|android|ios`; districts = the 13 Uttarakhand districts or `"all"`; language `en|hi|both` (default `both`); token ≤ 4096 chars; ≤ 20 sign-up changes per hour per sender (keyed hash) → 429.
+- Sign-up needs no login; the token proves ownership. Platforms `web|android|ios`; districts = the 13 Uttarakhand districts or `"all"`; language `en|hi|both` (default `both`); token ≤ 4096 chars; ≤ 200 sign-up changes per hour per sender (keyed hash; raised from 20 by Omar 18 Nov; unchanged re-sign-ups not counted) → 429.
 - Unsubscribed rows are deleted immediately. Device gone (Firebase `UNREGISTERED` only; a plain 404 may be a wrong project id) → disabled at once; 5 device-caused failures (HTTP 400), counted once per message per device, → disabled. Outages and setup errors (401/403/404/429/5xx, network) never count against devices. (Changed after the branch review, 18 Nov.) Disabled rows and delivery rows older than 30 days are deleted hourly.
 - MOCK notifications are not sent unless `PUSH_SEND_MOCK=true`; then the title starts with `MOCK - TEST ONLY: `.
 - Message TTL: 1 h for `fast_alert*`, 6 h otherwise; urgency high. Coordinates rounded to 2 decimals.

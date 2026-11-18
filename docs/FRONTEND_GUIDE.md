@@ -454,7 +454,8 @@ store the server key.
    `["all"]` (`422` lists valid names). `language`: `en`, `hi` or `both`.
 3. Change: `PUT` same body (`404` if unknown); it also switches a device back on if the
    backend had paused it. Switch off: `DELETE` `{"token"}` → `204`.
-   Call `POST` again when Firebase gives a new token. `429` = too many changes (20/hour).
+   Call `POST` again when Firebase gives a new token. `429` = too many changes (200/hour per
+   internet address; re-sending unchanged settings is free).
 4. Messages are **data messages**; your service worker / page shows them. `data` (all strings):
 
 | Field | Meaning |

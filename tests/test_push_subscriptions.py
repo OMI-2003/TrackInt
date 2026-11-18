@@ -81,7 +81,8 @@ def test_token_not_echoed(ps):
     assert TOKEN not in res.text and "token" not in res.json()
 
 
-def test_too_many_changes_429(ps):
+def test_too_many_changes_429(ps, monkeypatch):
+    monkeypatch.setattr("cheqworld.api.routes_push.CHANGES_PER_HOUR", 20)
     with TestClient(create_app(ps)) as client:
         codes = [client.post(URL, json=body(language=["en", "hi"][n % 2]),
                              headers={"X-Forwarded-For": "10.9.9.9"}).status_code
@@ -97,3 +98,20 @@ def test_long_token_and_bad_platform_rejected(ps):
         assert client.post(URL, json=body(token="t" * 4097)).status_code == 422
         assert client.post(URL, json=body(platform="fax")).status_code == 422
         assert client.post(URL, json=body(districts=[])).status_code == 422
+
+
+def test_limit_is_200_per_hour():
+    """Raised from 20 (Omar, 18 Nov): many mobile users in India share one internet address."""
+    from cheqworld.api import routes_push
+    assert routes_push.CHANGES_PER_HOUR == 200
+
+
+def test_unchanged_sign_up_not_counted(ps, monkeypatch):
+    monkeypatch.setattr("cheqworld.api.routes_push.CHANGES_PER_HOUR", 3)
+    ip = {"X-Forwarded-For": "10.7.7.7"}
+    with TestClient(create_app(ps)) as client:
+        same = [client.post(URL, json=body(), headers=ip).status_code for _ in range(6)]
+        changes = [client.post(URL, json=body(language=lang), headers=ip).status_code
+                   for lang in ("en", "hi", "en")]
+    assert same == [201, 200, 200, 200, 200, 200]          # repeats are free
+    assert changes == [200, 200, 429]                       # 1 sign-up + 2 changes = 3

@@ -27,7 +27,10 @@ from cheqworld.schemas.common import new_id
 router = APIRouter(prefix="/v1", tags=["push"])
 
 ALL = "all"
-CHANGES_PER_HOUR = 20
+# Per sender (keyed hash of the internet address). 200, not 20 (Omar, 18 Nov 2026): many mobile
+# users in India share one address, and in a disaster many sign up at once. Re-sending the same
+# settings (e.g. on every page load) is not counted.
+CHANGES_PER_HOUR = 200
 LIMIT_MESSAGE = ("Too many alert sign-up changes from this connection. Please try again in an "
                  "hour.")
 
@@ -82,7 +85,14 @@ async def subscribe(body: PushSubscriptionIn, request: Request, response: Respon
     ps = t.push_subscriptions
     async with ctx.engine.begin() as conn:
         districts = await _valid_districts(conn, body.districts)
-        await _limit(conn, sender, "saved", now)
+        current = (await conn.execute(select(
+            ps.c.platform, ps.c.districts, ps.c.language, ps.c.disabled_at)
+            .where(ps.c.token == body.token))).first()
+        unchanged = current is not None and current.disabled_at is None and (
+            current.platform, list(current.districts), current.language) == (
+            body.platform, districts, body.language)
+        if not unchanged:
+            await _limit(conn, sender, "saved", now)
         values = {"platform": body.platform, "districts": districts, "language": body.language,
                   "sender_hash": sender, "last_seen_at": now, "failure_count": 0,
                   "disabled_at": None, "disabled_reason": None}
