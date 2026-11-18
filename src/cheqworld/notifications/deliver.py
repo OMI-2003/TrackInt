@@ -183,4 +183,3 @@ async def cleanup_push(conn: Conn, now: datetime) -> dict[str, int]:
         ps.c.disabled_at.isnot(None), ps.c.disabled_at < cutoff))).rowcount
     deliveries = (await conn.execute(delete(pd).where(pd.c.attempted_at < cutoff))).rowcount
     return {"devices_deleted": devices, "deliveries_deleted": deliveries}
-

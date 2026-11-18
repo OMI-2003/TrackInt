@@ -54,6 +54,9 @@ def migration_head() -> str | None:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    if settings.push_strategy != "per_device":
+        raise ValueError(f"PUSH_STRATEGY={settings.push_strategy!r}: only 'per_device' is built. "
+                         "Firebase topics (approach B) is not built yet.")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

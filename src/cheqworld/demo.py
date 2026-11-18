@@ -328,6 +328,7 @@ async def _database_checks(settings: Settings) -> list[Check]:
                                                f"{q['counts'].get('failed', 0)} failed, "
                                                f"{q['counts'].get('dead', 0)} gave up"))
         out.extend(_feed_checks(settings, sources))
+        out.append(await _push_check(settings, engine))
         out.append(Check(INFO, "Sample (MOCK) data",
                          f"{mock['raw_items']} reports, {mock['incidents']} incidents"
                          if mock["raw_items"] else
@@ -335,6 +336,29 @@ async def _database_checks(settings: Settings) -> list[Check]:
         return out
     finally:
         await engine.dispose()
+
+
+async def _push_check(settings: Settings, engine) -> Check:
+    """Push (Firebase): off, working (with the number of signed-up devices) or misconfigured.
+    Only says whether the key file exists; never reads or prints it."""
+    from sqlalchemy import func, select
+
+    from cheqworld.db import tables as t
+
+    name = "Push (Firebase)"
+    if not settings.fcm_enabled:
+        return Check(INFO, name, "switched off (FCM_ENABLED)")
+    if not settings.firebase_project_id:
+        return Check(FAIL, name, "FCM_ENABLED is on but FIREBASE_PROJECT_ID is empty")
+    if not settings.firebase_credentials_path.is_file():
+        return Check(FAIL, name, "FCM_ENABLED is on but the key file is missing in "
+                                 "Local-Tools/secrets (docs/SETUP.md)")
+    ps = t.push_subscriptions
+    async with engine.connect() as conn:
+        devices = (await conn.execute(select(func.count()).select_from(ps).where(
+            ps.c.disabled_at.is_(None)))).scalar_one()
+    return Check(OK, name, f"on, project {settings.firebase_project_id}, {devices} device(s) "
+                           "signed up")
 
 
 def _ago(delta) -> str:
