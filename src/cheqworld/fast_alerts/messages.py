@@ -33,3 +33,15 @@ def feed_label(rules: AlertRules, *, count: int, hours: int) -> str:
     if hours >= rules.fast_alerts["unconfirmed_after_hours"]:
         return text(rules, "feed_label_stale", hours=hours)
     return text(rules, "feed_label", count=count)
+
+
+def parts(rules: AlertRules, kind: str, *, hazard: str, place: str | None,
+          count: int) -> dict[str, str]:
+    """English and Hindi title/body separately (push lets each device choose a language)."""
+    values = {**hazard_names(rules, hazard), "place": place or "your area", "count": count}
+    out = {}
+    for field in ("title", "body"):
+        t = rules.fast_alerts["texts"][f"{kind}_{field}"]
+        out[f"{field}_en"] = t["en"].format(**values)
+        out[f"{field}_hi"] = t["hi"].format(**values)
+    return out

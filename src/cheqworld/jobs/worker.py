@@ -32,8 +32,10 @@ def default_handlers() -> dict[str, Handler]:
     """kind -> handler for every kind of background work (imported here to avoid import loops)."""
     from cheqworld.ingestion.report_job import PROCESS_REPORT, process_report_job
     from cheqworld.jobs.scheduler import POLL_SOURCE, poll_source_job
+    from cheqworld.notifications.deliver import SEND_NOTIFICATION, deliver_job
 
-    return {PROCESS_REPORT: process_report_job, POLL_SOURCE: poll_source_job}
+    return {PROCESS_REPORT: process_report_job, POLL_SOURCE: poll_source_job,
+            SEND_NOTIFICATION: deliver_job}
 
 
 async def _schedule_polls(ctx: PipelineContext) -> None:

@@ -120,10 +120,14 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
 
 async def record_message(conn: Conn, alert_id: str, kind: str, title: str, body: str,
                          is_mock: bool) -> None:
+    from cheqworld.notifications.deliver import queue_delivery
+
+    notification_id = new_id()
     await conn.execute(t.notifications.insert().values(
-        id=new_id(), fast_alert_id=alert_id, kind=kind, channel=CHANNEL,
+        id=notification_id, fast_alert_id=alert_id, kind=kind, channel=CHANNEL,
         status=delivery_status(is_mock), message_title=title[:300], message_body=body,
         created_at=utcnow(), is_mock=is_mock))
+    await queue_delivery(conn, notification_id)  # the worker sends it (step 9C)
 
 
 async def _hazard(conn: Conn, settings: Settings, cfg: dict,

@@ -1,0 +1,186 @@
+"""Deliver recorded notifications to signed-up devices (step 9C, approach A: per device).
+
+Recording a notification queues a `send_notification` job in the same transaction; the worker
+sends it, so a slow or failing push service never blocks reports or moderator actions. Each
+device gets a message once; results are stored per device; a retry re-sends only to devices
+that failed. Devices that no longer exist, or fail 5 times in a row, are switched off.
+
+Path to approach B (Firebase topics, for very many users): `recipients` is the only place that
+decides who receives a message; PUSH_STRATEGY selects it. Only "per_device" is built.
+"""
+
+import asyncio
+import logging
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import delete, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from cheqworld.config import Settings
+from cheqworld.config_files import load_alert_rules
+from cheqworld.core.timeutil import utcnow
+from cheqworld.db import Conn
+from cheqworld.db import tables as t
+from cheqworld.fast_alerts import messages
+from cheqworld.jobs import queue
+from cheqworld.notifications.push import PushMessage, fcm_payload, get_sender
+
+log = logging.getLogger(__name__)
+
+SEND_NOTIFICATION = "send_notification"
+ALL = "all"
+MAX_FAILURES = 5
+PARALLEL = 10
+RETENTION_DAYS = 30
+
+
+class DeliveryIncomplete(Exception):
+    """Some devices failed for a temporary reason: the job is retried for them only."""
+
+
+async def queue_delivery(conn: Conn, notification_id: str, district: str | None = None) -> None:
+    payload: dict[str, Any] = {"notification_id": notification_id}
+    if district:
+        payload["district"] = district
+    await queue.enqueue(conn, SEND_NOTIFICATION, payload=payload)
+
+
+async def recipients(conn: Conn, settings: Settings, district: str | None) -> list[dict]:
+    """Enabled devices signed up for the district or for "all" (one row per device)."""
+    if settings.push_strategy != "per_device":
+        raise RuntimeError("PUSH_STRATEGY=topics (approach B) is not built yet.")
+    ps = t.push_subscriptions
+    wanted = [ALL, district] if district else [ALL]
+    rows = await conn.execute(select(ps).where(ps.c.disabled_at.is_(None),
+                                               ps.c.districts.overlap(wanted)))
+    return [dict(r) for r in rows.mappings()]
+
+
+async def message_for(conn: Conn, settings: Settings, row: dict,
+                      district_hint: str | None = None) -> PushMessage:
+    kind = row["kind"]
+    if row["fast_alert_id"]:
+        from cheqworld.fast_alerts.display import coarse
+        from cheqworld.fast_alerts.gate import people_count
+
+        fa = (await conn.execute(select(t.fast_alerts).where(
+            t.fast_alerts.c.id == row["fast_alert_id"]))).mappings().one()
+        rules = load_alert_rules(settings.config_dir)
+        which = {"fast_alert": "alert", "fast_alert_confirmed": "confirmed",
+                 "fast_alert_cancelled": "cancelled"}[kind]
+        text = messages.parts(rules, which, hazard=fa["hazard"], place=fa["place_name"],
+                              count=await people_count(conn, fa["id"]))
+        lon, lat = coarse(fa["location"])["coordinates"]
+        return PushMessage(kind=kind, ref_id=fa["id"], label=text["title_en"],
+                           district=fa["district"], lat=lat, lon=lon, radius_m=fa["radius_m"],
+                           url=f"/alerts/{fa['id']}", is_mock=row["is_mock"], **text)
+    if row["incident_id"]:
+        from cheqworld.risk.service import district_at
+
+        inc = (await conn.execute(select(t.incidents).where(
+            t.incidents.c.id == row["incident_id"]))).mappings().one()
+        point = inc["location"]
+        lat = lon = district = None
+        if point:
+            lon, lat = point["coordinates"]
+            district = await district_at(conn, lat, lon)
+        return PushMessage(kind="incident", ref_id=inc["id"], title_en=row["message_title"],
+                           title_hi=row["message_title"], body_en=row["message_body"],
+                           body_hi=row["message_body"], label=inc["publish_label"] or "",
+                           district=district, lat=lat, lon=lon, radius_m=None,
+                           url=f"/incidents/{inc['id']}", is_mock=row["is_mock"])
+    return PushMessage(kind=kind, ref_id=None, title_en=row["message_title"],
+                       title_hi=row["message_title"], body_en=row["message_body"],
+                       body_hi=row["message_body"], label="TEST", district=district_hint,
+                       lat=None, lon=None, radius_m=None, url="/", is_mock=row["is_mock"])
+
+
+async def deliver_now(conn: Conn, settings: Settings, notification_id: str, sender,
+                      district_hint: str | None = None) -> str:
+    """Send one notification to its devices; returns the notification's new status."""
+    n = t.notifications
+    row = (await conn.execute(select(n).where(n.c.id == notification_id))).mappings().first()
+    if row is None:
+        return "gone"
+    row = dict(row)
+    if row["is_mock"] and not settings.push_send_mock:
+        return row["status"]
+    msg = await message_for(conn, settings, row, district_hint)
+    pd = t.push_deliveries
+    done = set((await conn.execute(select(pd.c.subscription_id).where(
+        pd.c.notification_id == notification_id, pd.c.status == "sent"))).scalars())
+    targets = [r for r in await recipients(conn, settings, msg.district) if r["id"] not in done]
+    if not targets and not done:
+        await conn.execute(update(n).where(n.c.id == notification_id)
+                           .values(status="no_recipients"))
+        return "no_recipients"
+
+    limit = asyncio.Semaphore(PARALLEL)
+
+    async def one(sub):
+        async with limit:
+            return sub, await sender.send(sub["token"],
+                                          fcm_payload(msg, sub["token"], sub["language"]))
+
+    results = await asyncio.gather(*(one(s) for s in targets))
+    now = utcnow()
+    ps = t.push_subscriptions
+    for sub, res in results:
+        await conn.execute(pg_insert(pd).values(
+            notification_id=notification_id, subscription_id=sub["id"], status=res.status,
+            error=res.error, attempted_at=now).on_conflict_do_update(
+            index_elements=[pd.c.notification_id, pd.c.subscription_id],
+            set_={"status": res.status, "error": res.error, "attempted_at": now}))
+        if res.status == "sent":
+            await conn.execute(update(ps).where(ps.c.id == sub["id"]).values(failure_count=0))
+        elif res.status == "gone":
+            await conn.execute(update(ps).where(ps.c.id == sub["id"]).values(
+                disabled_at=now, disabled_reason="gone"))
+        else:
+            failures = sub["failure_count"] + 1
+            await conn.execute(update(ps).where(ps.c.id == sub["id"]).values(
+                failure_count=failures,
+                **({"disabled_at": now, "disabled_reason": "failures"}
+                   if failures >= MAX_FAILURES else {})))
+    sent = len(done) + sum(r.status == "sent" for _, r in results)
+    total = len(done) + len(results)
+    status = "sent" if sent == total else ("partly_sent" if sent else "failed")
+    await conn.execute(update(n).where(n.c.id == notification_id).values(status=status))
+    return status
+
+
+async def deliver_job(ctx, job: dict) -> None:
+    payload = job.get("payload") or {}
+    sender = get_sender(ctx.settings)
+    if sender is None:
+        return  # push off or not configured: the notification keeps its honest status
+    try:
+        async with ctx.engine.begin() as conn:
+            status = await deliver_now(conn, ctx.settings, payload["notification_id"], sender,
+                                       payload.get("district"))
+            retry = status in ("partly_sent", "failed") and await _retryable(
+                conn, payload["notification_id"])
+    finally:
+        await sender.aclose()
+    if retry:
+        raise DeliveryIncomplete(f"push {status}: some devices failed; retrying those only")
+
+
+async def _retryable(conn: Conn, notification_id: str) -> bool:
+    pd, ps = t.push_deliveries, t.push_subscriptions
+    return (await conn.execute(select(pd.c.subscription_id).join(
+        ps, ps.c.id == pd.c.subscription_id).where(
+        pd.c.notification_id == notification_id, pd.c.status == "failed",
+        ps.c.disabled_at.is_(None)).limit(1))).first() is not None
+
+
+async def cleanup_push(conn: Conn, now: datetime) -> dict[str, int]:
+    """Privacy: switched-off devices and delivery records older than 30 days are deleted."""
+    cutoff = now - timedelta(days=RETENTION_DAYS)
+    ps, pd = t.push_subscriptions, t.push_deliveries
+    devices = (await conn.execute(delete(ps).where(
+        ps.c.disabled_at.isnot(None), ps.c.disabled_at < cutoff))).rowcount
+    deliveries = (await conn.execute(delete(pd).where(pd.c.attempted_at < cutoff))).rowcount
+    return {"devices_deleted": devices, "deliveries_deleted": deliveries}
+

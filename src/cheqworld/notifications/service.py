@@ -18,4 +18,7 @@ async def notify_incident(conn: Conn, incident: Incident, change_kind: str) -> N
     record = NotificationRecord(incident_id=incident.id, channel="fcm_web_push", status=status,
                                 message_title=title, message_body=body, is_mock=incident.is_mock)
     await repo.insert_notification(conn, record)
+    from cheqworld.notifications.deliver import queue_delivery
+
+    await queue_delivery(conn, record.id)  # the worker sends it to the district's devices
     return record

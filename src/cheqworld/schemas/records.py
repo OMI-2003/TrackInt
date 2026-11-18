@@ -280,7 +280,8 @@ class JobRecord(Doc):
 class NotificationRecord(Doc):
     incident_id: str
     channel: str
-    status: Literal["sent", "not_sent_channel_disabled", "mock_logged", "failed"]
+    status: Literal["sent", "partly_sent", "failed", "no_recipients",
+                    "not_sent_channel_disabled", "mock_logged"]
     message_title: str
     message_body: str
     created_at: datetime = Field(default_factory=utcnow)
