@@ -10,13 +10,17 @@ from cheqworld.schemas.common import GeoPoint
 SETTLEMENTS = ("city", "town", "village", "hamlet", "suburb", "locality")
 
 
-async def nearest_place(conn: Conn, point: GeoPoint, max_m: float = 10_000) -> str | None:
-    """Name of the nearest settlement within max_m (real map data before MOCK towns)."""
+async def nearest_place(conn: Conn, point: GeoPoint, max_m: float = 10_000,
+                        include_mock: bool = False) -> str | None:
+    """Name of the nearest settlement within max_m. MOCK towns only for MOCK items (a real
+    incident never gets a fictional place name); real map data first."""
     p = t.places
     here = geog_point(point.lat, point.lon)
+    real_only = [] if include_mock else [p.c.is_mock.is_(False)]
     return (await conn.execute(
         select(p.c.name)
-        .where(p.c.kind.in_(SETTLEMENTS), func.ST_DWithin(p.c.location, here, max_m))
+        .where(p.c.kind.in_(SETTLEMENTS), func.ST_DWithin(p.c.location, here, max_m),
+               *real_only)
         .order_by(p.c.is_mock, func.ST_Distance(p.c.location, here))
         .limit(1))).scalar_one_or_none()
 

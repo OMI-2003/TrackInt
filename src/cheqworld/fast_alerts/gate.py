@@ -101,7 +101,7 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
                            district_this_hour=in_district)
         return None
 
-    place = await nearest_place(conn, loc.point) or loc.district
+    place = await nearest_place(conn, loc.point, include_mock=event.is_mock) or loc.district
     alert_id = new_id()
     await conn.execute(fa.insert().values(
         id=alert_id, hazard=hazard, trigger_rule=rule, district=loc.district,

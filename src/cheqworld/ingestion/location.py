@@ -29,6 +29,7 @@ def match_places(text: str, places: list[dict],
     lowered = nfc(text).casefold()
     found: dict[str, PlaceCandidate] = {}
     kinds: dict[str, str | None] = {}
+    matched: dict[str, str] = {}
     for place in places:
         for name in (nfc(n) for n in place.get("names_lower", [])):
             if len(name) < 3 or (rules and name.casefold() in rules.ignore):
@@ -45,7 +46,13 @@ def match_places(text: str, places: list[dict],
                     district=place.get("district"),
                 )
                 kinds[place["id"]] = place.get("kind")
+                matched[place["id"]] = name
                 break
+    # Longest name wins: "Pauri" found only inside "Har ki Pauri" is not a separate place.
+    for pid, name in list(matched.items()):
+        if any(name != other and name in other for other in matched.values()):
+            found.pop(pid)
+            kinds.pop(pid)
     big_districts = {found[pid].district for pid, k in kinds.items() if rules and k in
                      rules.big_kinds}
     if big_districts:

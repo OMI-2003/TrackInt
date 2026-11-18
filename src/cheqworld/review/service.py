@@ -143,7 +143,7 @@ async def decide(
             place_name = near[0][1] if near and near[0][0] <= 10_000 else None
         if place_name is None and location is not None:
             # Phone-GPS reports name no place: use the nearest settlement (within 10 km).
-            place_name = await nearest_place(conn, location)
+            place_name = await nearest_place(conn, location, include_mock=event.is_mock)
         incident = Incident(
             title=title or (event.text.cleaned[:120] or "Untitled incident"),
             categories=final_categories,

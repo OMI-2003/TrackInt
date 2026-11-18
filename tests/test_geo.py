@@ -153,3 +153,12 @@ def test_more_everyday_words_ignored():
     assert names("Road closed near the ghat", [road_closed]) == []
     assert names("Ghar gira, bahut barish", [gira]) == []
     assert names("Nala overflowing near school", [nala]) == []
+
+
+def test_longest_name_wins():
+    """'Har ki Pauri' (a ghat in Haridwar) must not also match the town Pauri, 62 km away."""
+    har_ki_pauri = _p("hkp", "Har Ki Pauri", "suburb", 29.956, 78.171, district="Haridwar")
+    pauri = _p("pa", "Pauri", "town", 30.152, 78.78, district="Pauri Garhwal")
+    haridwar = _p("hw", "Haridwar", "town", 29.945, 78.164, district="Haridwar")
+    assert names("Crowd at Har ki Pauri ghat, Haridwar",
+                 [har_ki_pauri, pauri, haridwar]) == ["Har Ki Pauri", "Haridwar"]

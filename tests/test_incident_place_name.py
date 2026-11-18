@@ -75,3 +75,16 @@ def test_place_name_follows_the_moderators_location(settings, lat, lon, expected
             "confirmed_categories": ["other"], "location_lat": lat,
             "location_lon": lon}).json()["incident_id"]
         assert client.get(f"/v1/incidents/{inc}", headers=MOD).json()["place_name"] == expected
+
+
+def test_real_incident_never_gets_mock_name(settings):
+    from cheqworld.schemas.common import GeoPoint as GP
+    from cheqworld.schemas.records import Place
+
+    mock_town = Place(place_key="mock:Fake", name="MOCK Fake Town", names_lower=["mock fake town"],
+                      kind="town", location=GP.from_latlon(30.56, 79.57), district="Chamoli",
+                      source=place(1, "x", "town", 0, 0, "x").source, is_mock=True)
+    asyncio.run(run(settings, lambda c: repo.upsert_places(c, [mock_town])))
+    inc = incident_from(settings, {"text": "Landslide on the road", "lat": "30.56",
+                                   "lon": "79.57", "accuracy_m": "20"})
+    assert inc["place_name"] is None
