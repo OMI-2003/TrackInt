@@ -615,6 +615,23 @@
               "default": 50,
               "title": "Limit"
             }
+          },
+          {
+            "name": "mock",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "include",
+                "only",
+                "exclude"
+              ],
+              "type": "string",
+              "description": "include | only | exclude MOCK items",
+              "default": "include",
+              "title": "Mock"
+            },
+            "description": "include | only | exclude MOCK items"
           }
         ],
         "responses": {
@@ -817,6 +834,23 @@
               "title": "Decided By"
             },
             "description": "e.g. 'system' for auto-closed tasks"
+          },
+          {
+            "name": "mock",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "include",
+                "only",
+                "exclude"
+              ],
+              "type": "string",
+              "description": "include | only | exclude MOCK (demo) items; MOCK is never shown when MOCK_MODE=false",
+              "default": "include",
+              "title": "Mock"
+            },
+            "description": "include | only | exclude MOCK (demo) items; MOCK is never shown when MOCK_MODE=false"
           }
         ],
         "responses": {

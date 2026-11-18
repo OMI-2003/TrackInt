@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import case, exists, select
+from sqlalchemy import case, exists, select, true
 
 from cheqworld.api.deps import DB, Rules, SettingsDep
 from cheqworld.auth import Actor, AdminActor, ModeratorActor
@@ -28,6 +28,19 @@ def _http(exc: Exception) -> HTTPException:
 
 # ---------- Events ----------
 
+MockFilter = Literal["include", "only", "exclude"]
+MOCK_HELP = "include | only | exclude MOCK (demo) items; MOCK is never shown when MOCK_MODE=false"
+
+
+def mock_filter(column, mock: str):
+    """Moderator choice to see demo (MOCK) items only, real items only, or both."""
+    if mock == "only":
+        return column.is_(True)
+    if mock == "exclude":
+        return column.is_(False)
+    return true()
+
+
 @router.get("/events", summary="List normalised events (moderator)")
 async def list_events(
     engine: DB, settings: SettingsDep, actor: Actor = ModeratorActor,
@@ -36,9 +49,11 @@ async def list_events(
     source_id: str | None = None,
     category: str | None = None,
     limit: int = Query(50, le=500),
+    mock: MockFilter = Query("include", description="include | only | exclude MOCK items"),
 ):
     e = t.events
-    q = repo.events_select().where(mock_clause(e.c.is_mock, settings.mock_mode))
+    q = repo.events_select().where(mock_clause(e.c.is_mock, settings.mock_mode),
+                                   mock_filter(e.c.is_mock, mock))
     if timing:
         q = q.where(e.c.timing_classification == timing.value)
     if review_required is not None:
@@ -90,10 +105,12 @@ async def list_tasks(engine: DB, settings: SettingsDep, actor: Actor = Moderator
                      grouped: bool = Query(False, description="One card per bundle of reports "
                                            "about possibly the same event"),
                      decided_by: str | None = Query(None, description="e.g. 'system' for "
-                                                    "auto-closed tasks")):
+                                                    "auto-closed tasks"),
+                     mock: MockFilter = Query("include", description=MOCK_HELP)):
     rt = t.review_tasks
     priority_order = case(queue_tools.PRIORITY_ORDER, value=rt.c.priority, else_=2)
-    q = select(rt).where(mock_clause(rt.c.is_mock, settings.mock_mode))
+    q = select(rt).where(mock_clause(rt.c.is_mock, settings.mock_mode),
+                         mock_filter(rt.c.is_mock, mock))
     if status:
         q = q.where(rt.c.status == status.value)
     if decided_by:

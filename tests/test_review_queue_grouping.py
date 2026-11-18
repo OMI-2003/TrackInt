@@ -136,3 +136,38 @@ def test_filter_decided_by_system(fa):
     close_noise(fa, utcnow() + timedelta(minutes=1))
     done = tasks(fa, status="done", decided_by="system")
     assert [t["id"] for t in done] == [task_id(fa, spam)]
+
+
+def _one_real_one_mock(s) -> tuple[str, str]:
+    real = report(s, "Landslide blocks the road", lat=30.1, lon=79.1, ip="10.0.0.1", timing=None)
+    mock = report(s, "Flood near the bridge", lat=30.9, lon=79.9, ip="10.0.0.2", timing=None)
+    eid = event_id_for(s, mock)
+
+    async def make_mock(conn):
+        await conn.execute(text(f"UPDATE events SET is_mock = true WHERE id = '{eid}'"))
+        await conn.execute(text(f"UPDATE review_tasks SET is_mock = true WHERE event_id = '{eid}'"))
+    asyncio.run(run(s, make_mock))
+    return task_id(s, real), task_id(s, mock)
+
+
+def _event_ids(s, **params):
+    with TestClient(create_app(s)) as client:
+        return {e["id"] for e in client.get("/v1/events", headers=MOD, params=params).json()}
+
+
+def test_mock_filter_only_and_exclude(settings):
+    s = settings.model_copy(update={"mock_mode": True})
+    real, mock = _one_real_one_mock(s)
+    assert {t["id"] for t in tasks(s)} == {real, mock}
+    assert [t["id"] for t in tasks(s, mock="only")] == [mock]
+    assert [t["id"] for t in tasks(s, mock="exclude")] == [real]
+    assert len(_event_ids(s, mock="only")) == 1 and len(_event_ids(s, mock="exclude")) == 1
+    with TestClient(create_app(s)) as client:
+        assert client.get("/v1/review/tasks", headers=MOD,
+                          params={"mock": "maybe"}).status_code == 422
+
+
+def test_mock_only_without_mock_mode_is_empty(settings):
+    _one_real_one_mock(settings)                       # settings: MOCK_MODE=false
+    assert tasks(settings, mock="only") == []
+    assert _event_ids(settings, mock="only") == set()

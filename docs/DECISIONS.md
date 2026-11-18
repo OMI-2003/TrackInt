@@ -204,6 +204,15 @@ stops for his answer. Choices made on that approval:
 - The frontend team plans Supabase (PostgreSQL + PostGIS) instead of MongoDB; push does not
   depend on it. Hosting decision (Supabase or other) is for step 10.
 
+## Four small fixes (approved by Omar 18 Nov 2026)
+
+- Place matching: everyday words that are also tiny OSM place names (rain, band, ghat, gaya, mat,
+  main, top, temple, khet, dhar, tal and Hindi equivalents) are never matched on their own;
+  when a city or town is named, smaller places that also matched are dropped
+  (`config/places.yaml`).
+- Source notes updated; incidents from GPS reports get the nearest place name; moderation
+  lists get `mock=include|only|exclude`.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email not yet sent); IMD

@@ -353,6 +353,8 @@ needs confirming or cancelling), then `high`, `normal`, `low`; then oldest.
 - `decided_by=system` (with `status=done`): tasks closed automatically as low-priority noise
   (`decision_notes: "auto-closed: low priority"`). `POST /v1/review/tasks/{task_id}/reopen`
   puts one back in the queue.
+- `mock=only` / `mock=exclude` (default `include`) on the queue and on `GET /v1/events`: show only
+  demo (MOCK) items or only real ones. MOCK items never appear when the backend's MOCK_MODE is off.
 ```json
 [
   {"id": "3daf1746c2fc4fdcb613715be908228f", "event_id": "974ddd15c99d43e3801dd1df5dba2025",
