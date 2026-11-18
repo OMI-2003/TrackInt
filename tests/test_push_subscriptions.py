@@ -117,8 +117,9 @@ def test_unchanged_sign_up_not_counted(ps, monkeypatch):
     assert changes == [200, 200, 429]                       # 1 sign-up + 2 changes = 3
 
 
-def test_blocked_sender_cannot_sign_up(ps):
-    """A sender the admin blocked gets the same polite 'please wait' as a busy one."""
+def test_blocked_sender_can_still_get_alerts(ps):
+    """Omar, 18 Nov (option a): blocking stops a spammer SENDING REPORTS, but nobody loses safety
+    alerts - many mobile users share one internet address with the blocked person."""
     from datetime import timedelta
 
     from cheqworld import intake
@@ -133,10 +134,10 @@ def test_blocked_sender_cannot_sign_up(ps):
     asyncio.run(run(ps, block))
     with TestClient(create_app(ps)) as client:
         res = client.post(URL, json=body(), headers={"X-Forwarded-For": "10.6.6.6"})
-        ok = client.post(URL, json=body(token=TOKEN + "x"), headers={"X-Forwarded-For": "10.5.5.5"})
-    assert res.status_code == 429 and "Please try again" in res.json()["detail"]
-    assert "block" not in res.json()["detail"].lower()
-    assert ok.status_code == 201
+        report = client.post("/v1/reports", data={"report_type": "text", "text": "spam again"},
+                             headers={"X-Forwarded-For": "10.6.6.6"})
+    assert res.status_code == 201
+    assert report.status_code == 429                           # reports stay blocked
 
 
 def test_cleanup_forgets_old_sign_up_senders(ps):

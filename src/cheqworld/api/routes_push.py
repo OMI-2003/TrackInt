@@ -1,9 +1,11 @@
 """Sign a device up for push alerts (step 9C, approved by Omar 17 Nov 2026).
 
-Public, no login: anyone may get safety warnings. The Firebase token is the device's address
-and the proof of ownership (only someone holding it can change or delete the sign-up). No
-name and no location are stored; districts decide what the device receives. Switching off
-deletes the row at once. Changes are limited per sender (keyed hash, like reports).
+Public, no login: anyone may get safety warnings - even from an internet address that is
+blocked for sending reports (Omar, 18 Nov 2026: many mobile users share one address).
+The Firebase token is the device's address and the proof of ownership (only someone holding
+it can change or delete the sign-up). No name and no location are stored; districts decide
+what the device receives. Switching off deletes the row at once. Changes are limited per
+sender (keyed hash, like reports).
 """
 
 from datetime import timedelta
@@ -64,17 +66,6 @@ async def _valid_districts(conn: Conn, districts: list[str]) -> list[str]:
     return [ALL] if ALL in wanted else wanted
 
 
-async def _blocked(conn: Conn, sender: str, now) -> None:
-    """A blocked sender gets the same polite wait message as reports (no 'blocked' leak)."""
-    b = t.blocked_senders
-    until = (await conn.execute(select(b.c.blocked_until).where(
-        b.c.sender_hash == sender, b.c.blocked_until > now))).scalar_one_or_none()
-    if until is not None:
-        wait = min(int((until - now).total_seconds()), 24 * 3600)
-        raise HTTPException(429, intake.WAIT_MESSAGE.format(minutes=max(1, wait // 60)),
-                            headers={"Retry-After": str(wait)})
-
-
 async def _limit(conn: Conn, sender: str, action: str, now) -> None:
     a = t.audit_log
     changes = (await conn.execute(select(func.count()).select_from(a).where(
@@ -95,7 +86,6 @@ async def subscribe(body: PushSubscriptionIn, request: Request, response: Respon
     now, sender = utcnow(), _sender(request, ctx)
     ps = t.push_subscriptions
     async with ctx.engine.begin() as conn:
-        await _blocked(conn, sender, now)
         districts = await _valid_districts(conn, body.districts)
         current = (await conn.execute(select(
             ps.c.platform, ps.c.districts, ps.c.language, ps.c.disabled_at)
@@ -123,7 +113,6 @@ async def change(body: PushSubscriptionIn, request: Request, ctx: Ctx):
     now, sender = utcnow(), _sender(request, ctx)
     ps = t.push_subscriptions
     async with ctx.engine.begin() as conn:
-        await _blocked(conn, sender, now)
         districts = await _valid_districts(conn, body.districts)
         row = (await conn.execute(update(ps).where(ps.c.token == body.token).values(
             platform=body.platform, districts=districts, language=body.language,
