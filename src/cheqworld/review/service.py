@@ -32,6 +32,7 @@ from cheqworld.fast_alerts.followup import (
     on_incident_closed,
     on_incident_published,
 )
+from cheqworld.fast_alerts.places import nearest_place
 from cheqworld.fast_alerts.queue_tools import related_task_ids
 from cheqworld.notifications.service import notify_incident
 from cheqworld.review.lifecycle import TransitionError, check_transition
@@ -131,12 +132,16 @@ async def decide(
         if final_timing == EventTiming.UNCLEAR:
             raise Conflict("Set timing_override (PRE/LIVE/POST) before creating an incident.")
         location = location_override or event.location.point
+        place_name = event.location.candidates[0].name if event.location.candidates else None
+        if place_name is None and location is not None:
+            # Phone-GPS reports name no place: use the nearest settlement (within 10 km).
+            place_name = await nearest_place(conn, location)
         incident = Incident(
             title=title or (event.text.cleaned[:120] or "Untitled incident"),
             categories=final_categories,
             timing=final_timing,
             location=location,
-            place_name=event.location.candidates[0].name if event.location.candidates else None,
+            place_name=place_name,
             state=LifecycleState.PRELIMINARY,
             evidence=[EvidenceLink(event_id=event.id, stance="supports",
                                    independent=event.duplicate.independent,
