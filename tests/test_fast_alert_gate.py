@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from cheqworld.config_files import load_alert_rules
+from cheqworld.db import create_engine
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts import gate
 from cheqworld.main import create_app
@@ -170,3 +171,58 @@ def test_disabled_changes_nothing(fa):
     rid = report(off, "Flash flood in the river")
     assert alerts(off) == []
     assert task_of(off, rid)["priority"] == "high"
+
+
+def test_real_report_without_sender_is_not_a_witness(fa):
+    """A real (not MOCK) report with no stored sender cannot be told apart from the first
+    reporter, so it never counts as an independent second person (review 17 Nov)."""
+    from datetime import UTC, datetime
+
+    from cheqworld.config_files import load_taxonomy
+    from cheqworld.core.enums import EventTiming, ReportType, SourceType
+    from cheqworld.ingestion.pipeline import PipelineContext, ingest
+    from cheqworld.schemas.common import GeoPoint, SourceRef, Timestamps
+    from cheqworld.schemas.records import RawItem
+
+    report(fa, "Big fire in the forest above the village", ip="10.0.0.1")
+
+    async def go():
+        engine = create_engine(fa)
+        try:
+            ctx = PipelineContext(engine=engine, settings=fa,
+                                  taxonomy=load_taxonomy(fa.config_dir))
+            src = SourceRef(id="community", name="c", type=SourceType.USER_REPORT)
+            await ingest(ctx, RawItem(
+                source=src, report_type=ReportType.TEXT,
+                original_text="Forest fire near the houses",
+                submitted_location=GeoPoint.from_latlon(30.51, 79.5), location_accuracy_m=20,
+                reporter_timing_hint=EventTiming.LIVE,
+                timestamps=Timestamps(received_at=datetime.now(UTC)), content_hash="nosender"))
+        finally:
+            await engine.dispose()
+    asyncio.run(go())
+    assert alerts(fa) == []
+
+
+def test_district_lock_is_exclusive(fa):
+    """Two workers cannot both pass the per-district brake at the same moment."""
+    from sqlalchemy import text as sql
+
+    from cheqworld.fast_alerts.gate import district_lock
+
+    async def go():
+        engine = create_engine(fa)
+        try:
+            async with engine.begin() as a:
+                await district_lock(a, "Chamoli")
+                async with engine.begin() as b:
+                    other = (await b.execute(sql(
+                        "SELECT pg_try_advisory_xact_lock(hashtext('fast_alert:Chamoli'))"))
+                             ).scalar_one()
+                    free = (await b.execute(sql(
+                        "SELECT pg_try_advisory_xact_lock(hashtext('fast_alert:Dehradun'))"))
+                            ).scalar_one()
+            return other, free
+        finally:
+            await engine.dispose()
+    assert asyncio.run(go()) == (False, True)

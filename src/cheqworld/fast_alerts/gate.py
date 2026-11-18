@@ -18,7 +18,7 @@ import logging
 from dataclasses import dataclass
 from datetime import timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 
 from cheqworld.auth import SYSTEM_ACTOR
 from cheqworld.config import Settings
@@ -29,7 +29,7 @@ from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts import messages
-from cheqworld.fast_alerts.places import nearest_place, sender_key
+from cheqworld.fast_alerts.places import UNKNOWN_SENDER, nearest_place, sender_key
 from cheqworld.intake import SPAM_LINKS_REASON
 from cheqworld.schemas.common import new_id
 from cheqworld.schemas.records import Event
@@ -85,6 +85,7 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
     hazard, rule, event_ids = found
     now = utcnow()
     fa = t.fast_alerts
+    await district_lock(conn, loc.district)  # two workers cannot both pass the brakes
     sender = await sender_key(conn, event.raw_item_id)
     sent_by_sender = await _count(conn, fa.c.trigger_sender == sender, event.is_mock,
                                   now - timedelta(days=1))
@@ -143,6 +144,8 @@ async def _hazard(conn: Conn, settings: Settings, cfg: dict,
     if not two:
         return None
     me = await sender_key(conn, event.raw_item_id)
+    if me == UNKNOWN_SENDER:
+        return None  # cannot tell this sender apart: never a second independent person
     for link in event.extra.get("possible_same_events") or []:
         if (link["distance_m"] > cfg["second_report_radius_m"]
                 or link["hours_apart"] > cfg["second_report_window_hours"]):
@@ -156,9 +159,15 @@ async def _hazard(conn: Conn, settings: Settings, cfg: dict,
             .where(e.c.id == link["event_id"], *clean_witness(cfg)))).first()
         if other is None:
             continue
-        if await sender_key(conn, other.id) != me:
+        if await sender_key(conn, other.id) not in (me, UNKNOWN_SENDER):
             return shared[0], "two_reports", [link["event_id"], event.id]
     return None
+
+
+async def district_lock(conn: Conn, district: str | None) -> None:
+    """Transaction-scoped lock per district around the brake check and the new alert."""
+    await conn.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+                       {"k": f"fast_alert:{district}"})
 
 
 def clean_witness(cfg: dict) -> list:

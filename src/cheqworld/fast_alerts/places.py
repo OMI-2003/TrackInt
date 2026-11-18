@@ -21,10 +21,18 @@ async def nearest_place(conn: Conn, point: GeoPoint, max_m: float = 10_000) -> s
         .limit(1))).scalar_one_or_none()
 
 
+UNKNOWN_SENDER = "unknown"
+
+
 async def sender_key(conn: Conn, raw_item_id: str) -> str:
-    """The report's anonymous sender (keyed hash), or 'raw:<id>' when none is stored (MOCK
-    samples, or older than the sender-hash retention): then the report counts as its own."""
-    rs = t.report_senders
+    """The report's anonymous sender (keyed hash). When none is stored: MOCK samples count as
+    their own sender ('raw:<id>'); a real report gets the shared key 'unknown', so it can never
+    be an independent second witness and shares one brake with every other unknown sender."""
+    rs, r = t.report_senders, t.raw_items
     found = (await conn.execute(select(rs.c.sender_hash).where(
         rs.c.raw_item_id == raw_item_id))).scalar_one_or_none()
-    return found or f"raw:{raw_item_id}"
+    if found:
+        return found
+    is_mock = (await conn.execute(select(r.c.is_mock).where(r.c.id == raw_item_id))
+               ).scalar_one_or_none()
+    return f"raw:{raw_item_id}" if is_mock else UNKNOWN_SENDER
