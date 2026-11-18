@@ -65,7 +65,7 @@ def test_samples_show_every_step_and_risk_levels(mock_settings):
                       "files_queued": 5, "incidents": 2}
     assert len(media_files(s)) == 5
     # The files wait for the background worker, like real uploads.
-    assert count(s, t.work_queue, status="queued") == 5
+    assert count(s, t.work_queue, status="queued", kind="process_report") == 5
     assert {j["status"] for j in drain_worker(s)} == {"succeeded"}
     assert count(s, t.events, is_mock=True) == len(mock_seed.REPORTS)
     assert count(s, t.events, is_mock=False) == 0
@@ -129,7 +129,7 @@ def test_loading_twice_adds_nothing_and_remove_deletes_only_mock(mock_settings):
     assert removed["raw_items"] == len(mock_seed.REPORTS) and removed["incidents"] == 2
     assert removed["media_files_deleted"] == 5 and media_files(s) == []
     assert count(s, t.raw_items, is_mock=True) == 0
-    assert count(s, t.work_queue) == 1                                # the real report's job
+    assert count(s, t.work_queue, kind="process_report") == 1        # the real report's job
     assert count(s, t.raw_items, is_mock=False) == 1
 
 
