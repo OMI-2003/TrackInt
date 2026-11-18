@@ -87,3 +87,22 @@ def test_monitor_warnings(fa):
     assert any(w["level"] == "critical" and "worker" in w["text"] for w in warnings), texts
     assert "urgent" in texts and "Earthquakes" in texts
     assert rid
+
+
+def test_monitor_page_has_no_data(fa):
+    """The page is a plain shell: no numbers, report text or secrets before an admin logs in."""
+    report(fa, "Flash flood near the SECRET-MARKER bridge")
+    with TestClient(create_app(fa)) as client:
+        res = client.get("/monitor")
+    assert res.status_code == 200 and res.headers["content-type"].startswith("text/html")
+    assert "SECRET-MARKER" not in res.text and "test-admin-key" not in res.text
+    assert "<title>CheqWorld System Status</title>" in res.text
+
+
+def test_monitor_page_uses_login_and_api(settings):
+    with TestClient(create_app(settings)) as client:
+        page = client.get("/monitor").text
+    assert 'id="login"' in page and 'type="password"' in page
+    assert "/v1/auth/login" in page and "/v1/admin/monitor" in page and "/v1/auth/logout" in page
+    assert "localStorage" not in page and "sessionStorage" not in page   # token in memory only
+    assert "http://" not in page.replace("http://www.w3.org", "") and "https://" not in page

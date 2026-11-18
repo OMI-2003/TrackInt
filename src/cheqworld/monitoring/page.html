@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CheqWorld System Status</title>
+<style>
+/* Operations page: warnings first, then status tiles, then detail tables. No outside resources. */
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --fg: #18212b; --muted: #5a6675; --line: #d4dbe3;
+  --accent: #1f5fbf; --ok: #18794e; --ok-bg: #e4f4ec; --warn: #9a5b00; --warn-bg: #fdf0dc;
+  --crit: #b42318; --crit-bg: #fde8e6;
+  --f-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #0f1419; --surface: #172029; --fg: #e3e9ef; --muted: #98a5b3; --line: #2e3b49;
+  --accent: #6aa5ff; --ok: #4fcf8f; --ok-bg: #12291e; --warn: #f2b54d; --warn-bg: #2d2311;
+  --crit: #ff7b6e; --crit-bg: #33191a; color-scheme: dark; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--f-body); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 24px max(16px, env(safe-area-inset-right))
+        48px max(16px, env(safe-area-inset-left)); display: grid; gap: 20px; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
+         gap: 8px 16px; }
+h1 { font-size: 24px; margin: 0; }
+h2 { font-size: 16px; margin: 0 0 8px; }
+.muted { color: var(--muted); font-size: 13px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+         padding: 16px; min-width: 0; }
+form { display: grid; gap: 10px; max-width: 360px; }
+label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+input, select, button { font: inherit; padding: 8px 10px; border-radius: 6px;
+                        border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+button { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; }
+button.ghost { background: transparent; color: var(--fg); border-color: var(--line); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent);
+                                                                  outline-offset: 2px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.warn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.warn-list li { padding: 10px 12px; border-radius: 8px; border-left: 4px solid; }
+.warn-list .warning { background: var(--warn-bg); border-color: var(--warn); }
+.warn-list .critical { background: var(--crit-bg); border-color: var(--crit); }
+.warn-list .allok { background: var(--ok-bg); border-color: var(--ok); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+        padding: 12px 14px; display: grid; gap: 2px; }
+.tile .k { font-size: 12.5px; color: var(--muted); }
+.tile .v { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.dot.ok { background: var(--ok); } .dot.warning { background: var(--warn); }
+.dot.critical { background: var(--crit); } .dot.off { background: var(--muted); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.tbl { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; color: var(--muted); font-weight: 600; }
+td.n { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size: 13px; }
+.err { color: var(--crit); font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>CheqWorld System Status</h1>
+    <span class="muted" id="stamp">Log in as an admin to see live numbers.</span>
+  </header>
+
+  <section class="panel" id="login-panel">
+    <h2>Admin login</h2>
+    <form id="login" autocomplete="on">
+      <label for="username">Username<input id="username" name="username" required></label>
+      <label for="password">Password<input id="password" name="password" type="password" required
+                                           autocomplete="current-password"></label>
+      <button type="submit">Log in</button>
+      <p class="err" id="login-error" hidden></p>
+    </form>
+    <p class="muted">Same login as the moderator console. The login stays in this tab only and
+      ends when you close it or press Log out.</p>
+  </section>
+
+  <div id="dash" hidden>
+    <div class="controls">
+      <label for="window">Period
+        <select id="window"><option value="1h">Last hour</option>
+          <option value="24h" selected>Last 24 hours</option><option value="7d">Last 7 days</option>
+        </select></label>
+      <button type="button" class="ghost" id="refresh">Refresh now</button>
+      <button type="button" class="ghost" id="logout">Log out</button>
+      <span class="muted">Refreshes every 60 seconds.</span>
+    </div>
+
+    <section class="panel" aria-labelledby="w-h" style="margin-top:16px">
+      <h2 id="w-h">Warnings</h2>
+      <ul class="warn-list" id="warnings"></ul>
+    </section>
+
+    <div class="tiles" id="tiles" style="margin-top:16px" aria-label="Summary"></div>
+
+    <div class="grid2" style="margin-top:16px">
+      <section class="panel"><h2>Outside feeds</h2><div class="tbl"><table>
+        <thead><tr><th>Feed</th><th>Status</th><th>Last data</th><th>Failures</th></tr></thead>
+        <tbody id="feeds"></tbody></table></div></section>
+      <section class="panel"><h2>AI models and file reading</h2><div class="tbl"><table>
+        <thead><tr><th>Method</th><th>Used</th><th>Unsure</th><th>Failed</th></tr></thead>
+        <tbody id="models"></tbody></table></div></section>
+      <section class="panel"><h2>Processing</h2><div class="tbl"><table><tbody id="processing">
+        </tbody></table></div></section>
+      <section class="panel"><h2>Push notifications</h2><div class="tbl"><table><tbody id="push">
+        </tbody></table></div></section>
+      <section class="panel"><h2>Fast alerts</h2><div class="tbl"><table><tbody id="fast">
+        </tbody></table></div></section>
+      <section class="panel"><h2>Reviews</h2><div class="tbl"><table><tbody id="reviews">
+        </tbody></table></div></section>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let token = null;          // kept in memory only: never stored, never in the address bar
+  let timer = null;
+  const METHODS = { ocr_tesseract: "Photo reading (Tesseract)", pdf_text: "PDF text",
+    pdf_ocr: "Scanned PDF (Tesseract)", docx_text: "Word file", stt_whisper: "Voice to text (Whisper)" };
+
+  function esc(v) {
+    return String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;",
+      '"': "&quot;" }[c]));
+  }
+  function ago(iso) {
+    if (!iso) return "never";
+    const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    return min < 120 ? `${min} min ago` : `${Math.round(min / 60)} h ago`;
+  }
+  function rows(id, pairs) {
+    $(id).innerHTML = pairs.map(([k, v]) =>
+      `<tr><td>${esc(k)}</td><td class="n">${esc(v ?? "–")}</td></tr>`).join("");
+  }
+  function tile(label, value, state) {
+    return `<div class="tile"><span class="k"><span class="dot ${state}"></span>${esc(label)}</span>` +
+      `<span class="v">${esc(value)}</span></div>`;
+  }
+
+  function render(s) {
+    $("stamp").textContent = `Updated ${new Date(s.generated_at).toLocaleTimeString()}` +
+      (s.mock_included ? " · includes MOCK sample data" : "");
+    $("warnings").innerHTML = s.warnings.length
+      ? s.warnings.map((w) => `<li class="${w.level}"><strong>${w.level === "critical" ?
+          "Critical" : "Warning"}:</strong> ${esc(w.text)}</li>`).join("")
+      : '<li class="allok"><strong>All good:</strong> no warnings right now.</li>';
+    const crit = s.warnings.some((w) => w.level === "critical");
+    const feedsOk = s.feeds.filter((f) => f.freshness === "fresh").length;
+    $("tiles").innerHTML = [
+      tile("Overall", crit ? "Problem" : s.warnings.length ? "Check" : "OK",
+           crit ? "critical" : s.warnings.length ? "warning" : "ok"),
+      tile("Reports in period", s.reports.total, "ok"),
+      tile("Waiting for review", s.reports.waiting_review,
+           s.reports.oldest_waiting_min > 60 ? "warning" : "ok"),
+      tile("Feeds working", `${feedsOk} / ${s.feeds.length}`,
+           feedsOk === s.feeds.length ? "ok" : "warning"),
+      tile("Failed jobs", s.processing.failed + s.processing.dead,
+           s.processing.dead ? "warning" : "ok"),
+      tile("Push", s.push.enabled ? `${s.push.devices} devices` : "off",
+           s.push.enabled ? "ok" : "off"),
+    ].join("");
+    $("feeds").innerHTML = s.feeds.length ? s.feeds.map((f) => {
+      const st = f.freshness === "fresh" ? "ok" : f.state === "error" ? "critical" : "warning";
+      return `<tr><td>${esc(f.name)}</td><td><span class="dot ${st}"></span>${esc(f.freshness)}` +
+        `</td><td>${esc(ago(f.last_success_at))}</td><td class="n">${esc(f.failures)}</td></tr>`;
+    }).join("") : '<tr><td colspan="4" class="muted">No outside feeds switched on.</td></tr>';
+    $("models").innerHTML = s.models.length ? s.models.map((m) =>
+      `<tr><td>${esc(METHODS[m.method] || m.method)}</td><td class="n">${esc(m.used)}</td>` +
+      `<td class="n">${esc(m.low_confidence)}</td><td class="n">${esc(m.failed)}</td></tr>`).join("")
+      : '<tr><td colspan="4" class="muted">No photos, files or voice notes in this period.</td></tr>';
+    rows("processing", [["Reports processed", s.processing.done],
+      ["Average time (s)", s.processing.avg_s], ["Slowest (s)", s.processing.slowest_s],
+      ["Waiting in queue", s.processing.queued], ["Failed (retrying)", s.processing.failed],
+      ["Gave up", s.processing.dead]]);
+    rows("push", [["Switched on", s.push.enabled ? "yes" : "no"],
+      ["Signed-up devices", s.push.devices], ["Sent to all", s.push.sent],
+      ["Partly sent", s.push.partly_sent], ["Failed", s.push.failed],
+      ["Nobody signed up", s.push.no_recipients]]);
+    rows("fast", [["Created", s.fast_alerts.created], ["Confirmed", s.fast_alerts.confirmed],
+      ["Cancelled", s.fast_alerts.cancelled], ["Still unconfirmed now", s.fast_alerts.active]]);
+    rows("reviews", [["Decided by people", s.reviews.decided],
+      ["Closed automatically", s.reviews.auto_closed],
+      ["Average time to decide (min)", s.reviews.avg_decision_min],
+      ["Oldest waiting (min)", s.reports.oldest_waiting_min]]);
+  }
+
+  function showLogin(message) {
+    token = null;
+    clearInterval(timer);
+    $("dash").hidden = true;
+    $("login-panel").hidden = false;
+    $("stamp").textContent = "Log in as an admin to see live numbers.";
+    $("login-error").hidden = !message;
+    $("login-error").textContent = message || "";
+  }
+
+  async function load() {
+    const res = await fetch(`/v1/admin/monitor?window=${encodeURIComponent($("window").value)}`,
+      { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 401) return showLogin("Your login ended. Please log in again.");
+    if (res.status === 403) return showLogin("This page is for admins only.");
+    if (!res.ok) { $("stamp").textContent = `Could not load (HTTP ${res.status}); retrying.`; return; }
+    render(await res.json());
+  }
+
+  $("login").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await fetch("/v1/auth/login", { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: $("username").value, password: $("password").value }) });
+    $("password").value = "";
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      return showLogin(body.detail || "Login failed.");
+    }
+    token = (await res.json()).token;
+    $("login-panel").hidden = true;
+    $("dash").hidden = false;
+    await load();
+    timer = setInterval(load, 60000);
+  });
+  $("refresh").addEventListener("click", load);
+  $("window").addEventListener("change", load);
+  $("logout").addEventListener("click", async () => {
+    if (token) await fetch("/v1/auth/logout", { method: "POST",
+      headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+    showLogin("Logged out.");
+  });
+})();
+</script>
+</body>
+</html>

@@ -431,6 +431,12 @@ Evidence can also be linked directly: `POST /v1/incidents/{id}/evidence`
 
 ### 4.3 Admin screens (role `admin`)
 
+**System health** – `GET /v1/admin/monitor?window=1h|24h|7d` returns live numbers and
+`warnings[{level: "warning"|"critical", text}]` (plain English; show them first, critical in
+red). Sections: `reports`, `processing`, `feeds[]`, `models[]`, `push`, `fast_alerts`,
+`reviews`. The backend also serves a simple built-in page at `/monitor` for the backend owner.
+
+
 | Call | Purpose |
 |---|---|
 | `GET /v1/staff`, `POST /v1/staff`, `PATCH /v1/staff/{username}`, `POST /v1/staff/{username}/reset-password` | Accounts: add, rename, change role, switch on/off, reset password |

@@ -22,6 +22,14 @@ export UV_PROJECT_ENVIRONMENT=../Local-Tools/venv
 
 The API and worker write their logs to `Local-Tools/demo-run/` (`api.log`, `worker.log`).
 
+## Live health page
+
+Open <http://127.0.0.1:8000/monitor> and log in with your admin account. It shows warnings in
+plain English first (a stopped worker, a silent official feed, urgent reviews waiting), then
+summary tiles and tables for feeds, AI models, processing, push, fast alerts and reviews. It
+refreshes every 60 seconds; choose the period (last hour / 24 hours / 7 days) at the top.
+The same numbers are available to the frontend admin screen at `GET /v1/admin/monitor`.
+
 ## Before the demo
 
 **The day before**

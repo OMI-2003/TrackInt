@@ -218,6 +218,13 @@ stops for his answer. Choices made on that approval:
 - Source notes updated; incidents from GPS reports get the nearest place name; moderation
   lists get `mock=include|only|exclude`.
 
+## Monitoring (approved by Omar 18 Nov 2026)
+
+- Admin-only live health: `GET /v1/admin/monitor` (numbers + plain-English warnings: stopped
+  worker, silent or late feeds, urgent reviews waiting, push failure rate, jobs that gave up,
+  low disk) and a built-in page `/monitor` (login on the page, token in memory only). No new
+  tables, no outside service, Rs 0. Alerts by email/SMS to the owner: later.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email not yet sent); IMD
