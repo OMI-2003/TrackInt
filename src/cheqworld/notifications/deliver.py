@@ -177,6 +177,11 @@ async def deliver_now(engine, settings: Settings, notification_id: str, sender,
 
 
 async def deliver_job(ctx, job: dict) -> None:
+    if ctx.settings.push_strategy != "per_device":
+        from cheqworld.jobs.worker import PermanentJobError
+
+        raise PermanentJobError("PUSH_STRATEGY=topics (approach B) is not built yet; "
+                                "set PUSH_STRATEGY=per_device.")
     payload = job.get("payload") or {}
     sender = get_sender(ctx.settings)
     if sender is None:

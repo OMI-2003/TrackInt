@@ -357,6 +357,9 @@ async def _push_check(settings: Settings, engine) -> Check:
 
     if not google_library_ready():
         return Check(FAIL, name, 'library missing: uv add "google-auth[requests]"')
+    if settings.push_strategy != "per_device":
+        return Check(FAIL, name, f"PUSH_STRATEGY={settings.push_strategy} is not built yet "
+                                 "(approach B); use per_device")
     ps = t.push_subscriptions
     async with engine.connect() as conn:
         devices = (await conn.execute(select(func.count()).select_from(ps).where(

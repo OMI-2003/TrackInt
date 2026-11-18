@@ -84,3 +84,30 @@ def test_missing_key_file_is_reported(settings, tmp_path, monkeypatch):
 def test_topics_strategy_refused(settings):
     with pytest.raises(ValueError, match="approach B"):
         create_app(settings.model_copy(update={"push_strategy": "topics"}))
+
+
+def test_topics_strategy_job_fails_once(push):
+    """Approach B is not built: a send job fails at once (no 5 retries), it does not crash."""
+    import asyncio as aio
+
+    from cheqworld.jobs.worker import PermanentJobError
+    from cheqworld.notifications.deliver import deliver_job
+
+    s = push.model_copy(update={"push_strategy": "topics"})
+
+    class Ctx:
+        settings = s
+        engine = None
+    with pytest.raises(PermanentJobError, match="approach B"):
+        aio.run(deliver_job(Ctx(), {"payload": {"notification_id": "x"}}))
+
+
+def test_demo_check_flags_topics(settings, tmp_path, monkeypatch):
+    monkeypatch.setattr("cheqworld.notifications.push.google_library_ready", lambda: True)
+    on = settings.model_copy(update={"local_tools_dir": tmp_path, "fcm_enabled": True,
+                                     "firebase_project_id": "demo", "push_strategy": "topics"})
+    key = tmp_path / "secrets" / "firebase-service-account.json"
+    key.parent.mkdir()
+    key.write_text("{}")
+    line = _push_line(on, monkeypatch)
+    assert line.status == demo.FAIL and "PUSH_STRATEGY" in line.detail
