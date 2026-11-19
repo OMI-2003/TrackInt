@@ -233,25 +233,25 @@ Off until switched on. Free (Spark plan, no card).
 4. **Project settings → Service accounts → Generate new private key** → save as
    `Local-Tools/secrets/firebase-service-account.json` (folder is private, outside Git).
    **Secret: never paste, email or commit it.**
-5. `.env`: `FCM_ENABLED=true`, `FIREBASE_PROJECT_ID=<project id>`. Install the library once
-   (approved separately): `uv add "google-auth[requests]"` (the `[requests]` part is needed;
-   `demo check` says so if it is missing). Restart the worker; `cheqworld demo check` shows
+5. `.env`: `FCM_ENABLED=true`, `FIREBASE_PROJECT_ID=<project id>`. The Google library
+   (`google-auth[requests]`) is a normal dependency since 19 Nov: `uv sync` installs it
+   (`demo check` says so if it is missing). Restart the worker; `cheqworld demo check` shows
    "Push (Firebase): on".
 6. Test on this Mac: add `http://localhost:8080` to `CORS_ORIGINS`, restart the API, run
    `python3 -m http.server 8080 --bind 127.0.0.1 --directory tools/push-test`, open
-   http://localhost:8080 (not 127.0.0.1), paste the web config (the console snippet as-is, or
-   JSON) and the public key, allow notifications, pick a district. Then
+   http://localhost:8080 (not 127.0.0.1), paste the web config (Firebase console → Your apps →
+   **Config** option: the snippet as-is, or JSON) and the public key, allow notifications, pick a district. Then
    `uv run cheqworld push-test --district <that district>`: a TEST notification appears.
    Afterwards set `FCM_ENABLED=false` again (until going online) and remove
    `http://localhost:8080` from `CORS_ORIGINS`.
-7. No popup although the page log says "Received"? The page was in front (Firebase hands the
-   message to the open page) or the computer blocks Chrome: macOS System Settings →
-   Notifications → Google Chrome → allow, Desktop ticked, Focus off. Switch to another tab and
-   send again: the service worker then shows it.
+7. No popup although the page log says "Received"? The message arrived; the computer is
+   blocking Chrome's popups: macOS System Settings → Notifications → Google Chrome → allow,
+   Desktop ticked, Focus off. Then switch to another tab and send again (this also tests the
+   background case, shown by the service worker).
 
 **Live test passed 19 Nov 2026** (project `cheqworld-dev`, Chrome on the development Mac, TEST
-message in English + Hindi). Push is off again (`FCM_ENABLED=false`); the project id and key
-path stay in `.env`.
+message in English + Hindi). Push is off again (`FCM_ENABLED=false`); the project id stays in
+`.env`, the key file in `Local-Tools/secrets`.
 
 `PUSH_SEND_MOCK=true` lets MOCK alerts be pushed (demo only; titles start "MOCK - TEST ONLY").
 `PUSH_STRATEGY` must stay `per_device` (topics, approach B, is not built yet).

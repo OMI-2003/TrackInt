@@ -158,7 +158,7 @@ def google_token_provider(path: Path) -> Callable[[], str]:
 
 
 def google_library_ready() -> bool:
-    """google-auth with its requests transport: `uv add "google-auth[requests]"`."""
+    """google-auth with its requests transport (in pyproject.toml; `uv sync` installs it)."""
     import importlib.util
 
     return all(importlib.util.find_spec(m) is not None
@@ -171,7 +171,7 @@ def get_sender(settings: Settings) -> FcmSender | None:
     if not (settings.fcm_enabled and settings.firebase_project_id and path.is_file()):
         return None
     if not google_library_ready():
-        log.warning('Push is on but google-auth is missing: uv add "google-auth[requests]"')
+        log.warning("Push is on but google-auth is missing: run `uv sync`")
         return None
     return FcmSender(settings.firebase_project_id, google_token_provider(path),
                      timeout_s=settings.http_timeout_s)

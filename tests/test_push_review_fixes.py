@@ -145,7 +145,7 @@ def test_sender_needs_the_google_library(settings, tmp_path, monkeypatch):
     assert push_mod.get_sender(on) is None
     from test_push_ops import _push_line
     line = _push_line(on, monkeypatch)
-    assert line.status == "problem" and 'google-auth[requests]' in line.detail
+    assert line.status == "problem" and 'uv sync' in line.detail and 'google-auth' in line.detail
 
 
 # 7. "Change my settings" switches a disabled device back on.

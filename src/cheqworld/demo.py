@@ -356,7 +356,8 @@ async def _push_check(settings: Settings, engine) -> Check:
     from cheqworld.notifications.push import google_library_ready
 
     if not google_library_ready():
-        return Check(FAIL, name, 'library missing: uv add "google-auth[requests]"')
+        return Check(FAIL, name, "library google-auth missing: run `uv sync` "
+                                 "(it is in pyproject.toml)")
     if settings.push_strategy != "per_device":
         return Check(FAIL, name, f"PUSH_STRATEGY={settings.push_strategy} is not built yet "
                                  "(approach B); use per_device")

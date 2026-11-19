@@ -19,7 +19,7 @@
 this Mac only. The Firebase web values below are public settings, kept in this browser only.
 Never paste the service-account key file here.</p>
 
-<label>Firebase web config (Project settings → Your apps → Config: paste the whole snippet, or JSON)</label>
+<label>Firebase web config (Project settings → Your apps → choose the "Config" option: paste that snippet as-is, or JSON)</label>
 <textarea id="config" rows="7" placeholder='{"apiKey":"…","authDomain":"…","projectId":"…","messagingSenderId":"…","appId":"…"}'></textarea>
 <label>Web push public key (Project settings → Cloud Messaging → Web Push certificates)</label>
 <input id="vapid">
@@ -49,7 +49,9 @@ for (const k of ["config", "vapid", "api"]) {
 let token = null;
 
 // Accepts plain JSON or the snippet exactly as the Firebase console shows it
-// (`const firebaseConfig = { apiKey: "…", … };` - keys without quotes).
+// (`const firebaseConfig = { apiKey: "…", … };` - keys without quotes). Only the "Config"
+// view works (the "npm" view starts with `import { … }`). Never eval: JSON.parse only.
+// Real Firebase values never contain ",word:", which the key-quoting step would change.
 function parseConfig(text) {
   const t = text.trim().replace(/^[^{]*/, "").replace(/;?\s*$/, "");
   try { return JSON.parse(t); } catch (e) { /* try the console form below */ }
