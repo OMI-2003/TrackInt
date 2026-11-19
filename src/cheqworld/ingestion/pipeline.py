@@ -22,6 +22,7 @@ from cheqworld.core.text import detect_script, guess_language, normalize_text
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, Engine, repo
 from cheqworld.fast_alerts.gate import consider as consider_fast_alert
+from cheqworld.fast_alerts.groups import track as track_unverified
 from cheqworld.geo.boundaries import BORDER_REASON, INSIDE_CONFIRM_REASON
 from cheqworld.ingestion.cap import is_cap_message, link_cap_message
 from cheqworld.ingestion.dedupe import find_duplicate, find_nearby_detection
@@ -200,12 +201,16 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
     await repo.insert_event(conn, event)
     if task:
         await repo.insert_review_task(conn, task)
-    if s.fast_alerts_enabled and raw.source.type == SourceType.USER_REPORT:
-        # Early UNVERIFIED alert for urgent dangers (fast_alerts/gate.py); same transaction.
+    if (s.fast_alerts_enabled or s.unverified_display_enabled) \
+            and raw.source.type == SourceType.USER_REPORT:
+        # Part A: every usable report is shown at once in a group (fast_alerts/groups.py);
+        # early UNVERIFIED push for urgent dangers (fast_alerts/gate.py); same transaction.
         # A fault here must never stop the report reaching the moderator: savepoint + log.
         try:
             async with conn.begin_nested():
-                await consider_fast_alert(conn, s, load_alert_rules(s.config_dir), event)
+                rules = load_alert_rules(s.config_dir)
+                await track_unverified(conn, s, rules, ctx.taxonomy, event)
+                await consider_fast_alert(conn, s, rules, event)
         except Exception:  # noqa: BLE001
             log.exception("Fast-alert check failed for event %s; report goes to review as usual",
                           event.id)

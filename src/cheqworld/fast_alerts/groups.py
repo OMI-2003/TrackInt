@@ -1,0 +1,161 @@
+"""Unverified groups (Part A, approved by Omar 19 Nov 2026; spec change).
+
+Every usable community report creates or joins one group (a row in `fast_alerts`): the public
+sees ONE item per event, labelled UNVERIFIED, until a moderator confirms or rejects it. Only
+groups that pass the fast-alert gate (gate.py) also push. Off unless
+UNVERIFIED_DISPLAY_ENABLED=true. Runs inside process_raw_item, in the event's transaction.
+
+Usable = community report, inside Uttarakhand (phone GPS checked against the border, or ONE
+unambiguous place from the Uttarakhand-only gazetteer), not flagged as spam, timing PRE / LIVE /
+UNCLEAR, MOCK only in MOCK_MODE. A report joins the group of an exact copy or of a "possibly the
+same event" partner: an active group (joined), an expired one (revived) or a confirmed one
+(joined quietly; the moderator sees "matches a confirmed incident").
+"""
+
+import logging
+from dataclasses import dataclass
+
+from sqlalchemy import select, update
+
+from cheqworld.alerts.severity import LEVELS, main_category, suggest_for_report
+from cheqworld.auth import SYSTEM_ACTOR
+from cheqworld.config import Settings
+from cheqworld.config_files import AlertRules, Taxonomy
+from cheqworld.core import audit
+from cheqworld.core.enums import SourceType
+from cheqworld.core.public_text import clean_public_text
+from cheqworld.core.timeutil import utcnow
+from cheqworld.db import Conn
+from cheqworld.db import tables as t
+from cheqworld.fast_alerts.gate import _attach_members, add_reason, district_lock
+from cheqworld.fast_alerts.places import nearest_place, sender_key
+from cheqworld.intake import SPAM_LINKS_REASON
+from cheqworld.schemas.common import GeoPoint, new_id
+from cheqworld.schemas.records import Event
+
+log = logging.getLogger(__name__)
+
+MATCHES_CONFIRMED = "matches_confirmed_incident"
+JOINABLE = ("active", "expired", "confirmed")
+
+
+@dataclass
+class GroupResult:
+    group_id: str
+    created: bool
+    reason: str   # new | joined | joined_confirmed | revived
+
+
+@dataclass
+class _Where:
+    point: GeoPoint
+    district: str | None
+    place_name: str | None
+
+
+def _where(event: Event) -> _Where | None:
+    loc = event.location
+    if loc.point is None:
+        return None
+    if loc.method == "submitted_gps":
+        return _Where(loc.point, loc.district, None) if loc.border_check == "inside" else None
+    if loc.method == "gazetteer" and len(loc.candidates) == 1 \
+            and loc.quality not in ("ambiguous", "missing", "outside_coverage"):
+        c = loc.candidates[0]
+        return _Where(c.point, c.district or loc.district, c.name)
+    return None
+
+
+def eligible(settings: Settings, rules: AlertRules, event: Event) -> bool:
+    return (settings.unverified_display_enabled
+            and str(event.source.type) == SourceType.USER_REPORT.value
+            and (settings.mock_mode or not event.is_mock)
+            and SPAM_LINKS_REASON not in event.review.reasons
+            and str(event.timing.classification) in rules.unverified["show_timing"]
+            and _where(event) is not None)
+
+
+def public_words(event: Event) -> str | None:
+    """The reporter's own words for the public: the transcript for voice/video, nothing for
+    documents (only the title is shown), otherwise the typed text. Always cleaned."""
+    kind = str(event.report_type)
+    if kind == "document":
+        return None
+    raw = event.text.analysis_text if kind in ("voice", "video") else event.text.cleaned
+    return clean_public_text(raw)
+
+
+async def group_of_event(conn: Conn, event_id: str) -> str | None:
+    fe = t.fast_alert_events
+    return (await conn.execute(select(fe.c.fast_alert_id).where(fe.c.event_id == event_id))
+            ).scalar_one_or_none()
+
+
+async def _partner_group(conn: Conn, event: Event) -> dict | None:
+    partners = [x["event_id"] for x in event.extra.get("possible_same_events") or []]
+    if event.duplicate.duplicate_of:
+        partners.append(event.duplicate.duplicate_of)
+    if not partners:
+        return None
+    fa, fe = t.fast_alerts, t.fast_alert_events
+    rows = (await conn.execute(
+        select(fa).join(fe, fe.c.fast_alert_id == fa.c.id)
+        .where(fe.c.event_id.in_(partners), fa.c.status.in_(JOINABLE))
+        .order_by(fa.c.created_at.desc()))).mappings().all()
+    # An active group first, then a confirmed one, then an expired one.
+    for status in ("active", "confirmed", "expired"):
+        for r in rows:
+            if r["status"] == status:
+                return dict(r)
+    return None
+
+
+async def track(conn: Conn, settings: Settings, rules: AlertRules, taxonomy: Taxonomy,
+                event: Event) -> GroupResult | None:
+    if not eligible(settings, rules, event) or await group_of_event(conn, event.id):
+        return None
+    where = _where(event)
+    labels = [c.label for c in event.categories]
+    severity = suggest_for_report(rules, labels, event.text.analysis_text)
+    now = utcnow()
+    fa = t.fast_alerts
+    await district_lock(conn, where.district)  # one group per event under concurrency
+
+    group = await _partner_group(conn, event)
+    if group is not None:
+        await _attach_members(conn, group["id"], [event.id], urgent=group["pushed"])
+        values = {"last_report_at": now}
+        if LEVELS.index(severity) > LEVELS.index(group["severity"] or "low"):
+            values["severity"] = severity
+        if not group["public_text"] and (words := public_words(event)):
+            values["public_text"] = words
+        reason = {"active": "joined", "expired": "revived", "confirmed": "joined_confirmed"}[
+            group["status"]]
+        if reason == "revived":
+            values["status"] = "active"
+        await conn.execute(update(fa).where(fa.c.id == group["id"]).values(**values))
+        if reason == "joined_confirmed":
+            await add_reason(conn, [event.id], MATCHES_CONFIRMED)
+        await audit.record(conn, SYSTEM_ACTOR, f"unverified.{reason}", "fast_alert",
+                           group["id"], event_id=event.id)
+        return GroupResult(group["id"], False, reason)
+
+    main = main_category(rules, [x for x in labels if x != taxonomy.fallback])
+    hint = (event.extra.get("reporter_hint") or {}).get("topic")
+    topic = taxonomy.topic_of(main) if main else (hint or "other")
+    place = where.place_name or await nearest_place(conn, where.point,
+                                                    include_mock=event.is_mock) \
+        or where.district
+    group_id = new_id()
+    await conn.execute(fa.insert().values(
+        id=group_id, hazard=main or taxonomy.fallback, trigger_rule="display_only",
+        district=where.district, location=where.point.model_dump(), place_name=place,
+        radius_m=float(rules.fast_alerts["radius_m"]["single"]), status="active",
+        report_count=0, trigger_sender=await sender_key(conn, event.raw_item_id),
+        created_at=now, last_report_at=now, is_mock=event.is_mock, pushed=False,
+        severity=severity, topic=topic, public_text=public_words(event)))
+    await _attach_members(conn, group_id, [event.id], urgent=False)
+    await audit.record(conn, SYSTEM_ACTOR, "unverified.created", "fast_alert", group_id,
+                       event_id=event.id, severity=severity, topic=topic)
+    log.info("Unverified group %s: %s near %s", group_id, main, place)
+    return GroupResult(group_id, True, "new")

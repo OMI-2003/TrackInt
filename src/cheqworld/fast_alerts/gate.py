@@ -69,12 +69,17 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
             or loc.accuracy_m is None or loc.accuracy_m > cfg["max_gps_accuracy_m"]
             or loc.border_check != "inside"):
         return None
-    fe = t.fast_alert_events
-    if (await conn.execute(select(fe.c.event_id).where(fe.c.event_id == event.id))).first():
-        return None  # already part of an alert (processing repeated)
+    fe, fa = t.fast_alert_events, t.fast_alerts
+    own = (await conn.execute(select(fa.c.id, fa.c.pushed).join(fe, fe.c.fast_alert_id == fa.c.id)
+                              .where(fe.c.event_id == event.id))).first()
+    if own is not None and own.pushed:
+        return None  # already part of a pushed alert (processing repeated)
+    # Part A: the report may already sit in a display-only group (groups.py); if the gate
+    # passes, that same group is upgraded to pushed - never a second pin for one event.
+    own_group = own.id if own is not None else None
 
     linked = [x["event_id"] for x in event.extra.get("possible_same_events") or []]
-    if linked and (alert_id := await _active_alert_of(conn, linked)):
+    if own_group is None and linked and (alert_id := await _active_alert_of(conn, linked)):
         await _attach(conn, alert_id, [event.id])
         log.info("Fast alert %s: report %s joined (same event)", alert_id, event.id)
         return FastAlertResult(alert_id, False, "joined_group")
@@ -86,7 +91,7 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
     now = utcnow()
     fa = t.fast_alerts
     await district_lock(conn, loc.district)  # two workers cannot both pass the brakes
-    if linked and (alert_id := await _active_alert_of(conn, linked)):
+    if own_group is None and linked and (alert_id := await _active_alert_of(conn, linked)):
         # Created by another worker while we waited for the lock: join it, no second push.
         await _attach(conn, alert_id, [event.id])
         return FastAlertResult(alert_id, False, "joined_group")
@@ -105,15 +110,26 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
                            district_this_hour=in_district)
         return None
 
-    place = await nearest_place(conn, loc.point, include_mock=event.is_mock) or loc.district
-    alert_id = new_id()
-    await conn.execute(fa.insert().values(
-        id=alert_id, hazard=hazard, trigger_rule=rule, district=loc.district,
-        location=loc.point.model_dump(), place_name=place,
-        radius_m=float(cfg["radius_m"]["single" if rule == "single_report" else "two"]),
-        status="active", report_count=0, trigger_sender=sender, created_at=now,
-        is_mock=event.is_mock))
-    await _attach(conn, alert_id, event_ids)
+    radius = float(cfg["radius_m"]["single" if rule == "single_report" else "two"])
+    if own_group is not None:
+        alert_id = own_group
+        place = (await conn.execute(select(fa.c.place_name).where(fa.c.id == alert_id))
+                 ).scalar_one() or loc.district
+        await conn.execute(update(fa).where(fa.c.id == alert_id).values(
+            pushed=True, trigger_rule=rule, radius_m=radius, hazard=hazard, last_report_at=now))
+        await _attach(conn, alert_id, event_ids)
+        await _mark_urgent(conn, list((await conn.execute(
+            select(fe.c.event_id).where(fe.c.fast_alert_id == alert_id))).scalars()))
+    else:
+        place = await nearest_place(conn, loc.point, include_mock=event.is_mock) \
+            or loc.district
+        alert_id = new_id()
+        await conn.execute(fa.insert().values(
+            id=alert_id, hazard=hazard, trigger_rule=rule, district=loc.district,
+            location=loc.point.model_dump(), place_name=place, radius_m=radius,
+            status="active", report_count=0, trigger_sender=sender, created_at=now,
+            last_report_at=now, is_mock=event.is_mock))
+        await _attach(conn, alert_id, event_ids)
     title, body = messages.push(rules, "alert", hazard=hazard, place=place,
                                 count=await people_count(conn, alert_id))
     await record_message(conn, alert_id, "fast_alert", title, body, event.is_mock)
@@ -203,37 +219,53 @@ async def add_reason(conn: Conn, event_ids: list[str], reason: str) -> None:
 
 
 async def _count(conn: Conn, condition, is_mock: bool, since) -> int:
+    """Pushed alerts only: display-only groups (Part A) never use up the brakes."""
     fa = t.fast_alerts
     return (await conn.execute(select(func.count()).select_from(fa).where(
-        condition, fa.c.is_mock.is_(is_mock), fa.c.created_at >= since))).scalar_one()
+        condition, fa.c.is_mock.is_(is_mock), fa.c.pushed.is_(True),
+        fa.c.created_at >= since))).scalar_one()
 
 
 async def _active_alert_of(conn: Conn, event_ids: list[str]) -> str | None:
     fa, fe = t.fast_alerts, t.fast_alert_events
     return (await conn.execute(
         select(fa.c.id).join(fe, fe.c.fast_alert_id == fa.c.id)
-        .where(fe.c.event_id.in_(event_ids), fa.c.status == "active")
+        .where(fe.c.event_id.in_(event_ids), fa.c.status == "active", fa.c.pushed.is_(True))
         .order_by(fa.c.created_at.desc()).limit(1))).scalar_one_or_none()
 
 
 async def _attach(conn: Conn, alert_id: str, event_ids: list[str]) -> None:
-    """Link events to the alert (count + 1 each) and move their review tasks to the top."""
-    fe, fa, rt, e = t.fast_alert_events, t.fast_alerts, t.review_tasks, t.events
+    """Link events to a pushed alert and move their review tasks to the top."""
+    await _attach_members(conn, alert_id, event_ids, urgent=True)
+
+
+async def _attach_members(conn: Conn, alert_id: str, event_ids: list[str], *,
+                          urgent: bool) -> list[str]:
+    """Link events to the group (count + 1 each, latest report time). Pushed groups also move
+    the reports to the top of the review queue (urgent). Returns the newly linked event ids."""
+    fe, fa, e = t.fast_alert_events, t.fast_alerts, t.events
     now = utcnow()
     new = [i for i in event_ids if not (await conn.execute(
         select(fe.c.event_id).where(fe.c.event_id == i))).first()]
     if not new:
-        return
+        return []
     raw_ids = dict((await conn.execute(select(e.c.id, e.c.raw_item_id)
                                        .where(e.c.id.in_(new)))).all())
     await conn.execute(fe.insert(), [
         {"fast_alert_id": alert_id, "event_id": i, "added_at": now,
          "sender_key": await sender_key(conn, raw_ids[i])} for i in new])
     await conn.execute(update(fa).where(fa.c.id == alert_id)
-                       .values(report_count=fa.c.report_count + len(new)))
+                       .values(report_count=fa.c.report_count + len(new), last_report_at=now))
+    if urgent:
+        await _mark_urgent(conn, new)
+    return new
+
+
+async def _mark_urgent(conn: Conn, event_ids: list[str]) -> None:
+    rt, e = t.review_tasks, t.events
     for column, table, key in ((rt.c.reasons, rt, rt.c.event_id),
                                (e.c.review_reasons, e, e.c.id)):
         priority = rt.c.priority if table is rt else e.c.review_priority
-        await conn.execute(update(table).where(key.in_(new)).values({
+        await conn.execute(update(table).where(key.in_(event_ids)).values({
             priority: URGENT,
             column: func.array_append(func.array_remove(column, REASON), REASON)}))
