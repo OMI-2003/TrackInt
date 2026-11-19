@@ -58,6 +58,20 @@ class ZeroShotCategories:
         return {k: round(float(p), 4) for k, p in zip(labels, probs, strict=True)}
 
 
+    def ask(self, text: str, questions: dict[str, str], max_chars: int = 2000) -> dict[str, float]:
+        """Yes/no questions as full sentences (report filter, approved 19 Nov 2026): the same
+        entailment-vs-contradiction score as `scores`, for arbitrary hypotheses."""
+        keys = list(questions)
+        torch = self._torch
+        with _lock, torch.no_grad():
+            enc = self.tokenizer([text[:max_chars]] * len(keys), [questions[k] for k in keys],
+                                 return_tensors="pt", padding=True, truncation="only_first",
+                                 max_length=256)
+            logits = self.model(**enc).logits
+            probs = torch.softmax(logits[:, [self._con, self._ent]], dim=1)[:, 1]
+        return {k: round(float(p), 4) for k, p in zip(keys, probs, strict=True)}
+
+
 def merge_model_suggestion(keyword_cats: list, scores: dict[str, float], taxonomy,
                            threshold: float) -> list:
     """Add the model's single best category if it scores >= threshold and the keyword rules did

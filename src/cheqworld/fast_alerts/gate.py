@@ -33,6 +33,7 @@ from cheqworld.fast_alerts.places import UNKNOWN_SENDER, nearest_place, sender_k
 from cheqworld.intake import SPAM_LINKS_REASON
 from cheqworld.schemas.common import new_id
 from cheqworld.schemas.records import Event
+from cheqworld.screening.rules import held_reasons
 
 log = logging.getLogger(__name__)
 
@@ -64,6 +65,7 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
     if (str(event.source.type) != SourceType.USER_REPORT.value
             or event.duplicate.duplicate_of
             or SPAM_LINKS_REASON in event.review.reasons
+            or held_reasons(event.review.reasons)   # report filter (19 Nov): never pushed
             or event.timing.classification != EventTiming.LIVE
             or loc.method != "submitted_gps" or loc.point is None
             or loc.accuracy_m is None or loc.accuracy_m > cfg["max_gps_accuracy_m"]

@@ -33,6 +33,7 @@ from cheqworld.fast_alerts.places import nearest_place, sender_key
 from cheqworld.intake import SPAM_LINKS_REASON
 from cheqworld.schemas.common import GeoPoint, new_id
 from cheqworld.schemas.records import Event
+from cheqworld.screening.rules import held_reasons
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +73,7 @@ def eligible(settings: Settings, rules: AlertRules, event: Event) -> bool:
             and str(event.source.type) == SourceType.USER_REPORT.value
             and (settings.mock_mode or not event.is_mock)
             and SPAM_LINKS_REASON not in event.review.reasons
+            and not held_reasons(event.review.reasons)   # report filter: held for moderator
             and str(event.timing.classification) in rules.unverified["show_timing"]
             and _where(event) is not None)
 

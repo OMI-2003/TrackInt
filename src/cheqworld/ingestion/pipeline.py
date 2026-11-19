@@ -15,7 +15,7 @@ from cheqworld.classification.zero_shot import (
     merge_model_suggestion,
 )
 from cheqworld.config import Settings
-from cheqworld.config_files import Taxonomy, load_alert_rules, load_place_rules
+from cheqworld.config_files import Taxonomy, load_alert_rules, load_place_rules, load_screening
 from cheqworld.core import audit
 from cheqworld.core.enums import ReportType, SourceType
 from cheqworld.core.text import detect_script, guess_language, normalize_text
@@ -32,6 +32,7 @@ from cheqworld.ingestion.same_event import LINKABLE_SOURCES, find_possible_same_
 from cheqworld.ingestion.timing import classify_timing
 from cheqworld.schemas.common import Signal
 from cheqworld.schemas.records import Event, EventText, ProcessingInfo, RawItem, ReviewTask
+from cheqworld.screening.service import screen as screen_report
 
 log = logging.getLogger(__name__)
 
@@ -149,6 +150,17 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         priority_hint=raw.extra.get("review_priority"),
     )
 
+    # Report filter (approved 19 Nov 2026): suspicious community reports are HELD for the
+    # moderator - never shown at once, never pushed; the task keeps its priority.
+    held: list[str] = []
+    if raw.source.type == SourceType.USER_REPORT:
+        held = await screen_report(
+            conn, s, load_screening(s.config_dir), raw_item_id=raw.id, text=analysis_text,
+            categories=[c.label for c in categories], fallback=ctx.taxonomy.fallback,
+            model=model)
+        if held:
+            review.reasons = list(review.reasons) + [r for r in held if r not in review.reasons]
+
     # Advisory "possibly the same event" links (place + time + shared hazard type, no model).
     same_events: list[dict] = []
     if (not duplicate.duplicate_of and location.point
@@ -214,6 +226,9 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         except Exception:  # noqa: BLE001
             log.exception("Fast-alert check failed for event %s; report goes to review as usual",
                           event.id)
+    if held:
+        await audit.record(conn, SYSTEM_ACTOR, "event.held", "event", event.id,
+                           reasons=",".join(held))
     await audit.record(conn, SYSTEM_ACTOR, "event.created", "event", event.id,
                        raw_item_id=raw.id, timing=timing.classification,
                        review_required=review.required, review_reasons=review.reasons)

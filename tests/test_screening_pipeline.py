@@ -1,0 +1,181 @@
+"""Report filter in the pipeline (approved by Omar 19 Nov 2026): a held report is never shown at
+once and never pushed, but stays in the moderator queue with its reason and priority."""
+
+from types import SimpleNamespace
+
+import pytest
+from apiutil import MOD, drain_worker, event_id_for
+from conftest import HAZARDS
+from fastapi.testclient import TestClient
+from test_fast_alert_followup import decide, kinds
+from test_fast_alert_gate import alerts, report, task_of
+
+from cheqworld.config import PROJECT_ROOT
+from cheqworld.extraction import speech
+from cheqworld.main import create_app
+
+
+class FakeModel:
+    """Agrees with hazard words (like AgreeingModel) and answers the safety questions with the
+    scores the test chooses."""
+
+    def __init__(self, answers=None, fail=False):
+        self.answers, self.fail = answers or {}, fail
+
+    def scores(self, text):
+        low = text.lower()
+        return {h: (0.95 if h in low else 0.05) for h in HAZARDS}
+
+    def ask(self, text, questions):
+        if self.fail:
+            raise RuntimeError("model broke")
+        return {k: self.answers.get(k, 0.05) for k in questions}
+
+
+def use_model(monkeypatch, model):
+    monkeypatch.setattr("cheqworld.ingestion.pipeline.get_category_model", lambda _s: model)
+
+
+@pytest.fixture
+def ug(fa, monkeypatch):
+    use_model(monkeypatch, FakeModel())
+    return fa.model_copy(update={"unverified_display_enabled": True,
+                                 "fast_alerts_enabled": True})
+
+
+def reasons(s, rid):
+    return task_of(s, rid)["reasons"]
+
+
+def test_abusive_report_is_held_not_shown_not_pushed(ug):
+    rid = report(ug, "Flash flood in the river, chutiya log kuch nahi kar rahe")
+    assert "held_abuse" in reasons(ug, rid)
+    assert alerts(ug) == [] and kinds(ug) == []
+
+
+def test_clean_report_still_shown(ug):
+    report(ug, "Landslide near the village, road blocked")
+    assert len(alerts(ug)) == 1
+
+
+def test_rude_real_emergency_keeps_high_priority(ug):
+    """Review Focus 1: held, but still at the top of the moderator's queue."""
+    rid = report(ug, "bc landslide aa gaya, road band, log fanse")
+    task = task_of(ug, rid)
+    assert "held_abuse" in task["reasons"] and task["priority"] in ("high", "urgent")
+    assert alerts(ug) == []
+
+
+def test_hello_is_nonsense_and_no_hazard(ug):
+    rid = report(ug, "hello")
+    assert {"held_nonsense", "held_no_hazard"} <= set(reasons(ug, rid))
+
+
+def test_no_hazard_found(ug):
+    rid = report(ug, "Something strange happened near the market today evening")
+    assert reasons(ug, rid).count("held_no_hazard") == 1 and alerts(ug) == []
+
+
+def test_model_question_threshold(ug, monkeypatch):
+    use_model(monkeypatch, FakeModel({"rumour": 0.85}))
+    rid = report(ug, "Landslide happened because those people cut the trees, everyone knows")
+    assert "held_model_rumour" in reasons(ug, rid)
+    use_model(monkeypatch, FakeModel({"rumour": 0.79}))
+    rid2 = report(ug, "Landslide near the bridge, road blocked", lat=30.9, lon=79.9,
+                  ip="10.0.0.9")
+    assert not [r for r in reasons(ug, rid2) if r.startswith("held_")]
+
+
+def test_model_off_word_rules_still_hold(ug, monkeypatch):
+    """Review Focus 5: no model -> no crash, no model reasons, word lists still work."""
+    use_model(monkeypatch, None)
+    rid = report(ug, "Landslide near the village, madarchod contractor")
+    rs = reasons(ug, rid)
+    assert "held_abuse" in rs and not [r for r in rs if r.startswith("held_model_")]
+
+
+def test_model_failure_is_harmless(ug, monkeypatch):
+    use_model(monkeypatch, FakeModel(fail=True))
+    rid = report(ug, "Landslide near the village, road blocked")
+    assert not [r for r in reasons(ug, rid) if r.startswith("held_")]
+    assert len(alerts(ug)) == 1
+
+
+def test_voice_note_counts_its_transcript(ug, monkeypatch):
+    """Review Focus 4: empty caption, good transcript -> not 'too short'."""
+    class Whisper:
+        def detect_language(self, audio):
+            return "en", 0.9, [("en", 0.9), ("hi", 0.1)]
+
+        def transcribe(self, audio, **kw):
+            text = " Landslide near Gauchar, road blocked, buses stuck "
+            return iter([SimpleNamespace(text=text, avg_logprob=-0.1)]), None
+    monkeypatch.setattr(speech, "_model", lambda s: Whisper())
+    s = ug.model_copy(update={"stt_enabled": True})
+    voice = PROJECT_ROOT / "tests" / "fixtures" / "voice" / "english_landslide.m4a"
+    with TestClient(create_app(s)) as client:
+        res = client.post("/v1/reports", data={"report_type": "voice", "lat": "30.5",
+                                                "lon": "79.5", "accuracy_m": "20",
+                                                "timing_hint": "LIVE"},
+                          files={"file": ("note.m4a", voice.read_bytes(), "audio/mp4")},
+                          headers={"X-Forwarded-For": "10.0.0.1"})
+        assert res.status_code == 202, res.text
+    drain_worker(s)
+    rid = res.json()["report_id"]
+    assert not [r for r in reasons(s, rid) if r.startswith("held_")]
+
+
+def _reject(s, rid):
+    with TestClient(create_app(s)) as client:
+        decide(client, s, rid, decision="reject", notes="false")
+
+
+def test_sender_with_two_rejections_is_held(ug):
+    for n in range(2):
+        _reject(ug, report(ug, f"Landslide on road number {n}", lat=30.1 + n * 0.3,
+                           lon=79.1, ip="10.0.0.7"))
+    rid = report(ug, "Landslide near the school", lat=30.8, lon=79.8, ip="10.0.0.7")
+    assert "held_sender_history" in reasons(ug, rid)
+
+
+def test_one_rejection_or_acknowledge_not_enough(ug):
+    _reject(ug, report(ug, "Landslide on road one", lat=30.1, lon=79.1, ip="10.0.0.8"))
+    rid = report(ug, "Landslide on road two", lat=30.4, lon=79.4, ip="10.0.0.8")
+    with TestClient(create_app(ug)) as client:
+        decide(client, ug, rid, decision="acknowledge", notes="old")
+    rid3 = report(ug, "Landslide on road three", lat=30.8, lon=79.8, ip="10.0.0.8")
+    assert "held_sender_history" not in reasons(ug, rid3)
+
+
+def test_switch_off_holds_nothing(ug):
+    off = ug.model_copy(update={"screening_enabled": False})
+    rid = report(off, "Landslide near the village, chutiya log")
+    assert not [r for r in reasons(off, rid) if r.startswith("held_")]
+
+
+def test_push_refused_even_with_show_at_once_off(ug):
+    s = ug.model_copy(update={"unverified_display_enabled": False})
+    report(s, "Flash flood in the river, chutiya log")
+    assert alerts(s) == [] and kinds(s) == []
+
+
+def test_queue_filter(ug):
+    held = report(ug, "Landslide near the village, chutiya log", ip="10.0.0.1")
+    clean = report(ug, "Landslide near the bridge, road blocked", lat=30.9, lon=79.9,
+                   ip="10.0.0.2")
+    with TestClient(create_app(ug)) as client:
+        only = client.get("/v1/review/tasks", params={"held": "only"}, headers=MOD).json()
+        none = client.get("/v1/review/tasks", params={"held": "exclude"}, headers=MOD).json()
+        bad = client.get("/v1/review/tasks", params={"held": "bad"}, headers=MOD)
+    held_task, clean_task = task_of(ug, held)["id"], task_of(ug, clean)["id"]
+    assert [t["id"] for t in only] == [held_task]
+    assert clean_task in [t["id"] for t in none] and held_task not in [t["id"] for t in none]
+    assert bad.status_code == 422
+
+
+def test_event_records_hold_in_audit(ug):
+    rid = report(ug, "Landslide near the village, chutiya log")
+    with TestClient(create_app(ug)) as client:
+        rows = client.get("/v1/audit", params={"target_id": event_id_for(ug, rid)},
+                          headers={"X-API-Key": "test-admin-key-456"}).json()
+    assert any(r["action"] == "event.held" for r in rows)

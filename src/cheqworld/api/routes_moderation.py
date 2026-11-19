@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import case, exists, select, true
+from sqlalchemy import case, exists, func, select, true
 
 from cheqworld.api.deps import DB, Rules, SettingsDep
 from cheqworld.auth import Actor, AdminActor, ModeratorActor
@@ -106,7 +106,10 @@ async def list_tasks(engine: DB, settings: SettingsDep, actor: Actor = Moderator
                                            "about possibly the same event"),
                      decided_by: str | None = Query(None, description="e.g. 'system' for "
                                                     "auto-closed tasks"),
-                     mock: MockFilter = Query("include", description=MOCK_HELP)):
+                     mock: MockFilter = Query("include", description=MOCK_HELP),
+                     held: Literal["include", "only", "exclude"] = Query(
+                         "include", description="Reports held by the report filter: include | "
+                         "only | exclude")):
     rt = t.review_tasks
     priority_order = case(queue_tools.PRIORITY_ORDER, value=rt.c.priority, else_=2)
     q = select(rt).where(mock_clause(rt.c.is_mock, settings.mock_mode),
@@ -115,6 +118,10 @@ async def list_tasks(engine: DB, settings: SettingsDep, actor: Actor = Moderator
         q = q.where(rt.c.status == status.value)
     if decided_by:
         q = q.where(rt.c.decided_by == decided_by)
+    if held != "include":
+        # Reasons starting with "held_" (not e.g. "fast_alert_held_back").
+        is_held = func.concat(",", func.array_to_string(rt.c.reasons, ",")).like("%,held\\_%")
+        q = q.where(is_held if held == "only" else ~is_held)
     q = q.order_by(priority_order, rt.c.created_at)
     async with engine.connect() as conn:
         if not grouped:
