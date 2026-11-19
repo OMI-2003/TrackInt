@@ -185,6 +185,8 @@ def test_tracking_twice_is_idempotent(ug):
 
 
 def test_reporter_topic_used_only_when_nothing_found(ug):
+    # With the report filter on (default), a no-hazard report is held instead (19 Nov).
+    ug = ug.model_copy(update={"screening_enabled": False})
     report(ug, "Something strange happening here", extra={"topic": "health"})
     [g] = alerts(ug)
     assert (g["hazard"], g["topic"]) == ("other", "health")
