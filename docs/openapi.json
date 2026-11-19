@@ -1631,6 +1631,388 @@
         }
       }
     },
+    "/v1/review/unverified": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Unverified groups with their reports (moderator)",
+        "operationId": "list_unverified_v1_review_unverified_get",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "expired",
+                "all"
+              ],
+              "type": "string",
+              "default": "active",
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review/unverified/{group_id}/confirm": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Confirm a whole group in one call: Verified + published",
+        "operationId": "confirm_unverified_v1_review_unverified__group_id__confirm_post",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review/unverified/{group_id}/reject": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Reject every report of a group",
+        "operationId": "reject_unverified_v1_review_unverified__group_id__reject_post",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review/unverified/{group_id}/hide-text": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Hide the reporter's words from the public (title stays)",
+        "operationId": "hide_text_v1_review_unverified__group_id__hide_text_post",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review/unverified/{group_id}/show-text": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Show the reporter's words again",
+        "operationId": "show_text_v1_review_unverified__group_id__show_text_post",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/incidents/{incident_id}/updates": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Add a public update to the timeline",
+        "operationId": "public_update_v1_incidents__incident_id__updates_post",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/incidents/{incident_id}/details": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Change severity or public description",
+        "operationId": "incident_details_v1_incidents__incident_id__details_post",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetailsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sources/{source_id}/run": {
       "post": {
         "tags": [
@@ -2457,6 +2839,104 @@
         ],
         "title": "Body_submit_report_v1_reports_post"
       },
+      "ConfirmIn": {
+        "properties": {
+          "basis": {
+            "type": "string",
+            "enum": [
+              "saw_myself",
+              "called_officials",
+              "official_warning",
+              "several_reports"
+            ],
+            "title": "Basis"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Private: only moderators see it, never the public"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "moderate",
+                  "high",
+                  "critical"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "categories": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Categories"
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventTiming"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Needed when the timing is UNCLEAR"
+          }
+        },
+        "type": "object",
+        "required": [
+          "basis"
+        ],
+        "title": "ConfirmIn"
+      },
       "DecisionIn": {
         "properties": {
           "decision": {
@@ -2562,6 +3042,37 @@
             "title": "Apply To Related",
             "description": "Also decide the other reports in this task's bundle: create_incident links them as evidence, reject rejects them",
             "default": false
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "moderate",
+                  "high",
+                  "critical"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity",
+            "description": "create_incident: severity (default: the rules' suggestion)"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary",
+            "description": "create_incident: public description"
           }
         },
         "type": "object",
@@ -2569,6 +3080,41 @@
           "decision"
         ],
         "title": "DecisionIn"
+      },
+      "DetailsIn": {
+        "properties": {
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "moderate",
+                  "high",
+                  "critical"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "title": "DetailsIn"
       },
       "EventTiming": {
         "type": "string",
@@ -2777,6 +3323,21 @@
           "districts"
         ],
         "title": "PushSubscriptionIn"
+      },
+      "RejectIn": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "RejectIn"
       },
       "ReportType": {
         "type": "string",
@@ -2995,6 +3556,33 @@
           "reason"
         ],
         "title": "UnpublishIn"
+      },
+      "UpdateIn": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Text"
+          },
+          "text_hi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Hi"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "UpdateIn"
       },
       "ValidationError": {
         "properties": {

@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
+from cheqworld.alerts.severity import suggest_for_report
 from cheqworld.auth import Actor
 from cheqworld.config_files import AlertRules
 from cheqworld.core import audit
@@ -37,7 +38,7 @@ from cheqworld.fast_alerts.places import nearest_place
 from cheqworld.fast_alerts.queue_tools import related_task_ids
 from cheqworld.notifications.service import notify_incident
 from cheqworld.review.lifecycle import TransitionError, check_transition
-from cheqworld.schemas.common import GeoPoint
+from cheqworld.schemas.common import GeoPoint, new_id
 from cheqworld.schemas.records import (
     EvaluationExample,
     Event,
@@ -117,6 +118,8 @@ async def decide(
     confirmed_categories: list[str] | None,
     location_override: GeoPoint | None,
     apply_to_related: bool = False,
+    severity: str | None = None,
+    summary: str | None = None,
 ) -> dict[str, Any]:
     related = await related_task_ids(conn, task_id) if apply_to_related else []
     task = await get_task(conn, task_id, lock=True)
@@ -146,6 +149,11 @@ async def decide(
             place_name = await nearest_place(conn, location, include_mock=event.is_mock)
         incident = Incident(
             title=title or (event.text.cleaned[:120] or "Untitled incident"),
+            summary=summary,
+            # Part A: severity suggested by the rules unless the moderator chose one.
+            severity=severity or suggest_for_report(rules, final_categories,
+                                                    event.text.analysis_text),
+            severity_source="confirmed" if severity else "suggested",
             categories=final_categories,
             timing=final_timing,
             location=location,
@@ -311,6 +319,34 @@ async def transition(
     if incident.published:  # users are notified about material changes/corrections
         await notify_incident(conn, updated, change_kind=f"state:{target.value}")
     return updated
+
+
+async def add_public_update(conn: Conn, incident_id: str, actor: Actor, text: str,
+                            text_hi: str | None) -> dict[str, Any]:
+    """A public line on the incident's timeline (Part A), e.g. "One lane open again"."""
+    incident = await get_incident(conn, incident_id)
+    row = {"id": new_id(), "incident_id": incident_id, "text": text.strip(),
+           "text_hi": (text_hi or "").strip() or None, "created_by": actor.id,
+           "created_at": utcnow(), "is_mock": incident.is_mock}
+    await conn.execute(t.incident_updates.insert().values(**row))
+    await audit.record(conn, actor, "incident.public_update", "incident", incident_id,
+                       text=row["text"])
+    return row
+
+
+async def set_details(conn: Conn, incident_id: str, actor: Actor, *, severity: str | None,
+                      summary: str | None) -> Incident:
+    """Edit severity and the public description later (Part A)."""
+    await get_incident(conn, incident_id, lock=True)
+    values: dict[str, Any] = {"updated_at": utcnow()}
+    if severity:
+        values.update(severity=severity, severity_source="confirmed")
+    if summary is not None:
+        values["summary"] = summary.strip() or None
+    await repo.update_incident(conn, incident_id, **values)
+    await audit.record(conn, actor, "incident.details_changed", "incident", incident_id,
+                       severity=severity, summary_changed=summary is not None)
+    return await get_incident(conn, incident_id)
 
 
 async def publish(conn: Conn, rules: AlertRules, incident_id: str, actor: Actor) -> Incident:

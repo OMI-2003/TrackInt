@@ -13,7 +13,7 @@ from cheqworld.core.enums import EventTiming, LifecycleState, ReviewDecision, Re
 from cheqworld.db import mock_clause, repo
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts import queue_tools
-from cheqworld.review import service
+from cheqworld.review import service, unverified
 from cheqworld.schemas.common import GeoPoint
 from cheqworld.storage.local import UploadRejected, resolve_media_path
 
@@ -148,6 +148,10 @@ class DecisionIn(BaseModel):
     apply_to_related: bool = Field(False, description="Also decide the other reports in this "
                                    "task's bundle: create_incident links them as evidence, "
                                    "reject rejects them")
+    severity: Literal["low", "moderate", "high", "critical"] | None = Field(
+        None, description="create_incident: severity (default: the rules' suggestion)")
+    summary: str | None = Field(None, max_length=2000,
+                                description="create_incident: public description")
 
 
 @router.post("/review/tasks/{task_id}/decision", summary="Record a moderator decision")
@@ -163,7 +167,8 @@ async def decide(task_id: str, body: DecisionIn, engine: DB, rules: Rules,
                 incident_id=body.incident_id, stance=body.stance, title=body.title,
                 timing_override=body.timing_override,
                 confirmed_categories=body.confirmed_categories, location_override=location,
-                apply_to_related=body.apply_to_related)
+                apply_to_related=body.apply_to_related, severity=body.severity,
+                summary=body.summary)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 
@@ -275,3 +280,106 @@ async def audit_log(engine: DB, actor: Actor = AdminActor, target_id: str | None
         q = q.where(a.c.target_id == target_id)
     async with engine.connect() as conn:
         return [dict(r) for r in (await conn.execute(q)).mappings()]
+
+
+# ---------- Unverified groups (Part A, approved by Omar 19 Nov 2026) ----------
+
+Level = Literal["low", "moderate", "high", "critical"]
+
+
+@router.get("/review/unverified", summary="Unverified groups with their reports (moderator)")
+async def list_unverified(engine: DB, actor: Actor = ModeratorActor,
+                          status: Literal["active", "expired", "all"] = "active"):
+    async with engine.connect() as conn:
+        return await unverified.list_groups(conn, status)
+
+
+class ConfirmIn(BaseModel):
+    basis: Literal["saw_myself", "called_officials", "official_warning", "several_reports"]
+    note: str | None = Field(None, max_length=2000,
+                             description="Private: only moderators see it, never the public")
+    severity: Level | None = None
+    title: str | None = Field(None, max_length=200)
+    summary: str | None = Field(None, max_length=2000)
+    categories: list[str] | None = None
+    timing: EventTiming | None = Field(None, description="Needed when the timing is UNCLEAR")
+
+
+@router.post("/review/unverified/{group_id}/confirm",
+             summary="Confirm a whole group in one call: Verified + published")
+async def confirm_unverified(group_id: str, body: ConfirmIn, engine: DB, rules: Rules,
+                             actor: Actor = ModeratorActor):
+    try:
+        async with engine.begin() as conn:
+            return await unverified.confirm_group(
+                conn, rules, group_id, actor, basis=body.basis, note=body.note,
+                severity=body.severity, title=body.title, summary=body.summary,
+                categories=body.categories, timing=body.timing)
+    except (service.NotFound, service.Conflict) as exc:
+        raise _http(exc) from exc
+
+
+class RejectIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=2000)
+
+
+@router.post("/review/unverified/{group_id}/reject", summary="Reject every report of a group")
+async def reject_unverified(group_id: str, body: RejectIn, engine: DB, rules: Rules,
+                            actor: Actor = ModeratorActor):
+    try:
+        async with engine.begin() as conn:
+            return await unverified.reject_group(conn, rules, group_id, actor,
+                                                 reason=body.reason)
+    except (service.NotFound, service.Conflict) as exc:
+        raise _http(exc) from exc
+
+
+@router.post("/review/unverified/{group_id}/hide-text",
+             summary="Hide the reporter's words from the public (title stays)")
+async def hide_text(group_id: str, engine: DB, actor: Actor = ModeratorActor):
+    try:
+        async with engine.begin() as conn:
+            return await unverified.set_text_hidden(conn, group_id, actor, True)
+    except service.NotFound as exc:
+        raise _http(exc) from exc
+
+
+@router.post("/review/unverified/{group_id}/show-text", summary="Show the reporter's words again")
+async def show_text(group_id: str, engine: DB, actor: Actor = ModeratorActor):
+    try:
+        async with engine.begin() as conn:
+            return await unverified.set_text_hidden(conn, group_id, actor, False)
+    except service.NotFound as exc:
+        raise _http(exc) from exc
+
+
+class UpdateIn(BaseModel):
+    text: str = Field(..., min_length=3, max_length=500)
+    text_hi: str | None = Field(None, max_length=500)
+
+
+@router.post("/incidents/{incident_id}/updates", summary="Add a public update to the timeline")
+async def public_update(incident_id: str, body: UpdateIn, engine: DB,
+                        actor: Actor = ModeratorActor):
+    try:
+        async with engine.begin() as conn:
+            return await service.add_public_update(conn, incident_id, actor, body.text,
+                                                   body.text_hi)
+    except service.NotFound as exc:
+        raise _http(exc) from exc
+
+
+class DetailsIn(BaseModel):
+    severity: Level | None = None
+    summary: str | None = Field(None, max_length=2000)
+
+
+@router.post("/incidents/{incident_id}/details", summary="Change severity or public description")
+async def incident_details(incident_id: str, body: DetailsIn, engine: DB,
+                           actor: Actor = ModeratorActor):
+    try:
+        async with engine.begin() as conn:
+            return await service.set_details(conn, incident_id, actor,
+                                             severity=body.severity, summary=body.summary)
+    except service.NotFound as exc:
+        raise _http(exc) from exc

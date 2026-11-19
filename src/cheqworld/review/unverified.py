@@ -1,0 +1,159 @@
+"""Moderator actions on unverified groups (Part A, approved by Omar 19 Nov 2026).
+
+Confirm = ONE transaction: the group's reports become one incident (or join the incident one of
+them is already linked to), severity/summary set, Verified with the quick reason chip as the
+written basis (spec rule kept), published, CONFIRMED push only if the group was pushed.
+Reject = every open report of the group rejected; the group ends cancelled (CANCELLED push only
+if it was pushed). All actions audited.
+"""
+
+from typing import Any
+
+from sqlalchemy import select, update
+
+from cheqworld.alerts.i18n import pick
+from cheqworld.auth import Actor
+from cheqworld.config_files import AlertRules
+from cheqworld.core import audit
+from cheqworld.core.enums import ACTIVE_STATES, EventTiming, LifecycleState, ReviewDecision
+from cheqworld.core.public_text import clean_public_text
+from cheqworld.core.timeutil import utcnow
+from cheqworld.db import Conn, repo
+from cheqworld.db import tables as t
+from cheqworld.fast_alerts.followup import on_incident_published
+from cheqworld.fast_alerts.groups import public_counts
+from cheqworld.review import service
+from cheqworld.review.service import Conflict, NotFound
+
+OPEN = ("pending", "in_review", "needs_info")
+BASIS = ("saw_myself", "called_officials", "official_warning", "several_reports")
+
+
+async def _lock_group(conn: Conn, group_id: str) -> dict:
+    fa = t.fast_alerts
+    row = (await conn.execute(select(fa).where(fa.c.id == group_id).with_for_update())
+           ).mappings().first()
+    if row is None:
+        raise NotFound("Unverified group not found.")
+    return dict(row)
+
+
+async def _members(conn: Conn, group_id: str) -> list[dict]:
+    fe, e, rt, r = t.fast_alert_events, t.events, t.review_tasks, t.raw_items
+    return [dict(x) for x in (await conn.execute(
+        select(fe.c.event_id, fe.c.added_at, e.c.incident_id, e.c.review_decision,
+               e.c.text_cleaned, r.c.original_text, rt.c.id.label("task_id"),
+               rt.c.status.label("task_status"))
+        .join(e, e.c.id == fe.c.event_id).join(r, r.c.id == e.c.raw_item_id)
+        .outerjoin(rt, rt.c.event_id == fe.c.event_id)
+        .where(fe.c.fast_alert_id == group_id).order_by(fe.c.added_at))).mappings()]
+
+
+async def list_groups(conn: Conn, status: str = "active") -> list[dict[str, Any]]:
+    fa = t.fast_alerts
+    q = select(fa).order_by(fa.c.last_report_at.desc().nulls_last())
+    if status != "all":
+        q = q.where(fa.c.status == status)
+    out = []
+    for g in (await conn.execute(q)).mappings():
+        reports, people = await public_counts(conn, g["id"])
+        out.append({
+            "id": g["id"], "status": g["status"], "severity": g["severity"],
+            "topic": g["topic"], "hazard": g["hazard"], "public_text": g["public_text"],
+            "text_hidden": g["text_hidden"], "pushed": g["pushed"], "report_count": reports,
+            "people_count": people, "place_name": g["place_name"], "district": g["district"],
+            "incident_id": g["incident_id"], "created_at": g["created_at"],
+            "last_report_at": g["last_report_at"], "is_mock": g["is_mock"],
+            "reports": [{"event_id": m["event_id"], "task_id": m["task_id"],
+                         "original_text": m["original_text"], "decision": m["review_decision"]}
+                        for m in await _members(conn, g["id"])],
+        })
+    return out
+
+
+async def _active_incident(conn: Conn, members: list[dict]) -> str | None:
+    ids = [m["incident_id"] for m in members if m["incident_id"]]
+    if not ids:
+        return None
+    i = t.incidents
+    return (await conn.execute(select(i.c.id).where(
+        i.c.id.in_(ids), i.c.state.in_([s.value for s in ACTIVE_STATES])).limit(1))
+    ).scalar_one_or_none()
+
+
+async def confirm_group(conn: Conn, rules: AlertRules, group_id: str, actor: Actor, *,
+                        basis: str, note: str | None, severity: str | None,
+                        title: str | None, summary: str | None, categories: list[str] | None,
+                        timing: EventTiming | None) -> dict[str, Any]:
+    if basis not in BASIS:
+        raise Conflict(f"Unknown basis '{basis}'.")
+    group = await _lock_group(conn, group_id)
+    if group["status"] in ("confirmed", "cancelled"):
+        raise Conflict(f"This group is already {group['status']}.")
+    members = await _members(conn, group_id)
+    open_members = [m for m in members if m["task_id"] and m["task_status"] in OPEN]
+    incident_id = await _active_incident(conn, members)
+    if incident_id is None:
+        if not open_members:
+            raise Conflict("No open report left to confirm in this group.")
+        first = open_members.pop(0)
+        result = await service.decide(
+            conn, rules, first["task_id"], actor, decision=ReviewDecision.CREATE_INCIDENT,
+            notes=note, incident_id=None, stance="supports", title=title,
+            timing_override=timing, confirmed_categories=categories, location_override=None)
+        incident_id = result["incident_id"]
+    for m in open_members:
+        await service.decide(conn, rules, m["task_id"], actor,
+                             decision=ReviewDecision.LINK_TO_INCIDENT, notes=note,
+                             incident_id=incident_id, stance="supports", title=None,
+                             timing_override=None, confirmed_categories=None,
+                             location_override=None)
+
+    incident = await service.get_incident(conn, incident_id, lock=True)
+    words = summary or group["public_text"] or next(
+        (clean_public_text(m["text_cleaned"]) for m in members if m["text_cleaned"]), None)
+    await repo.update_incident(
+        conn, incident_id, severity=severity or group["severity"] or incident.severity,
+        severity_source="confirmed", summary=incident.summary or words,
+        verification_basis_code=basis, updated_at=utcnow())
+    chip = pick(rules.basis_chips[basis], "en")
+    if incident.state != LifecycleState.VERIFIED:
+        await service.transition(
+            conn, rules, incident_id, actor, to_state=LifecycleState.VERIFIED,
+            reason="confirmed by a moderator (quick confirm)",
+            verification_basis=f"{chip}: {note}" if note else chip)
+    incident = await service.get_incident(conn, incident_id)
+    if not incident.published:
+        await service.publish(conn, rules, incident_id, actor)   # -> CONFIRMED if pushed
+    else:
+        await on_incident_published(conn, rules, incident_id, actor)
+    await audit.record(conn, actor, "unverified.confirmed", "fast_alert", group_id,
+                       incident_id=incident_id, basis=basis)
+    return {"group_id": group_id, "incident_id": incident_id}
+
+
+async def reject_group(conn: Conn, rules: AlertRules, group_id: str, actor: Actor, *,
+                       reason: str) -> dict[str, Any]:
+    group = await _lock_group(conn, group_id)
+    if group["status"] in ("confirmed", "cancelled"):
+        raise Conflict(f"This group is already {group['status']}.")
+    rejected = []
+    for m in await _members(conn, group_id):
+        if m["task_id"] and m["task_status"] in OPEN:
+            await service.decide(conn, rules, m["task_id"], actor,
+                                 decision=ReviewDecision.REJECT, notes=reason, incident_id=None,
+                                 stance="supports", title=None, timing_override=None,
+                                 confirmed_categories=None, location_override=None)
+            rejected.append(m["task_id"])
+    await audit.record(conn, actor, "unverified.rejected", "fast_alert", group_id,
+                       reason=reason, tasks=",".join(rejected))
+    return {"group_id": group_id, "rejected_tasks": rejected}
+
+
+async def set_text_hidden(conn: Conn, group_id: str, actor: Actor, hidden: bool) -> dict:
+    await _lock_group(conn, group_id)
+    fa = t.fast_alerts
+    await conn.execute(update(fa).where(fa.c.id == group_id).values(text_hidden=hidden))
+    await audit.record(conn, actor, "unverified.text_hidden" if hidden else
+                       "unverified.text_shown", "fast_alert", group_id)
+    return {"group_id": group_id, "text_hidden": hidden}
