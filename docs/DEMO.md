@@ -119,4 +119,6 @@ login and cannot be used to sign in.
 | `FCM_ENABLED` | `false` | Push notifications through Firebase (docs/SETUP.md section 13). `demo check` shows "Push (Firebase)". |
 | `FAST_ALERTS_ENABLED` | `false` | Fast UNVERIFIED alerts before review, plus auto-closing of low-priority noise. To try it: set `true`, `demo stop --keep-database`, `demo start`, `demo load-samples --no-incidents`. `GET /v1/alerts` then shows two `unverified_report` items (Joshimath landslide, Uttarkashi flood); the review queue shows them as `urgent`; publishing or rejecting them resolves the alert. |
 
-`demo check` prints the current values of the first three.
+| `UNVERIFIED_DISPLAY_ENABLED` | `false` | Part A: every usable report appears at once as UNVERIFIED (one item per event) until a moderator confirms or rejects it; hidden after 6 h without a decision. **Switch on for the demo** (spec change; off for public use until the legal check). `demo check` shows "Show reports at once". |
+
+`demo check` prints the current values of the first three, and the show-at-once switch.

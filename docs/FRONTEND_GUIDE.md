@@ -70,6 +70,8 @@ These come from the project's approved alert rules. They are not optional.
 | `event_time` | no | When it happened, ISO 8601. Without a time zone it is read as IST |
 | `timing_hint` | no | `PRE` (expected), `LIVE` (now), `POST` (over), `UNCLEAR` |
 | `language_hint` | no | e.g. `hi`, `en` |
+| `topic` | no | The user's pick of the 8 topics: `weather`, `land`, `fire`, `traffic`, `infrastructure`, `health`, `security`, `other` (a hint for the moderator) |
+| `title` | no | Short title, ≤ 120 characters (for the moderator; the public title is generated) |
 
 ```
 POST /v1/reports
@@ -157,6 +159,49 @@ see section 7).
 - `sources[].freshness`: `fresh`, `stale`, `unavailable` or `not_applicable`.
 
 `GET /v1/sources` returns the same `sources` list on its own (for a "data status" screen).
+
+**Part A additions (19 Nov 2026) - on every item:**
+
+```json
+"severity": {"level": "high", "source": "suggested"},
+"risk": {"score": 59, "band": "orange", "band_name": "High risk",
+         "reasons": [{"text": "High severity", "points": 60},
+                     {"text": "Reported by 1 more people", "points": 4},
+                     {"text": "Still unconfirmed after 3 hours", "points": -5}]},
+"topic": {"id": "land", "name": "Landslide & earthquake"},
+"distance_m": 1840.2
+```
+
+- `severity.level`: `critical`, `high`, `moderate`, `low`; `source`: `suggested` (rules) or
+  `confirmed` (a moderator chose it). Each level has its own shape, as in the design.
+- `risk`: draw the **bar** from `score` (0-100) in the colour of `band` (`green` 0-24, `yellow`
+  25-49, `orange` 50-74, `red` 75-100), show the **number**, and **list the reasons with their
+  points** (the number is their sum). Never write "safe", "clear" or "all clear"; with no items
+  say "No known reports" and keep the `notice`.
+- `topic`: one of the **8 Uttarakhand topics** (replace the design's 5 Delhi groups):
+  `weather`, `land`, `fire`, `traffic`, `infrastructure`, `health`, `security`, `other`.
+- `distance_m`: only when you pass `lat` and `lon`.
+
+Query parameters: `lat` + `lon` (nearest first; items without a point last), `min_severity`
+(`high` = the design's "Alerts" tab), `topic`, `lang` (`en` or `hi`: labels, titles of system
+items, notice, names and reasons in one language; without it the texts stay as before).
+
+**Every usable report now appears at once** (`kind: "unverified_report"`, when the backend owner
+has switched "show at once" on): one item per event with `report_count` / `people_count`, the
+reporter's words in `text` (cleaned: phone numbers, links, ID numbers, number plates removed;
+`null` when a moderator hid them), coarse location (~1 km). It turns into a
+`moderated_incident` when a moderator confirms it, or disappears when rejected, or after 6 h
+without a decision. Show the `label` (UNVERIFIED) prominently. No report photos are public in
+the MVP.
+
+### 3.3b One alert - `GET /v1/alerts/{id}`
+
+Any item from the feed by its `id`, with `description` and a `timeline` (newest first), e.g.
+"Update: One lane open again", "Confirmed by a CheqWorld moderator (Checked with police or
+officials)", "2 more people reported it", "First report received". Supports `lang`. `404`:
+unknown id. `410`: no longer shown (rejected, hidden, unpublished) - show the `detail`. An old
+UNVERIFIED id that was confirmed returns the incident with `"replaced_by": "<incident id>"`
+(push links keep working).
 
 **Fast UNVERIFIED alerts** (`kind: "unverified_report"`, only when the backend owner has
 switched them on). An early heads-up from community reports **before** moderator review: one
@@ -410,6 +455,17 @@ If the event's timing is `UNCLEAR`, `create_incident` answers `409 "Set timing_o
 (PRE/LIVE/POST) before creating an incident."`: ask the moderator whether it is expected,
 happening now or over, and send `timing_override`.
 
+**Quick path for UNVERIFIED groups (Part A, the moderator page uses this):**
+`GET /v1/review/unverified` lists groups with their reports.
+`POST /v1/review/unverified/{id}/confirm` `{"basis": "called_officials", "note": "…"}` does it
+all in one call: one incident for all the group's reports, Verified with the reason chip, published,
+CONFIRMED push if one went out. `basis`: `saw_myself`, `called_officials`, `official_warning`,
+`several_reports` (the chip is public, the `note` never is). Optional `severity`, `title`,
+`summary`, `categories`, `timing` (needed when timing is UNCLEAR). `POST …/reject`
+`{"reason"}` rejects them all; `POST …/hide-text` / `…/show-text`. Later edits:
+`POST /v1/incidents/{id}/updates` `{"text", "text_hi"?}` (public timeline line) and
+`POST /v1/incidents/{id}/details` `{"severity"?, "summary"?}`.
+
 **5. Publish** – `POST /v1/incidents/{incident_id}/publish` → it appears in `/v1/alerts` as
 *"Preliminary - reported and under moderator review. Not yet verified."*
 
@@ -512,6 +568,17 @@ database is reachable and up to date, `503` otherwise). Use `/health/ready` for 
 | 503 | Temporarily unavailable (database down, routing off, disk low for files) | Show `detail`, offer retry later |
 
 ---
+
+## 6b. Notes for the designer (Travex design, 19 Nov 2026)
+
+- Uttarakhand only in the MVP: no Delhi-NCR screens or demo data.
+- Use the **8 topics** above instead of the 5 Delhi groups; add a **"Voice note"** button to the
+  report form (voice and documents are accepted and turned into text).
+- Risk = **bar + number + reasons**; never "Route clear" / "All clear" (say "No known reports").
+- Severity names and shapes as designed (Critical / High / Moderate / Low).
+- UNVERIFIED items look clearly different from Verified ones.
+- No public report photos in the MVP (privacy).
+- Moderator/admin screens are built by the backend team (Part E).
 
 ## 7. Not available yet (MVP)
 

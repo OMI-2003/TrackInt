@@ -233,6 +233,39 @@ stops for his answer. Choices made on that approval:
   warning covers only community reports and official warnings (news and satellite are counted
   separately, no warning). The page says "Cannot reach the server" when the API is down.
 
+## Part A - foundations for the Travex design (approved by Omar 19 Nov 2026)
+
+Design: `docs/superpowers/specs/2026-11-19-part-a-foundations-design.md`. MVP is Uttarakhand only
+and costs Rs 0. First of five parts (A foundations -> E moderator page -> B accounts -> C
+community -> D near-you push + routes).
+
+- **Spec change - show at once:** every usable community report is shown at once, labelled
+  UNVERIFIED (location about 1 km, words cleaned), until a moderator confirms (Verified) or
+  rejects it (removed). Switch `UNVERIFIED_DISPLAY_ENABLED`, default off; on for Omar's demo; off
+  for public use until the legal check (as for fast alerts). Reports of one event form ONE
+  public item (grown from the fast-alert groups). Hidden after 6 h without a decision (counted
+  from the latest report); a later report revives it. POST ("already over") and news are not
+  shown at once.
+- **Text shown:** a system title plus the reporter's own words, cleaned automatically (phone
+  numbers incl. Devanagari digits, emails, links, UPI ids, Aadhaar-/PAN-like numbers, number
+  plates removed); the moderator can hide the words. No public photos in the MVP.
+- **Severity** Critical / High / Moderate / Low: rules suggest (category defaults; one level up
+  with medical emergency or casualty words; CAP Extreme/Severe/Moderate/Minor; satellite fire
+  moderate), the moderator confirms or edits.
+- **Risk:** a bar (green -> red) + a number 0-100 + the reasons; the number is the SUM of the
+  listed factors, each shown with its points (spec: no opaque scores). Never "safe" or "clear".
+- **8 topics for Uttarakhand:** Weather, Landslide & earthquake, Fire, Traffic, Infrastructure,
+  Health & rescue, Security & unrest, Other (+ new category `fog`). The designer swaps the
+  design's 5 Delhi-style groups for these.
+- **Confirm in one tap + reason chip** (saw_myself, called_officials, official_warning,
+  several_reports): Verified + published; the chip is public, the note private (spec rule
+  "verified needs a written basis" kept).
+- **English + Hindi** for every fixed backend text (`lang=en|hi`); user text never translated.
+- **Builder-check calls (Claude, 19 Nov):** after confirm the group's id opens the incident;
+  switch off = only "show at once" stops; only pushed groups count in district risk; per-report
+  decisions keep the group's counts right and Confirm reuses a linked incident; one gazetteer
+  match counts as inside; public timeline shows only the reason chip.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email not yet sent); IMD

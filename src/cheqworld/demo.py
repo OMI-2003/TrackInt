@@ -442,6 +442,11 @@ def settings_checks(settings: Settings) -> list[Check]:
         Check(INFO, "Outside sources shown to the public", permitted
               + " (SOURCES_USE_PERMITTED)"),
         Check(INFO, "Browser apps allowed (CORS)", settings.cors_origins or "none"),
+        # Part A (approved 19 Nov 2026, spec change): show-at-once switch.
+        Check(INFO, "Show reports at once",
+              "on - every usable report appears as UNVERIFIED until a moderator decides"
+              if settings.unverified_display_enabled
+              else "off (UNVERIFIED_DISPLAY_ENABLED)"),
     ]
     free_gb = shutil.disk_usage(settings.local_tools_dir if settings.local_tools_dir.exists()
                                 else PROJECT_ROOT).free / 1024**3

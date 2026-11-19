@@ -34,7 +34,8 @@ Every login, failed login, lock and account change is in the audit log.
 | GET | `/health/ready` | 200 only if PostgreSQL is reachable, PostGIS present and migrations at head; 503 otherwise. Also shows background-queue counts and a warning when work has waited over 5 minutes (worker not running?) |
 | POST | `/v1/reports` | Submit a community report (multipart form); processed in the background. Safe intake: per sender 5 per 10 min and 30 per day (429 + `Retry-After`), the same report again returns `already_received`, files checked by content and size (photo 15 / voice 20 / document 15 / video 50 MB), 503 for files when the disk is low |
 | GET | `/v1/reports/{report_id}` | Processing status of a submitted report (status only) |
-| GET | `/v1/alerts` | Published incidents + permitted official/satellite items, **with source freshness and coverage notice** |
+| GET | `/v1/alerts?lat=&lon=&min_severity=&topic=&lang=` | Published incidents + permitted official/satellite items + UNVERIFIED groups (Part A), **with source freshness and coverage notice**. Every item has `severity` {level, source}, `risk` {score 0-100, band, band_name, reasons with points}, `topic` {id, name}, `distance_m`. `min_severity=high` = the "Alerts" tab; `lat`+`lon` sort nearest first; `lang=en|hi` one language (absent: texts as before) |
+| GET | `/v1/alerts/{id}` | One public item (any kind) with `description` and a public timeline; 404 unknown, 410 no longer shown; a confirmed group's id opens its incident (`replaced_by`) |
 | GET | `/v1/sources` | Status/freshness of every data source |
 | GET | `/v1/facilities/nearby?lat=&lon=&kinds=&radius_m=&limit=` | Nearby help (hospital, clinic, police, fire_station, shelter, pharmacy, assembly_point) |
 | GET | `/v1/geo/resolve?q=` | Place-name lookup in the gazetteer (returns all candidates; flags ambiguity) |
@@ -74,13 +75,19 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 | GET | `/v1/events/{id}/media/{index}` | Download original evidence file |
 | GET | `/v1/review/tasks?status=pending` | Review queue (high priority first) |
 | POST | `/v1/review/tasks/{id}/claim` | Claim a task |
-| POST | `/v1/review/tasks/{id}/decision` | `create_incident` / `link_to_incident` / `acknowledge` / `reject` / `needs_info` (+ `timing_override`, `confirmed_categories`, `location_lat/lon`, `title`, `notes`, `stance`) |
+| POST | `/v1/review/tasks/{id}/decision` | `create_incident` / `link_to_incident` / `acknowledge` / `reject` / `needs_info` (+ `timing_override`, `confirmed_categories`, `location_lat/lon`, `title`, `notes`, `stance`; Part A: `severity`, `summary`) |
 | GET | `/v1/incidents?state=&published=` | Incidents |
 | GET | `/v1/incidents/{id}` | Incident with evidence and full state history |
 | POST | `/v1/incidents/{id}/evidence` | Link another event (`supports` / `contradicts` / `context`) |
 | POST | `/v1/incidents/{id}/transition` | Lifecycle change; `verified` needs `verification_basis` + ≥1 evidence |
 | POST | `/v1/incidents/{id}/publish` | Show in public alerts with the state label |
 | POST | `/v1/incidents/{id}/unpublish` | Remove from public alerts (reason required) |
+| GET | `/v1/review/unverified?status=active\|expired\|all` | UNVERIFIED groups with their reports (Part A) |
+| POST | `/v1/review/unverified/{id}/confirm` | ONE call: incident (or the one a report is linked to) → Verified with the reason chip (`basis`: saw_myself / called_officials / official_warning / several_reports; `note` private) → published → CONFIRMED push if it was pushed. 409 if already confirmed/cancelled or timing UNCLEAR without `timing` |
+| POST | `/v1/review/unverified/{id}/reject` | Reject every open report of the group (`reason` required); CANCELLED push only if it was pushed |
+| POST | `/v1/review/unverified/{id}/hide-text`, `/show-text` | Hide/show the reporter's (cleaned) words; the title stays |
+| POST | `/v1/incidents/{id}/updates` | Public update line on the timeline (`text`, optional `text_hi`) |
+| POST | `/v1/incidents/{id}/details` | Change `severity` and/or public `summary` |
 | GET | `/v1/models` | Model register and readiness |
 
 ## Admin (`X-API-Key`, role admin)

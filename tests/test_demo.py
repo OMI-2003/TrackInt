@@ -293,3 +293,15 @@ def test_samples_trigger_fast_alerts_when_enabled(mock_settings, monkeypatch):
     landslide = next(a for a in items if a["hazard"] == "landslide")
     assert landslide["report_count"] >= 2 and landslide["is_mock"] is True
     assert all(a["label"].startswith("MOCK DATA - NOT A REAL ALERT. UNVERIFIED") for a in items)
+
+
+def test_show_at_once_switch_line(settings):
+    """Part A (19 Nov 2026): demo check says whether reports are shown at once (UNVERIFIED)."""
+    from cheqworld.demo import settings_checks
+
+    def line(s):
+        return next(c for c in settings_checks(s) if c.name.startswith("Show reports at once"))
+    off = line(settings)
+    assert off.detail == "off (UNVERIFIED_DISPLAY_ENABLED)"
+    on = line(settings.model_copy(update={"unverified_display_enabled": True}))
+    assert on.detail.startswith("on - every usable report appears as UNVERIFIED")

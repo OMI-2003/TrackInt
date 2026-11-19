@@ -256,6 +256,14 @@ message in English + Hindi). Push is off again (`FCM_ENABLED=false`); the projec
 `PUSH_SEND_MOCK=true` lets MOCK alerts be pushed (demo only; titles start "MOCK - TEST ONLY").
 `PUSH_STRATEGY` must stay `per_device` (topics, approach B, is not built yet).
 
+## 13b. Show reports at once (Part A, approved 19 Nov 2026)
+
+`UNVERIFIED_DISPLAY_ENABLED=true` in `.env` shows every usable community report at once as
+UNVERIFIED (one item per event, location about 1 km, words cleaned) until a moderator confirms or
+rejects it (`/v1/review/unverified/...`). Spec change: keep it `false` for public use until the
+legal check; switch it on for the local demo, then restart API + worker. Needs migration 0011
+(`uv run cheqworld migrate`; back up the database first).
+
 ## 14. Live health page (monitoring)
 
 Open http://127.0.0.1:8000/monitor while the API runs and log in with an admin account. Warnings

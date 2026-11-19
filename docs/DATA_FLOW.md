@@ -62,6 +62,24 @@ follow-up message (recorded in `notifications`; push in step 9C). Active alerts 
 texts: `config/alert_rules.yaml` → `fast_alerts`. The hourly worker run also closes
 low-priority noise after 6 h (decision `acknowledge` by `system`, reopenable).
 
+## Show at once: UNVERIFIED groups (Part A, approved 19 Nov 2026, off unless `UNVERIFIED_DISPLAY_ENABLED=true`)
+
+Spec change. Right after a community report is processed (same transaction, before the fast-alert
+gate), `fast_alerts/groups.py` puts every usable report (inside Uttarakhand by phone GPS or ONE
+unambiguous gazetteer place, not spam, timing PRE/LIVE/UNCLEAR) into a group (a `fast_alerts`
+row, `trigger_rule = display_only`, `pushed = false`): an exact copy or "possibly the same event"
+partner joins that partner's group (active → joined, expired → revived, confirmed → joined
+quietly with task reason `matches_confirmed_incident`). The group carries a suggested severity,
+a topic and the reporter's cleaned words (`core/public_text.py`). If the fast-alert gate then
+passes, the SAME group becomes pushed. Public: `/v1/alerts` (`unverified_report`, location
+about 1 km), `/v1/alerts/{id}`. Lifetime: "still unconfirmed" from 3 h; hidden after 6 h without a
+decision, counted from the latest report (hourly job `expire_stale`; the feed hides it at once).
+Moderator: `/v1/review/unverified/{id}/confirm` (one transaction: incident → Verified with the
+reason chip → published) or `/reject`. Only pushed groups raise district risk (max MEDIUM),
+escalate at 3 h, or send CONFIRMED/CANCELLED. Severity (`alerts/severity.py`), risk score
+(`alerts/risk_score.py`, sum of listed factors) and topics come from `alert_rules.yaml` and
+`taxonomy.yaml`.
+
 ## Push notifications (step 9C, off unless `FCM_ENABLED=true`)
 
 Every recorded notification (fast alert, CONFIRMED/CANCELLED, incident published or changed,
