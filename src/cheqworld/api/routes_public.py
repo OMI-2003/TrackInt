@@ -6,8 +6,10 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 
+from cheqworld.alerts.page import Gone, NotFound, alert_page
 from cheqworld.alerts.service import current_alerts
 from cheqworld.api.deps import DB, Registry, Rules, SettingsDep
+from cheqworld.config_files import load_taxonomy
 from cheqworld.core.text import nfc
 from cheqworld.db import mock_clause, repo
 from cheqworld.db import tables as t
@@ -47,6 +49,20 @@ async def alerts(engine: DB, settings: SettingsDep, rules: Rules, registry: Regi
     async with engine.connect() as conn:
         return await current_alerts(conn, settings, rules, registry, lat=lat, lon=lon,
                                     min_severity=min_severity, topic=topic, lang=lang)
+
+
+@router.get("/alerts/{alert_id}", summary="One public alert with its timeline (any kind)")
+async def alert_detail(alert_id: str, engine: DB, settings: SettingsDep, rules: Rules,
+                       registry: Registry, lang: Lang | None = Query(None)):
+    async with engine.connect() as conn:
+        try:
+            return await alert_page(conn, settings, rules, registry,
+                                    load_taxonomy(settings.config_dir), alert_id, lang)
+        except NotFound:
+            raise HTTPException(404, "Alert not found.") from None
+        except Gone:
+            text = rules.unverified["gone_text"]
+            raise HTTPException(410, text["hi"] if lang == "hi" else text["en"]) from None
 
 
 @router.get("/sources", summary="Status and freshness of every data source")
