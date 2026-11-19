@@ -1035,6 +1035,23 @@
               "title": "Mock"
             },
             "description": "include | only | exclude MOCK (demo) items; MOCK is never shown when MOCK_MODE=false"
+          },
+          {
+            "name": "held",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "include",
+                "only",
+                "exclude"
+              ],
+              "type": "string",
+              "description": "Reports held by the report filter: include | only | exclude",
+              "default": "include",
+              "title": "Held"
+            },
+            "description": "Reports held by the report filter: include | only | exclude"
           }
         ],
         "responses": {

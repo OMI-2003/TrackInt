@@ -179,3 +179,22 @@ def test_event_records_hold_in_audit(ug):
         rows = client.get("/v1/audit", params={"target_id": event_id_for(ug, rid)},
                           headers={"X-API-Key": "test-admin-key-456"}).json()
     assert any(r["action"] == "event.held" for r in rows)
+
+
+def test_fast_alert_brake_reason_is_not_a_hold(ug):
+    """'fast_alert_held_back' (a push brake) must not count as a report-filter hold."""
+    import asyncio
+
+    from apiutil import run_db as run
+    from sqlalchemy import text
+    rid = report(ug, "Landslide near the bridge, road blocked")
+    tid = task_of(ug, rid)["id"]
+
+    async def go(conn):
+        await conn.execute(text("UPDATE review_tasks SET reasons = "
+                                "array_append(reasons, 'fast_alert_held_back') WHERE id = :t"),
+                           {"t": tid})
+    asyncio.run(run(ug, go))
+    with TestClient(create_app(ug)) as client:
+        only = client.get("/v1/review/tasks", params={"held": "only"}, headers=MOD).json()
+    assert tid not in [t["id"] for t in only]
