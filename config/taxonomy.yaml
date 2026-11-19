@@ -2,10 +2,22 @@
 # Keyword rules give ADVISORY category suggestions only. Moderators confirm labels.
 # English and Hinglish (Hindi written in Latin letters) keywords match on word boundaries, plurals
 # included ("tremor" also matches "tremors"); Hindi (Devanagari) keywords match as substrings.
-version: "2026.11-r3"   # r3 (16 Nov 2026): Hinglish keywords, plural matching
+version: "2026.11-r4"   # r3 (16 Nov 2026): Hinglish keywords, plural matching; r4 (19 Nov 2026): topics + fog
 fallback_category: other
+# Public topic groups (Part A, approved by Omar 19 Nov 2026): 8 groups made for Uttarakhand's
+# hazards. Every category below names its topic; the fallback category is "other".
+topics:
+  - {id: weather, names: {en: "Weather", hi: "मौसम"}}
+  - {id: land, names: {en: "Landslide & earthquake", hi: "भूस्खलन और भूकंप"}}
+  - {id: fire, names: {en: "Fire", hi: "आग"}}
+  - {id: traffic, names: {en: "Traffic", hi: "यातायात"}}
+  - {id: infrastructure, names: {en: "Infrastructure", hi: "बिजली, पुल और नेटवर्क"}}
+  - {id: health, names: {en: "Health & rescue", hi: "स्वास्थ्य और बचाव"}}
+  - {id: security, names: {en: "Security & unrest", hi: "सुरक्षा और अशांति"}}
+  - {id: other, names: {en: "Other", hi: "अन्य"}}
 categories:
   - id: heavy_rain
+    topic: weather
     group: weather
     high_impact: false
     keywords:
@@ -15,6 +27,7 @@ categories:
   # r2 (12 Nov 2026): the most frequent official Uttarakhand nowcast (IMD / SDMA via SACHET).
   # Normal priority because it is so frequent; moderators can still escalate.
   - id: thunderstorm_lightning
+    topic: weather
     group: weather
     high_impact: false
     keywords:
@@ -23,6 +36,7 @@ categories:
       hi: [गर्जन, आकाशीय बिजली, वज्रपात, झोंकेदार हवा, तड़ित, ओलावृष्टि]
       hinglish: [aandhi, andhi toofan, toofan, bijli giri, bijli gir, bijli girne]
   - id: cloudburst
+    topic: weather
     group: weather
     high_impact: true
     keywords:
@@ -30,6 +44,7 @@ categories:
       hi: [बादल फटा, बादल फटने, बादल फटना]
       hinglish: [baadal phata, badal phata, baadal phat, badal phat, badal fata, baadal fata]
   - id: flood
+    topic: weather
     group: weather
     high_impact: true
     keywords:
@@ -37,13 +52,24 @@ categories:
       hi: [बाढ़, सैलाब, उफान, जलभराव, जलस्तर]
       hinglish: [baadh, sailaab, paani bhar gaya, pani bhar gaya, paani ghus, pani ghus, nadi ufan, ufaan]
   - id: snow_avalanche
+    topic: weather
     group: weather
     high_impact: true
     keywords:
       en: [avalanche, heavy snowfall, snowfall, blizzard]
       hi: [हिमस्खलन, बर्फबारी, हिमपात]
       hinglish: [barf, barfbari, barfbaari, himskhalan]
+  # r4 (19 Nov 2026): winter fog on the plains and valley roads (Haridwar, Dehradun, Udham Singh Nagar).
+  - id: fog
+    topic: weather
+    group: weather
+    high_impact: false
+    keywords:
+      en: [fog, dense fog, foggy, low visibility, poor visibility]
+      hi: [कोहरा, घना कोहरा, धुंध, दृश्यता कम]
+      hinglish: [kohra, kohraa, dhund, ghana kohra]
   - id: landslide
+    topic: land
     group: geological
     high_impact: true
     keywords:
@@ -51,6 +77,7 @@ categories:
       hi: [भूस्खलन, मलबा, चट्टान, पत्थर गिर, भू-धंसाव, भूधंसाव]
       hinglish: [malba, malwa, bhuskhalan, bhooskhalan, pahad gir, pahad toot, pahad khisak, patthar gir, chattan gir]
   - id: earthquake
+    topic: land
     group: geological
     high_impact: true
     keywords:
@@ -58,6 +85,7 @@ categories:
       hi: [भूकंप, भूकम्प, झटके]
       hinglish: [bhukamp, bhookamp, bhukump, jhatke, dharti hil]
   - id: fire
+    topic: fire
     group: fire
     high_impact: true
     keywords:
@@ -65,6 +93,7 @@ categories:
       hi: [आग, जंगल की आग, वनाग्नि, धुआं, धुआँ]
       hinglish: [aag, dhuan, dhuaan, jangal jal, jungle jal]
   - id: road_blockage
+    topic: traffic
     group: transport
     high_impact: false
     keywords:
@@ -72,6 +101,7 @@ categories:
       hi: [सड़क बंद, मार्ग बंद, रास्ता बंद, हाईवे बंद, जाम, अवरुद्ध, फंसे, फँसे]
       hinglish: [road band, road bandh, raasta band, rasta band, sadak band, marg band, jam laga]
   - id: accident
+    topic: traffic
     group: transport
     high_impact: true
     keywords:
@@ -79,6 +109,7 @@ categories:
       hi: [दुर्घटना, हादसा, खाई में गिर, पलट]
       hinglish: [durghatna, khai mein gir, khaai mein gir, takkar, palat gayi, palat gaya]
   - id: crime
+    topic: security
     group: security
     high_impact: true
     keywords:
@@ -86,6 +117,7 @@ categories:
       hi: [अपराध, चोरी, लूट, हमला, मारपीट]
       hinglish: [chori, lootpat, maarpeet, hatya]
   - id: protest
+    topic: security
     group: security
     high_impact: false
     keywords:
@@ -93,6 +125,7 @@ categories:
       hi: [धरना, प्रदर्शन, आंदोलन, बंद का आह्वान, हड़ताल, चक्का जाम]
       hinglish: [dharna, andolan, virodh, pradarshan, chakka jam]
   - id: infrastructure_outage
+    topic: infrastructure
     group: infrastructure
     high_impact: false
     keywords:
@@ -100,6 +133,7 @@ categories:
       hi: [बिजली गुल, बिजली नहीं, पुल टूटा, पुल बहा, पानी की आपूर्ति, नेटवर्क नहीं]
       hinglish: [bijli nahi, bijli gul, light nahi, light gayi, network nahi, paani nahi aa, pul toot, pul tut]
   - id: medical_emergency
+    topic: health
     group: health
     high_impact: true
     keywords:

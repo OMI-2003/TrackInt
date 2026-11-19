@@ -1,7 +1,7 @@
 # Approved alert/display rules (decision 8). Changing this file changes what the public sees -
 # treat every change as requiring sign-off. Read once at start-up: restart the API and the
 # worker after editing (`cheqworld demo stop --keep-database`, `demo start`).
-version: "2026.11-r3"   # r2 (16 Nov 2026): district risk levels; r3 (17 Nov 2026): fast alerts
+version: "2026.11-r4"   # r2 (16 Nov 2026): district risk levels; r3 (17 Nov 2026): fast alerts; r4 (19 Nov 2026): Part A
 
 # Items from these source types may be DISPLAYED (not verified) without moderator review, only if:
 #   - the source id is listed in SOURCES_USE_PERMITTED (written confirmation of reuse terms),
@@ -104,3 +104,85 @@ fast_alerts:
     feed_label_stale:
       en: "UNVERIFIED - still unconfirmed after {hours} hours. Treat with caution."
       hi: "असत्यापित - {hours} घंटे बाद भी पुष्टि नहीं। सावधानी रखें।"
+
+# ---------------------------------------------------------------------------------------------
+# Part A (approved by Omar 19 Nov 2026; design: docs/superpowers/specs/
+# 2026-11-19-part-a-foundations-design.md). Severity, risk score, unverified groups, basis chips.
+# Every text has English (en) and Hindi (hi). Omar checks the Hindi before merge.
+
+# Severity: rules SUGGEST a level, the moderator confirms it. Levels low < moderate < high < critical.
+severity:
+  defaults:                       # every taxonomy category in exactly one list
+    critical: []
+    high: [landslide, flood, cloudburst, snow_avalanche, earthquake, fire, accident,
+           medical_emergency]
+    moderate: [heavy_rain, thunderstorm_lightning, road_blockage, infrastructure_outage, crime,
+               protest, fog]
+    low: [other]
+  escalate_with: [medical_emergency]   # also present -> one level higher (max critical)
+  casualty_words:                       # found in the text -> one level higher (max critical)
+    en: [dead, died, killed, trapped, buried, missing, injured, casualties, bodies]
+    hi: [मृत, मौत, मारे गए, मलबे में दबे, दब गए, लापता, घायल, फंसे हुए लोग]
+    hinglish: [log fanse, log phanse, fanse hue, phanse hue, dab gaye, dabe hue, mar gaye, maut,
+               laapata, lapata, ghayal]
+  cap: {Extreme: critical, Severe: high, Moderate: moderate, Minor: low, Unknown: low}
+  earthquake: {critical: 6.0, high: 5.0, moderate: 4.0}   # magnitude at least this -> level
+  satellite_fire: moderate
+  names:
+    critical: {en: "Critical", hi: "अति गंभीर"}
+    high: {en: "High", hi: "गंभीर"}
+    moderate: {en: "Moderate", hi: "मध्यम"}
+    low: {en: "Low", hi: "कम"}
+
+# Risk score 0-100 = the sum of the listed factors (each shown with its points), clamped.
+# Never says "safe" or "clear"; every response keeps the coverage notice.
+risk_score:
+  base: {critical: 80, high: 60, moderate: 35, low: 15}
+  verified: 10            # confirmed by a CheqWorld moderator
+  official: 10            # from an official warning
+  single_person: -10      # unverified and reported by only one person
+  per_extra_person: 4     # each further different person (unverified groups)
+  extra_person_cap: 12
+  unconfirmed: -5         # still unconfirmed after unconfirmed_after_hours
+  timing_post: -20        # already over
+  bands:
+    - {id: green, max: 24, names: {en: "Low risk", hi: "कम जोखिम"}}
+    - {id: yellow, max: 49, names: {en: "Some risk", hi: "कुछ जोखिम"}}
+    - {id: orange, max: 74, names: {en: "High risk", hi: "अधिक जोखिम"}}
+    - {id: red, max: 100, names: {en: "Very high risk", hi: "बहुत अधिक जोखिम"}}
+  reason_texts:
+    base: {en: "{level} severity", hi: "गंभीरता: {level}"}
+    verified: {en: "Confirmed by a CheqWorld moderator", hi: "CheqWorld मॉडरेटर ने पुष्टि की"}
+    official: {en: "Official warning", hi: "सरकारी चेतावनी"}
+    single_person: {en: "Reported by one person, not yet checked",
+                    hi: "एक व्यक्ति की सूचना, अभी जाँच नहीं हुई"}
+    extra_people: {en: "Reported by {count} more people", hi: "{count} और लोगों ने सूचना दी"}
+    unconfirmed: {en: "Still unconfirmed after {hours} hours",
+                  hi: "{hours} घंटे बाद भी पुष्टि नहीं"}
+    timing_post: {en: "Reported as already over", hi: "सूचना के अनुसार अब समाप्त"}
+
+# Every usable community report is shown at once, labelled UNVERIFIED (switch
+# UNVERIFIED_DISPLAY_ENABLED). Reports of one event form one group = one public item.
+unverified:
+  hide_after_hours: 6              # no decision for this long after the latest report -> hidden
+  show_timing: [PRE, LIVE, UNCLEAR]   # POST ("already over") waits for the moderator
+  timeline_texts:
+    first_report: {en: "First report received", hi: "पहली सूचना मिली"}
+    more_people: {en: "{count} more people reported it", hi: "{count} और लोगों ने सूचना दी"}
+    confirmed: {en: "Confirmed by a CheqWorld moderator ({basis})",
+                hi: "CheqWorld मॉडरेटर ने पुष्टि की ({basis})"}
+    verified_legacy: {en: "Verified by a CheqWorld moderator",
+                      hi: "CheqWorld मॉडरेटर द्वारा सत्यापित"}
+    published: {en: "Published by CheqWorld moderators", hi: "CheqWorld मॉडरेटर ने प्रकाशित किया"}
+    updated: {en: "Update: {text}", hi: "अपडेट: {text}"}
+    cancelled: {en: "Could not be confirmed", hi: "पुष्टि नहीं हो सकी"}
+    hidden: {en: "No longer shown: not confirmed in time", hi: "अब नहीं दिखाया जा रहा: समय पर पुष्टि नहीं हुई"}
+  gone_text: {en: "This alert is no longer shown.", hi: "यह अलर्ट अब नहीं दिखाया जा रहा है।"}
+
+# Quick reasons a moderator picks when confirming (spec: "verified" needs a written basis).
+# Only the label is public; the moderator's free note never is.
+basis_chips:
+  saw_myself: {en: "Seen by a moderator", hi: "मॉडरेटर ने खुद देखा"}
+  called_officials: {en: "Checked with police or officials", hi: "पुलिस या अधिकारियों से पुष्टि"}
+  official_warning: {en: "Matches an official warning", hi: "सरकारी चेतावनी से मेल"}
+  several_reports: {en: "Several independent reports", hi: "कई अलग-अलग लोगों की सूचना"}

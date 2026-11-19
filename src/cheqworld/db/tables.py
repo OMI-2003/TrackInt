@@ -36,6 +36,8 @@ metadata = MetaData(naming_convention={
 
 TIMING = "('PRE','LIVE','POST','UNCLEAR')"
 BORDER_CHECKS = "('unchecked','inside','outside','near_border')"
+SEVERITIES = "('low','moderate','high','critical')"
+BASIS = "('saw_myself','called_officials','official_warning','several_reports')"
 STATES = ("('candidate','preliminary','verified','updated','corrected','resolved','expired',"
           "'retracted')")
 SOURCE_TYPES = ("('official_agency','recognized_org','publisher','satellite','user_report',"
@@ -153,8 +155,29 @@ incidents = Table(
     ts("created_at", nullable=False),
     ts("updated_at", nullable=False),
     Column("is_mock", Boolean, nullable=False, server_default=text("false")),
+    # Part A (19 Nov 2026): severity (rules suggest, moderator confirms) and the quick reason
+    # chip of the human check (only the chip is public; verification_basis stays private).
+    Column("severity", Text),
+    Column("severity_source", Text),
+    Column("verification_basis_code", Text),
     CheckConstraint(f"timing IN {TIMING}", name="timing"),
     CheckConstraint(f"state IN {STATES}", name="state"),
+    CheckConstraint(f"severity IS NULL OR severity IN {SEVERITIES}", name="severity"),
+    CheckConstraint("severity_source IS NULL OR severity_source IN ('suggested','confirmed')",
+                    name="severity_source"),
+    CheckConstraint(f"verification_basis_code IS NULL OR verification_basis_code IN {BASIS}",
+                    name="verification_basis_code"),
+)
+
+incident_updates = Table(
+    "incident_updates", metadata,
+    Column("id", Text, primary_key=True),
+    Column("incident_id", Text, ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False),
+    Column("text", Text, nullable=False),
+    Column("text_hi", Text),
+    Column("created_by", Text, nullable=False),
+    ts("created_at", nullable=False),
+    Column("is_mock", Boolean, nullable=False, server_default=text("false")),
 )
 Index("ix_incidents_location", incidents.c.location, postgresql_using="gist")
 Index("ix_incidents_state_published", incidents.c.state, incidents.c.published)
@@ -397,8 +420,16 @@ fast_alerts = Table(
     ts("resolved_at"),
     Column("resolved_by", Text),
     Column("is_mock", Boolean, nullable=False, server_default=text("false")),
-    CheckConstraint("trigger_rule IN ('single_report','two_reports')", name="trigger_rule"),
-    CheckConstraint("status IN ('active','confirmed','cancelled')", name="status"),
+    # Part A (19 Nov 2026): every usable report forms or joins a group ("unverified group").
+    Column("severity", Text),
+    Column("topic", Text),
+    Column("public_text", Text),
+    Column("text_hidden", Boolean, nullable=False, server_default=text("false")),
+    Column("pushed", Boolean, nullable=False, server_default=text("true")),
+    ts("last_report_at"),
+    CheckConstraint("trigger_rule IN ('single_report','two_reports','display_only')",
+                    name="trigger_rule"),
+    CheckConstraint("status IN ('active','confirmed','cancelled','expired')", name="status"),
 )
 Index("ix_fast_alerts_status_created_at", fast_alerts.c.status, fast_alerts.c.created_at)
 

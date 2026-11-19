@@ -25,10 +25,23 @@ class Category:
 
 
 @dataclass(frozen=True)
+class Topic:
+    """One of the 8 public topic groups (Part A, Omar 19 Nov 2026); names in en + hi."""
+    id: str
+    names: dict[str, str]
+
+
+@dataclass(frozen=True)
 class Taxonomy:
     version: str
     fallback: str
     categories: tuple[Category, ...]
+    topics: tuple[Topic, ...] = ()
+    category_topics: dict[str, str] = field(default_factory=dict)
+
+    def topic_of(self, category_id: str) -> str:
+        """Public topic of a category; unknown categories (and the fallback) are 'other'."""
+        return self.category_topics.get(category_id, "other")
 
     def get(self, category_id: str) -> Category | None:
         return next((c for c in self.categories if c.id == category_id), None)
@@ -56,8 +69,11 @@ def load_taxonomy(config_dir: Path) -> Taxonomy:
         )
         for c in data.get("categories", [])
     )
+    topics = tuple(Topic(id=t["id"], names=dict(t["names"])) for t in data.get("topics", []))
     return Taxonomy(version=str(data["version"]), fallback=data.get("fallback_category", "other"),
-                    categories=cats)
+                    categories=cats, topics=topics,
+                    category_topics={c["id"]: c.get("topic", "other")
+                                     for c in data.get("categories", [])})
 
 
 @dataclass(frozen=True)
@@ -108,6 +124,22 @@ class AlertRules:
     @property
     def fast_alerts(self) -> dict[str, Any]:
         return self.raw["fast_alerts"]
+
+    @property
+    def severity(self) -> dict[str, Any]:
+        return self.raw["severity"]
+
+    @property
+    def risk_score(self) -> dict[str, Any]:
+        return self.raw["risk_score"]
+
+    @property
+    def unverified(self) -> dict[str, Any]:
+        return self.raw["unverified"]
+
+    @property
+    def basis_chips(self) -> dict[str, dict[str, str]]:
+        return self.raw["basis_chips"]
 
     def auto_display_rule(self, source_type: str) -> dict[str, str] | None:
         return next((r for r in self.auto_display if r["source_type"] == source_type), None)

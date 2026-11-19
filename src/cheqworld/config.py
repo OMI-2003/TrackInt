@@ -103,6 +103,9 @@ class Settings(BaseSettings):
     # Fast unverified alerts (approved 17 Nov 2026; config/alert_rules.yaml -> fast_alerts).
     # Off until Omar switches it on.
     fast_alerts_enabled: bool = False
+    # Part A (approved 19 Nov 2026, spec change): every usable community report is shown at
+    # once, labelled UNVERIFIED. Off until the legal check; Omar's demo .env switches it on.
+    unverified_display_enabled: bool = False
 
     http_timeout_s: float = 20.0
 

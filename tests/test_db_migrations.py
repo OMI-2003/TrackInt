@@ -86,8 +86,9 @@ def test_check_constraint_names_follow_the_naming_convention():
         found = asyncio.run(_check_constraints(url))
         # 9 from 0001 (renamed by 0003), 2 work_queue, 1 cap_messages, 2 from 0006, 1 from 0007,
         # 3 from 0009 (2 fast_alerts, 1 notifications; review_tasks priority is replaced),
-        # 3 from 0010 (2 push_subscriptions, 1 push_deliveries; notifications target replaced)
-        assert len(found) == 21
+        # 3 from 0010 (2 push_subscriptions, 1 push_deliveries; notifications target replaced),
+        # 3 from 0011 (incidents severity, severity_source, basis code; fast_alerts 2 replaced)
+        assert len(found) == 24
         for table, conname in found:
             assert conname.startswith(f"ck_{table}_"), conname
             assert not conname.startswith(f"ck_{table}_ck_"), conname
@@ -103,11 +104,13 @@ STAFF = {"staff_users", "staff_sessions"}
 INTAKE = {"report_senders", "blocked_senders"}
 FAST = {"fast_alerts", "fast_alert_events"}
 PUSH = {"push_subscriptions", "push_deliveries"}
-LATER = FAST | PUSH
+PART_A = {"incident_updates"}
+LATER = FAST | PUSH | PART_A
 
 
 @pytest.mark.parametrize("target, removed", [
-    ("0009", PUSH),
+    ("0010", PART_A),
+    ("0009", PUSH | PART_A),
     ("0008", LATER),
     ("0007", INTAKE | LATER),
     ("0006", STAFF | INTAKE | LATER),
