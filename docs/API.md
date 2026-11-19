@@ -73,7 +73,7 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 | GET | `/v1/events?timing=&review_required=&source_id=&category=` | Normalised events |
 | GET | `/v1/events/{id}` | Event + untouched original raw item |
 | GET | `/v1/events/{id}/media/{index}` | Download original evidence file |
-| GET | `/v1/review/tasks?status=pending` | Review queue (high priority first) |
+| GET | `/v1/review/tasks?status=pending&held=` | Review queue (high priority first); `held=only\|exclude` for reports held by the report filter (`held_*` reasons) |
 | POST | `/v1/review/tasks/{id}/claim` | Claim a task |
 | POST | `/v1/review/tasks/{id}/decision` | `create_incident` / `link_to_incident` / `acknowledge` / `reject` / `needs_info` (+ `timing_override`, `confirmed_categories`, `location_lat/lon`, `title`, `notes`, `stance`; Part A: `severity`, `summary`) |
 | GET | `/v1/incidents?state=&published=` | Incidents |

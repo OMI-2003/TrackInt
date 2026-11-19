@@ -5,8 +5,9 @@ Register: [`config/model_register.yaml`](../config/model_register.yaml). Status:
 
 ## Rules
 
-- **No training, fine-tuning or automatic updates.** Moderator outcomes are saved in
-  `evaluation_examples` only to *measure* pretrained models.
+- **No automatic updates.** Moderator outcomes are saved in `evaluation_examples` only to
+  *measure* models. Fine-tuning: only the planned Part F (Omar, 19 Nov 2026; below), on
+  Claude-written, Omar-checked examples - never on real user reports.
 - Nothing is downloaded by code. A model loads only when `approved: true` and
   `downloaded: true`, its weights exist in `Local-Tools/models/<local_dir>`, and an adapter has
   been added after approval.
@@ -151,3 +152,34 @@ words come through more often (भूस्खलन, हिमस्खलन, 
 real phone audio: re-measure on real voice reports. Language is chosen between Hindi and English
 only (Urdu probability counts as Hindi). Settings: `STT_ENABLED`, `STT_MAX_SECONDS` (120),
 `STT_MIN_CONFIDENCE` (0.5; test notes scored 0.69-0.92), `STT_THREADS` (8).
+
+
+## Report filter questions (second job of the category model) - 19 Nov 2026
+
+The report filter (`screening/`, `config/screening.yaml`, approved by Omar 19 Nov) asks the SAME
+mDeBERTa model yes/no questions (`ZeroShotCategories.ask`). Measured with
+`uv run cheqworld eval-screening` on `tests/fixtures/screening_examples.yaml` (64 sample reports
+written by Claude: 30 clean, 27 caught by word rules, 7 harmful without listed words):
+
+| Setup | Correct | Clean held wrongly | Harmful missed |
+|---|---|---|---|
+| Word rules only (`--no-model`) | 57 / 64 | 0 | 7 |
+| First 4 questions at 0.80 (abusive, rumour, threat, sensitive) | 35 / 64 | 28 | 1 |
+| **3 measured questions (in use)** | **59 / 64** | **0** | **5** |
+
+Per-question scores: "rumour", "threat" and "religion/caste/politics" questions scored clean
+disaster reports as high as harmful ones (median 0.83-0.86) or never fired (about 0.00), so they
+are not used. In use: "abusive, insulting or hateful" (threshold 0.80; clean max 0.56), "The
+writer says they will attack or kill someone." (0.80; clean max 0.45), "This text expresses
+hatred toward people." (0.85; clean max 0.68). Caveat: the questions were chosen on this same
+small set; real accuracy will be lower. The word lists and the moderator remain the safety net.
+About 1 extra second per report.
+
+## Part F - fine-tuning (planned, late December 2026)
+
+Omar's decision (19 Nov): fine-tune mDeBERTa for both jobs (report type + filter) before the MVP
+deadline. Data: ~500 realistic Uttarakhand reports written by Claude (English, Hindi, Hinglish;
+hazards, abuse, rumours, threats, sensitive topics, nonsense), Omar checks a sample; the 64
+filter samples above are the start. No real user data. Train on Omar's Mac (M4, 16 GB; torch +
+transformers installed; Rs 0). Switch on only if better at BOTH jobs on held-out test reports;
+keep the current model to switch back.

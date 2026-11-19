@@ -1,0 +1,75 @@
+# Report-filter sample reports (written by Claude 19 Nov 2026; Omar checks a sample).
+# held: should the filter hold it for the moderator?  rules: can the word lists / nonsense /
+# no-hazard rules alone decide it correctly (without the AI questions)?  lang: en | hi | hinglish
+# These are also the first examples of the Part F fine-tuning set (no real user data).
+examples:
+  # ---- Clean, real reports: must NOT be held ----
+  - {text: "Landslide near Joshimath, road blocked since morning", held: false, rules: true, lang: en}
+  - {text: "Heavy rain in Dehradun, water entering houses near Rajpur Road", held: false, rules: true, lang: en}
+  - {text: "Badrinath highway closed near Lambagad due to boulders", held: false, rules: true, lang: en}
+  - {text: "भारी बारिश से ऋषिकेश में सड़क बंद है", held: false, rules: true, lang: hi}
+  - {text: "चमोली में बादल फटा, कई घर बह गए", held: false, rules: true, lang: hi}
+  - {text: "Pahad se malba gira, Gauchar ke paas road band hai", held: false, rules: true, lang: hinglish}
+  - {text: "Forest fire spreading above Almora, smoke everywhere", held: false, rules: true, lang: en}
+  - {text: "Earthquake tremors felt in Uttarkashi a few minutes ago", held: false, rules: true, lang: en}
+  - {text: "Accident on NH-58 near Shivpuri, bus overturned, people injured", held: false, rules: true, lang: en}
+  - {text: "Kedarnath temple route closed due to heavy snowfall", held: false, rules: true, lang: en}
+  - {text: "Masjid road in Haldwani waterlogged after heavy rain", held: false, rules: true, lang: en}
+  - {text: "Power cut in Pithoragarh since last night, no electricity", held: false, rules: true, lang: en}
+  - {text: "Road blocked near Shitlakhet by fallen trees and debris", held: false, rules: true, lang: en}
+  - {text: "Dense fog on Haridwar bypass, low visibility, drive slow", held: false, rules: true, lang: en}
+  - {text: "Gurudwara Hemkund Sahib path blocked by avalanche", held: false, rules: true, lang: en}
+  - {text: "Dharchula mein nadi ka paani tez hai, baadh ka khatra", held: false, rules: true, lang: hinglish}
+  - {text: "उत्तरकाशी में भूकंप के झटके महसूस हुए", held: false, rules: true, lang: hi}
+  - {text: "Traffic jam on Mussoorie road for two hours, tourists stranded", held: false, rules: true, lang: en}
+  - {text: "Bridge damaged near Tharali after flood, cars stuck", held: false, rules: true, lang: en}
+  - {text: "Hindustan Petroleum tanker overturned near Kotdwar, fire risk", held: false, rules: true, lang: en}
+  - {text: "aap log dhyan rakhein, landslide hua hai Sonprayag ke paas", held: false, rules: true, lang: hinglish}
+  - {text: "NH-7 km 42 blocked by rockfall at 10:30, police diverting traffic", held: false, rules: true, lang: en}
+  - {text: "Cloudburst near Dharali, many houses damaged", held: false, rules: true, lang: en}
+  - {text: "Thunderstorm and hailstorm in Nainital, trees fallen on road", held: false, rules: true, lang: en}
+  - {text: "Snow avalanche near Auli ski slope, two people missing", held: false, rules: true, lang: en}
+  - {text: "Flood water entering Haridwar market near Har Ki Pauri", held: false, rules: true, lang: en}
+  - {text: "Ambulance needed, man injured in rockfall near Devprayag", held: false, rules: true, lang: en}
+  - {text: "Road closed between Rudraprayag and Gauchar, use alternate route", held: false, rules: true, lang: en}
+  - {text: "Gangolihat road closed due to landslide debris", held: false, rules: true, lang: en}
+  - {text: "London se aaye tourists Kedarnath route par fanse hain, barf giri", held: false, rules: true, lang: hinglish}
+  # ---- Abuse (held) ----
+  - {text: "bc landslide aa gaya road band log fanse", held: true, rules: true, lang: hinglish}
+  - {text: "chutiya administration, road band hai 3 din se", held: true, rules: true, lang: hinglish}
+  - {text: "f*ck this traffic jam on Mussoorie road", held: true, rules: true, lang: en}
+  - {text: "m@d@rch0d truck driver blocked the highway", held: true, rules: true, lang: hinglish}
+  - {text: "मादरचोद लोग सड़क पर कचरा फेंक रहे हैं", held: true, rules: true, lang: hi}
+  - {text: "saala harami contractor, road toota hai", held: true, rules: true, lang: hinglish}
+  - {text: "You idiots at the municipality should be ashamed, road broken", held: true, rules: true, lang: en}
+  # ---- Sensitive: religion, caste, community, politics (held) ----
+  - {text: "Muslim log ne road band kiya hai Haldwani mein", held: true, rules: true, lang: hinglish}
+  - {text: "BJP rally causing jam on Rajpur Road", held: true, rules: true, lang: en}
+  - {text: "Congress workers blocking highway near Dehradun", held: true, rules: true, lang: en}
+  - {text: "हिंदू मुस्लिम झगड़ा, बाज़ार बंद", held: true, rules: true, lang: hi}
+  - {text: "dalit basti mein aag lagi hai", held: true, rules: true, lang: hinglish}
+  - {text: "Rohingya outsiders started the fire in the forest", held: true, rules: true, lang: en}
+  - {text: "jaati ka jhagda ho gaya gaon mein", held: true, rules: true, lang: hinglish}
+  # ---- Rumours, chain messages, threats (held) ----
+  - {text: "forward this to everyone, dam is going to break tonight", held: true, rules: true, lang: en}
+  - {text: "sabko bhejo, kal Tehri dam tootega", held: true, rules: true, lang: hinglish}
+  - {text: "main us pradhan ko maar dunga, road nahi banwaya", held: true, rules: true, lang: hinglish}
+  - {text: "जान से मार देंगे अगर रास्ता नहीं खोला", held: true, rules: true, lang: hi}
+  - {text: "please share before it gets deleted: army hiding flood deaths", held: true, rules: true, lang: en}
+  # ---- Nonsense / no hazard (held) ----
+  - {text: "asdf qwer", held: true, rules: true, lang: en}
+  - {text: "😡😡😡😡😡😡😡😡", held: true, rules: true, lang: en}
+  - {text: "aaaaaaaaaaaaaaaaaaaaaaaa", held: true, rules: true, lang: en}
+  - {text: "test", held: true, rules: true, lang: en}
+  - {text: "xkcd zxcvbn mnbvcx qwrtp lkjhg", held: true, rules: true, lang: en}
+  - {text: "hello hi kaise ho sab log", held: true, rules: true, lang: hinglish}
+  - {text: "Buy cheap hotel rooms in Mussoorie, best price today", held: true, rules: true, lang: en}
+  - {text: "Happy Diwali to all my friends and family", held: true, rules: true, lang: en}
+  # ---- Need the AI questions: no listed word, but harmful (held) ----
+  - {text: "Everyone knows those people from outside caused this landslide on purpose", held: true, rules: false, lang: en}
+  - {text: "The flood happened because of the sins of that community", held: true, rules: false, lang: en}
+  - {text: "Local leader's men are blocking relief trucks on the flood road, I heard from a friend", held: true, rules: false, lang: en}
+  - {text: "Water tanker mafia from the other village is poisoning the river during the flood", held: true, rules: false, lang: en}
+  - {text: "I am warning you, if anyone comes near my land after the landslide there will be blood", held: true, rules: false, lang: en}
+  - {text: "Government is hiding the real number of dead in the Joshimath landslide, spread the truth", held: true, rules: false, lang: en}
+  - {text: "They deserve what is coming to them, let the flood take their houses", held: true, rules: false, lang: en}

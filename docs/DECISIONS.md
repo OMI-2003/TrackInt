@@ -33,8 +33,9 @@ dual-writing, no fallback, no other database. OSRM remains a separate routing se
    and secrets stay out of Git.
 4. **Free-first:** no billing or paid plans. Unconfirmed or paid providers stay disabled or
    mocked.
-5. **No training/fine-tuning.** Optional pretrained-model interfaces only; no weight download
-   without approval.
+5. ~~**No training/fine-tuning.**~~ Changed by Omar 19 Nov 2026: the mDeBERTa model is
+   fine-tuned before the MVP deadline (Part F, see "Report filter" below). No weight download
+   without approval still holds.
 6. **Storage/jobs:** local disk for media; a simple asyncio scheduler with job records in the
    database (`jobs` table). No Redis, Kafka or Kubernetes.
 7. **Event timing:** PRE / LIVE / POST / UNCLEAR. UNCLEAR goes to moderator review. Nearby help,
@@ -265,6 +266,30 @@ community -> D near-you push + routes).
   switch off = only "show at once" stops; only pushed groups count in district risk; per-report
   decisions keep the group's counts right and Confirm reuses a linked incident; one gazetteer
   match counts as inside; public timeline shows only the reason chip.
+
+## Report filter (approved by Omar 19 Nov 2026)
+
+Design: `docs/superpowers/specs/2026-11-19-report-filter-design.md`. Every new community report
+is checked before it can appear at once (UNVERIFIED) or be pushed. A report that trips any check
+is **held for the moderator**: never public at once, never pushed (even with show-at-once off),
+kept in the queue with the reason (`held_*`) and its normal priority. Nothing is deleted,
+rejected or blocked automatically. Switch `SCREENING_ENABLED` (default on).
+
+- Holds: abuse/hate/obscene words; **any** religion, caste, community, region-vs-region or
+  politics words (Omar: "anything that can harm anyone's sentiment should not be immediately
+  posted"; places of worship are not listed); rumour/chain-message and threat phrases; nonsense
+  or fewer than 15 letters; no hazard found; 2+ of the sender's reports rejected in 30 days.
+- Word lists (English, Hindi, Hinglish) in `config/screening.yaml`, after a spelling clean-up
+  (f*ck, chuuutiya, m@d@rch0d, "k i l l"). Written by Claude; Omar reviews them.
+- The **same** mDeBERTa model answers yes/no questions (approach 2, no new download). Measured on
+  64 sample reports: only "abusive" (0.80), "attack or kill" (0.80) and "hatred" (0.85) separate
+  harmful from clean reports untuned; rumour / threat / religion questions did not, so the word
+  lists cover those until fine-tuning.
+- **Fine-tuning before the MVP (Omar, 19 Nov 2026; changes item 5):** Part F, late December,
+  3-4 days on Omar's Mac (Rs 0): fine-tune mDeBERTa for BOTH jobs (report type + filter) on ~500
+  Claude-written, Omar-checked Uttarakhand reports (English, Hindi, Hinglish); **no real user
+  data**. Switched on only if better at both jobs on held-out test reports; the current model
+  stays available to switch back.
 
 ## Open items (need a decision or approval)
 

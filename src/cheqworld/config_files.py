@@ -188,11 +188,11 @@ class ScreeningRules:
     """config/screening.yaml (report filter, approved by Omar 19 Nov 2026)."""
     version: str
     min_letters: int
-    model_threshold: float
     sender_count: int
     sender_days: int
     lists: dict[str, dict[str, tuple[str, ...]]]
-    model_questions: dict[str, str]
+    model_questions: dict[str, str]          # name -> question sentence (config order)
+    model_thresholds: dict[str, float] = field(default_factory=dict)
     allow: frozenset[str] = frozenset()
 
 
@@ -211,7 +211,7 @@ def load_screening(config_dir: Path) -> ScreeningRules:
     history = data["sender_history"]
     return ScreeningRules(
         version=str(data["version"]), min_letters=int(data["min_letters"]),
-        model_threshold=float(data["model_threshold"]), sender_count=int(history["count"]),
-        sender_days=int(history["days"]), lists=lists,
-        model_questions=dict(data["model_questions"]),
+        sender_count=int(history["count"]), sender_days=int(history["days"]), lists=lists,
+        model_questions={k: v["question"] for k, v in data["model_questions"].items()},
+        model_thresholds={k: float(v["threshold"]) for k, v in data["model_questions"].items()},
         allow=frozenset(nfc(w) for w in data.get("allow", [])))

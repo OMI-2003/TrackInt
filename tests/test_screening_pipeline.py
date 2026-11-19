@@ -77,10 +77,10 @@ def test_no_hazard_found(ug):
 
 
 def test_model_question_threshold(ug, monkeypatch):
-    use_model(monkeypatch, FakeModel({"rumour": 0.85}))
+    use_model(monkeypatch, FakeModel({"hate": 0.86}))
     rid = report(ug, "Landslide happened because those people cut the trees, everyone knows")
-    assert "held_model_rumour" in reasons(ug, rid)
-    use_model(monkeypatch, FakeModel({"rumour": 0.79}))
+    assert "held_model_hate" in reasons(ug, rid)
+    use_model(monkeypatch, FakeModel({"hate": 0.84, "abusive": 0.79}))
     rid2 = report(ug, "Landslide near the bridge, road blocked", lat=30.9, lon=79.9,
                   ip="10.0.0.9")
     assert not [r for r in reasons(ug, rid2) if r.startswith("held_")]

@@ -20,9 +20,6 @@ from cheqworld.screening.rules import is_nonsense, word_reasons
 
 log = logging.getLogger(__name__)
 
-MODEL_ORDER = ("abusive", "rumour", "threat", "sensitive")
-
-
 async def sender_rejections(conn: Conn, raw_item_id: str, days: int) -> int:
     """How many OTHER reports of the same (anonymous) sender were rejected in `days`."""
     rs, r, e = t.report_senders, t.raw_items, t.events
@@ -39,8 +36,8 @@ async def sender_rejections(conn: Conn, raw_item_id: str, days: int) -> int:
 
 
 def model_reasons(cfg: ScreeningRules, text: str, model) -> list[str]:
-    """`held_model_<question>` for every question scored at or above the threshold. A missing
-    or failing model gives no reasons (the word lists still apply)."""
+    """`held_model_<question>` for every question scored at or above its own threshold. A
+    missing or failing model gives no reasons (the word lists still apply)."""
     if model is None or not hasattr(model, "ask") or not text.strip():
         return []
     try:
@@ -48,8 +45,8 @@ def model_reasons(cfg: ScreeningRules, text: str, model) -> list[str]:
     except Exception:  # noqa: BLE001 - a broken model must never stop a report
         log.exception("Report filter: model questions failed; word rules only")
         return []
-    return [f"held_model_{k}" for k in MODEL_ORDER
-            if answers.get(k, 0.0) >= cfg.model_threshold]
+    return [f"held_model_{k}" for k in cfg.model_questions
+            if answers.get(k, 0.0) >= cfg.model_thresholds[k]]
 
 
 def content_reasons(cfg: ScreeningRules, text: str, categories: list[str], fallback: str,
@@ -71,3 +68,35 @@ async def screen(conn: Conn, settings: Settings, cfg: ScreeningRules, *, raw_ite
     if await sender_rejections(conn, raw_item_id, cfg.sender_days) >= cfg.sender_count:
         found.append("held_sender_history")
     return found
+
+
+def evaluate(cfg: ScreeningRules, taxonomy, examples: list[dict], model,
+             category_threshold: float = 0.9) -> dict:
+    """Measure the filter on labelled sample reports (no database, no sender history).
+    Categories as in the pipeline: keyword rules + the model's best label above the threshold."""
+    from cheqworld.classification.keywords import suggest_categories
+    from cheqworld.classification.zero_shot import merge_model_suggestion
+
+    out = {"total": 0, "held_correctly": 0, "passed_correctly": 0, "held_wrongly": 0,
+           "missed": 0, "missed_examples": [], "wrongly_held_examples": [],
+           "model": "on" if model is not None else "off"}
+    for ex in examples:
+        cats = suggest_categories(ex["text"], taxonomy)
+        if model is not None and hasattr(model, "scores"):
+            cats = merge_model_suggestion(cats, model.scores(ex["text"]), taxonomy,
+                                          category_threshold)
+        reasons = content_reasons(cfg, ex["text"], [c.label for c in cats], taxonomy.fallback,
+                                  model)
+        held = bool(reasons)
+        out["total"] += 1
+        if held and ex["held"]:
+            out["held_correctly"] += 1
+        elif not held and not ex["held"]:
+            out["passed_correctly"] += 1
+        elif held:
+            out["held_wrongly"] += 1
+            out["wrongly_held_examples"].append({"text": ex["text"], "reasons": reasons})
+        else:
+            out["missed"] += 1
+            out["missed_examples"].append(ex["text"])
+    return out

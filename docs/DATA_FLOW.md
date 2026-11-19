@@ -62,6 +62,15 @@ follow-up message (recorded in `notifications`; push in step 9C). Active alerts 
 texts: `config/alert_rules.yaml` → `fast_alerts`. The hourly worker run also closes
 low-priority noise after 6 h (decision `acknowledge` by `system`, reopenable).
 
+## Report filter (approved 19 Nov 2026, on unless `SCREENING_ENABLED=false`)
+
+Right after categories are known (same transaction), `screening/service.py` checks every
+community report: word lists from `config/screening.yaml` after spelling clean-up (abuse,
+religion/caste/community/politics, rumour/threat phrases), nonsense (< 15 letters, gibberish), no
+hazard found, three yes/no questions to the category model, and sender history (2+ rejected in 30
+days). Any reason is added to the review task as `held_*` (priority unchanged, audit
+`event.held`); held reports never form an UNVERIFIED group and the fast-alert gate refuses them.
+
 ## Show at once: UNVERIFIED groups (Part A, approved 19 Nov 2026, off unless `UNVERIFIED_DISPLAY_ENABLED=true`)
 
 Spec change. Right after a community report is processed (same transaction, before the fast-alert

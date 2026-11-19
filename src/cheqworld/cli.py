@@ -191,6 +191,11 @@ def main() -> None:
     p.add_argument("--file", type=Path,
                    default=PROJECT_ROOT / "tests" / "fixtures" / "eval" / "category_eval_v1.jsonl")
     p.add_argument("--thresholds", default="0.5,0.6,0.7,0.8,0.9")
+    p = sub.add_parser("eval-screening",
+                       help="Measure the report filter on the labelled sample reports")
+    p.add_argument("--file", type=Path,
+                   default=PROJECT_ROOT / "tests" / "fixtures" / "screening_examples.yaml")
+    p.add_argument("--no-model", action="store_true", help="Word rules only (no AI questions)")
     sub.add_parser("export-openapi",
                    help="Write docs/openapi.json (the API reference for the frontend team)")
     sub.add_parser("eval-same-event",
@@ -262,6 +267,20 @@ def main() -> None:
         scores = [model.scores(r["text"]) for r in rows] if model else None
         thresholds = [float(t) for t in args.thresholds.split(",")]
         print(json.dumps(evaluate(rows, load_taxonomy(settings.config_dir), scores, thresholds),
+                         indent=2, ensure_ascii=False))
+        return
+    if args.command == "eval-screening":
+        import yaml
+
+        from cheqworld.classification.zero_shot import get_category_model
+        from cheqworld.config_files import load_screening
+        from cheqworld.screening.service import evaluate as evaluate_screening
+
+        examples = yaml.safe_load(args.file.read_text(encoding="utf-8"))["examples"]
+        model = None if args.no_model else get_category_model(
+            settings.model_copy(update={"category_model_enabled": True}))
+        print(json.dumps(evaluate_screening(load_screening(settings.config_dir),
+                                            load_taxonomy(settings.config_dir), examples, model),
                          indent=2, ensure_ascii=False))
         return
     if args.command == "export-openapi":

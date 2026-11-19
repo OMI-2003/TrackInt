@@ -413,6 +413,13 @@ Show `reasons` in plain words (e.g. `timing_unclear` = "time of the event is unc
 `fast_alert_sent` = "an UNVERIFIED alert already went out – confirm or cancel it";
 `fast_alert_unconfirmed_3h` = "that alert is still unconfirmed after 3 hours";
 `fast_alert_held_back` = "would have triggered a fast alert, but a safety limit held it back").
+**Report filter (19 Nov 2026):** reasons starting with `held_` mean the report was held - never
+shown at once, never pushed - until a moderator decides: `held_abuse` "abusive words",
+`held_sensitive` "religion, caste, community or politics", `held_rumour_threat` "rumour or
+threat words", `held_nonsense` "nonsense or too short", `held_no_hazard` "no hazard found",
+`held_model_abusive` / `held_model_violence` / `held_model_hate` "the AI thinks it is abusive /
+threatens violence / hateful", `held_sender_history` "this sender's reports were rejected
+before". `GET /v1/review/tasks?held=only|exclude` filters them.
 
 **2. Event detail** – `GET /v1/events/{event_id}` returns `{"event": …, "raw_item": …}`:
 - `raw_item.original_text` / `raw_item.media`: exactly what was sent. **Show the original first.**

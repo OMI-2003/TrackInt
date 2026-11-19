@@ -447,6 +447,11 @@ def settings_checks(settings: Settings) -> list[Check]:
               "on - every usable report appears as UNVERIFIED until a moderator decides"
               if settings.unverified_display_enabled
               else "off (UNVERIFIED_DISPLAY_ENABLED)"),
+        # Report filter (approved 19 Nov 2026; config/screening.yaml).
+        Check(INFO, "Report filter",
+              "on - reports with abuse, sensitive topics, rumours, threats, nonsense or no "
+              "hazard are held for the moderator" if settings.screening_enabled
+              else "off (SCREENING_ENABLED)"),
     ]
     free_gb = shutil.disk_usage(settings.local_tools_dir if settings.local_tools_dir.exists()
                                 else PROJECT_ROOT).free / 1024**3

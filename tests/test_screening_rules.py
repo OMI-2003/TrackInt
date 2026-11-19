@@ -77,8 +77,11 @@ def test_lists_have_all_languages():
     for name in ("abuse", "sensitive", "rumour_threat"):
         for lang in ("en", "hi", "hinglish"):
             assert CFG.lists[name][lang], (name, lang)
-    assert set(CFG.model_questions) == {"abusive", "rumour", "threat", "sensitive"}
-    assert (CFG.min_letters, CFG.model_threshold) == (15, 0.80)
+    # Measured 19 Nov on the sample reports: only these three questions separate harmful from
+    # clean reports with the untuned model (docs/MODELS.md); each has its own threshold.
+    assert set(CFG.model_questions) == {"abusive", "violence", "hate"}
+    assert CFG.model_thresholds == {"abusive": 0.80, "violence": 0.80, "hate": 0.85}
+    assert CFG.min_letters == 15
     assert (CFG.sender_count, CFG.sender_days) == (2, 30)
 
 

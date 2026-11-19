@@ -12,7 +12,6 @@
 version: "2026.11-r1"
 
 min_letters: 15          # fewer letters (any script) in text + transcript -> nonsense
-model_threshold: 0.80    # AI yes/no question score at or above this -> held
 sender_history:          # this many of the sender's reports rejected in `days` -> held
   count: 2
   days: 30
@@ -62,9 +61,14 @@ lists:
 # Hindi words that start like a listed word but are harmless (place names, everyday words).
 allow: [धर्मशाला, धर्मपुर, ठाकुरद्वारा, सालासर]
 
-# Four yes/no questions to the SAME mDeBERTa model that names the hazard (no new download).
+# Yes/no questions to the SAME mDeBERTa model that names the hazard (no new download), each
+# with its own threshold. Measured 19 Nov 2026 on tests/fixtures/screening_examples.yaml
+# (`cheqworld eval-screening`, docs/MODELS.md): only these three separate harmful reports from
+# clean disaster reports with the untuned model. Questions about rumours, threats in general and
+# religion/caste/politics scored clean reports as high as harmful ones (every unchecked report
+# "is an unverified claim", every landslide "hurts people"), so they are NOT used: the word
+# lists cover those until the model is fine-tuned (Part F, late December 2026).
 model_questions:
-  abusive: "This text is abusive, insulting or hateful."
-  rumour: "This text spreads a rumour or an unverified claim about a group of people."
-  threat: "This text threatens to hurt a person."
-  sensitive: "This text is about religion, caste, a community or politics."
+  abusive: {question: "This text is abusive, insulting or hateful.", threshold: 0.80}
+  violence: {question: "The writer says they will attack or kill someone.", threshold: 0.80}
+  hate: {question: "This text expresses hatred toward people.", threshold: 0.85}

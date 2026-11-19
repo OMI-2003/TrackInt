@@ -305,3 +305,14 @@ def test_show_at_once_switch_line(settings):
     assert off.detail == "off (UNVERIFIED_DISPLAY_ENABLED)"
     on = line(settings.model_copy(update={"unverified_display_enabled": True}))
     assert on.detail.startswith("on - every usable report appears as UNVERIFIED")
+
+
+def test_report_filter_line(settings):
+    """Report filter (19 Nov 2026): demo check says whether suspicious reports are held."""
+    from cheqworld.demo import settings_checks
+
+    def line(s):
+        return next(c for c in settings_checks(s) if c.name == "Report filter")
+    assert line(settings).detail.startswith("on - reports with abuse, sensitive topics")
+    off = line(settings.model_copy(update={"screening_enabled": False}))
+    assert off.detail == "off (SCREENING_ENABLED)"
