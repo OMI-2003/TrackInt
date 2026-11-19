@@ -1,6 +1,6 @@
 # Report filter (screening) before anything goes public - design
 
-Status: DRAFT for Omar's approval (19 Nov 2026). Addition to Part A, built on the same branch
+Status: APPROVED by Omar on 19 Nov 2026. Addition to Part A, built on the same branch
 (`feature/part-a-foundations`) before Part A is merged.
 
 ## Intent and why
