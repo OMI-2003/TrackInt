@@ -106,6 +106,9 @@ class Settings(BaseSettings):
     # Part A (approved 19 Nov 2026, spec change): every usable community report is shown at
     # once, labelled UNVERIFIED. Off until the legal check; Omar's demo .env switches it on.
     unverified_display_enabled: bool = False
+    # Report filter (approved 19 Nov 2026; config/screening.yaml): suspicious community reports
+    # are held for the moderator (never public at once, never pushed). On by default.
+    screening_enabled: bool = True
 
     http_timeout_s: float = 20.0
 

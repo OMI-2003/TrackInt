@@ -181,3 +181,37 @@ def load_place_rules(config_dir: Path) -> PlaceRules:
     return PlaceRules(ignore=frozenset(nfc(str(w)).casefold() for w in words),
                       big_kinds=frozenset(data.get("big_kinds", [])),
                       small_kinds=frozenset(data.get("small_kinds", [])))
+
+
+@dataclass(frozen=True)
+class ScreeningRules:
+    """config/screening.yaml (report filter, approved by Omar 19 Nov 2026)."""
+    version: str
+    min_letters: int
+    model_threshold: float
+    sender_count: int
+    sender_days: int
+    lists: dict[str, dict[str, tuple[str, ...]]]
+    model_questions: dict[str, str]
+    allow: frozenset[str] = frozenset()
+
+
+@lru_cache(maxsize=8)
+def load_screening(config_dir: Path) -> ScreeningRules:
+    """Cached: read once per process (restart the API and the worker after editing)."""
+    from cheqworld.screening.rules import normalize
+
+    data = load_yaml(config_dir / "screening.yaml")
+    lists = {
+        name: {"en": tuple(normalize(w) for w in langs.get("en", [])),
+               "hinglish": tuple(normalize(w) for w in langs.get("hinglish", [])),
+               "hi": tuple(nfc(w) for w in langs.get("hi", []))}
+        for name, langs in data["lists"].items()
+    }
+    history = data["sender_history"]
+    return ScreeningRules(
+        version=str(data["version"]), min_letters=int(data["min_letters"]),
+        model_threshold=float(data["model_threshold"]), sender_count=int(history["count"]),
+        sender_days=int(history["days"]), lists=lists,
+        model_questions=dict(data["model_questions"]),
+        allow=frozenset(nfc(w) for w in data.get("allow", [])))

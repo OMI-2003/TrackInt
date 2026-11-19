@@ -1,0 +1,70 @@
+# Report filter (approved by Omar 19 Nov 2026; design:
+# docs/superpowers/specs/2026-11-19-report-filter-design.md).
+# A community report that matches any list below is HELD for the moderator: not shown at once,
+# never pushed, kept in the review queue with the reason. Nothing is deleted.
+#
+# STARTER LISTS written by Claude - Omar reviews them (Hindi and local slang) before use, and can
+# add or remove words any time (restart the API and the worker after editing).
+# Matching: text is cleaned first (lower case, f*ck -> fck, chuuutiya -> chutiya, m@d@rch0d ->
+# madarchod, "k i l l" -> kill). English + Hinglish entries match whole words (plural s/es
+# allowed), so "Shitlakhet", "Assam" or "Hindustan" are never caught. Hindi (Devanagari) entries
+# match at the start of a word (endings allowed); words in `allow` never count.
+version: "2026.11-r1"
+
+min_letters: 15          # fewer letters (any script) in text + transcript -> nonsense
+model_threshold: 0.80    # AI yes/no question score at or above this -> held
+sender_history:          # this many of the sender's reports rejected in `days` -> held
+  count: 2
+  days: 30
+
+lists:
+  # Swear words, slurs, sexual and insulting words.
+  abuse:
+    en: [fuck, fucking, fucker, fck, fuk, fuq, phuck, motherfucker, shit, bullshit, sht, bitch,
+         bastard, asshole, arsehole, dick, cunt, slut, whore, retard, idiot]
+    hi: [चूतिया, चुतिया, मादरचोद, मादरजात, बहनचोद, बहनचोद, भेनचोद, भोसड़ी, भोसडी, भोसड़ीके,
+         गांडू, गांड, लंड, लौड़ा, लौडा, रंडी, हरामी, हरामखोर, कमीना, कमीने, कुतिया, साला, साली,
+         चमार, भंगी, कटुआ]
+    hinglish: [chutiya, chutia, chootiya, chutiye, choot, madarchod, maderchod, madarjaat,
+               behenchod, bhenchod, bhanchod, benchod, bc, bsdk, bhosdike, bhosdi, bhosda, gandu,
+               gaandu, gand, gaand, lund, lauda, lavda, loda, randi, raand, harami, haramkhor,
+               kamina, kamine, kutiya, saala, saali, sala, chamar, bhangi, katua, chinki]
+  # Omar's rule: anything that can hurt anyone's sentiment is never posted at once. ANY mention
+  # of religion groups, caste, community identity, region-vs-region conflict or politics is held,
+  # whatever the tone. Places of worship (mandir, masjid, gurudwara, temple, church, Kedarnath,
+  # Badrinath...) are NOT listed: pilgrim-route reports mention them all the time.
+  sensitive:
+    en: [hindu, muslim, musalman, mussalman, islam, islamic, sikh, christian, buddhist, jihad,
+         jihadi, religion, religious, communal, caste, casteist, dalit, brahmin, rajput, thakur,
+         valmiki, scheduled caste, obc, bjp, congress, aam aadmi party, bsp, samajwadi, politics,
+         political,
+         election, rohingya, bangladeshi, pakistani, outsiders, love jihad, land jihad]
+    hi: [हिंदू, हिन्दू, मुस्लिम, मुसलमान, इस्लाम, सिख समुदाय, सिखों, ईसाई, धर्म, जाति, जातिवाद,
+         दलित, ब्राह्मण, राजपूत, ठाकुर, सांप्रदायिक, दंगा, दंगे, जिहाद, भाजपा, कांग्रेस, चुनाव,
+         राजनीति, बाहरी लोग, घुसपैठिए, रोहिंग्या, बांग्लादेशी, पाकिस्तानी]
+    # Not listed on purpose: 'aap' (= you), 'jati'/'jaati' (= goes) - everyday Hindi words.
+    hinglish: [musalmaan, mulla, mullah, jaat paat, jaatiwad, jativad, jaati ka, jaati ke, jaati ki,
+               jati ka, jati ke, jati ki, dharm, dharam, sampradayik,
+               danga, dange, rajniti, chunav, neta ji, bahari log, ghuspaithiye, pahadi vs desi]
+  # Chain messages, rumours, threats and personal attacks.
+  rumour_threat:
+    en: [forward this, forward to all, forward to everyone, share this, please share,
+         share maximum, spread this, before it gets deleted, viral message, kill you,
+         i will kill, we will kill, beat you, burn your house, teach them a lesson]
+    hi: [सबको भेजें, सबको भेजो, आगे भेजें, आगे भेजो, फॉरवर्ड करें, फॉरवर्ड करो, शेयर करें,
+         शेयर करो, वायरल करें, मार दूंगा, मार दूँगा, मार देंगे, मार डालेंगे, जान से मार,
+         देख लूंगा, देख लूँगा, जला देंगे, सबक सिखा]
+    hinglish: [sabko bhejo, aage bhejo, forward karo, share karo, jyada se jyada share,
+               zyada se zyada share, viral karo, maar dunga, maar denge, maar daalenge,
+               jaan se maar, dekh lunga, dekh lenge, kaat dunga, kaat denge, jala denge,
+               sabak sikha, pakki khabar]
+
+# Hindi words that start like a listed word but are harmless (place names, everyday words).
+allow: [धर्मशाला, धर्मपुर, ठाकुरद्वारा, सालासर]
+
+# Four yes/no questions to the SAME mDeBERTa model that names the hazard (no new download).
+model_questions:
+  abusive: "This text is abusive, insulting or hateful."
+  rumour: "This text spreads a rumour or an unverified claim about a group of people."
+  threat: "This text threatens to hurt a person."
+  sensitive: "This text is about religion, caste, a community or politics."
