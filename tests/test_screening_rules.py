@@ -45,7 +45,8 @@ def test_rumour_and_threat(text):
 
 @pytest.mark.parametrize("text", ["Road blocked near Shitlakhet", "Assam rifles convoy stuck",
                                   "Gangolihat road closed", "रानीखेत में भूस्खलन",
-                                  "Dhaula kuan class assignment", "Hindustan Petroleum tanker overturned"])
+                                  "Dhaula kuan class assignment",
+                                  "Hindustan Petroleum tanker overturned"])
 def test_place_names_with_inner_words_kept(text):
     """Review Focus 2: a listed word inside a longer place or company name is not caught."""
     assert reasons(text) == []
