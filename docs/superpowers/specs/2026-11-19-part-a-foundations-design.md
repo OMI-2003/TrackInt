@@ -1,6 +1,6 @@
 # Part A - Foundations: every report shown at once as UNVERIFIED, severity, risk, topics, alert page - design
 
-Status: DRAFT for Omar's approval (19 Nov 2026). Changes the official spec (see "Spec change").
+Status: APPROVED by Omar on 19 Nov 2026 (incl. the 6 calls settled after the builder check). Changes the official spec (see "Spec change").
 First of the five MVP parts agreed on 19 Nov 2026 (order A -> E -> B -> C -> D; see
 memory `project-goals-2026-11-13.md`). MVP is Uttarakhand only and costs Rs 0.
 
