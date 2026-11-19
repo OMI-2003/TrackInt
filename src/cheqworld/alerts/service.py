@@ -8,19 +8,17 @@ from typing import Any
 
 from sqlalchemy import and_, exists, false, func, or_, select
 
+from cheqworld.alerts.items import add_distance, event_item, incident_item
+from cheqworld.alerts.severity import LEVELS
 from cheqworld.config import Settings
-from cheqworld.config_files import AlertRules, SourceConfig
-from cheqworld.core.enums import ACTIVE_STATES, AlertKind, EventTiming
+from cheqworld.config_files import AlertRules, SourceConfig, Taxonomy, load_taxonomy
+from cheqworld.core.enums import ACTIVE_STATES, EventTiming
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, mock_clause, repo
 from cheqworld.db import tables as t
 from cheqworld.db.types import geog_point
 from cheqworld.fast_alerts.display import feed_items as fast_alert_feed_items
 from cheqworld.sources.service import source_statuses
-
-
-def _label(text: str, is_mock: bool, rules: AlertRules) -> str:
-    return (rules.mock_label_prefix + text) if is_mock else text
 
 
 def displayable_feed_filter(settings: Settings, rules: AlertRules):
@@ -77,60 +75,45 @@ def active_published_incidents(settings: Settings):
 
 async def current_alerts(
     conn: Conn, settings: Settings, rules: AlertRules, registry: dict[str, SourceConfig],
-    limit: int = 200,
+    limit: int = 200, *, taxonomy: Taxonomy | None = None, lat: float | None = None,
+    lon: float | None = None, min_severity: str | None = None, topic: str | None = None,
+    lang: str | None = None,
 ) -> dict[str, Any]:
+    """The public feed. Part A filters: min_severity (the design's "Alerts" tab = high),
+    topic, and lat/lon (distance on every item, nearest first; items without a point last)."""
+    taxonomy = taxonomy or load_taxonomy(settings.config_dir)
     alerts: list[dict[str, Any]] = []
 
     incidents = await repo.load_incidents(
         conn, select(t.incidents).where(active_published_incidents(settings))
         .order_by(t.incidents.c.updated_at.desc()).limit(limit))
-    for inc in incidents:
-        alerts.append({
-            "kind": AlertKind.MODERATED_INCIDENT,
-            "id": inc.id,
-            "label": _label(inc.publish_label or "", inc.is_mock, rules),
-            "title": inc.title,
-            "state": inc.state,
-            "timing": inc.timing,
-            "categories": inc.categories,
-            "location": inc.location,
-            "place_name": inc.place_name,
-            "updated_at": inc.updated_at,
-            "evidence_count": len(inc.evidence),
-            "is_mock": inc.is_mock,
-        })
+    alerts += [incident_item(inc, rules, taxonomy, lang) for inc in incidents]
 
     events = await repo.load_events(
         conn, repo.events_select().where(displayable_feed_filter(settings, rules))
         .order_by(t.raw_items.c.received_at.desc()).limit(limit))
     for ev in events:
-        rule = rules.auto_display_rule(ev.source.type)
-        if not rule:
-            continue
-        alerts.append({
-            "kind": rule["kind"],
-            "id": ev.id,
-            "label": _label(rule["label"].format(source_name=ev.source.name), ev.is_mock, rules),
-            "title": ev.text.cleaned[:200],
-            "state": "not_verified",
-            "timing": ev.timing.classification,
-            "categories": [c.label for c in ev.categories],
-            "location": ev.location.point,
-            "area_description": ev.location.area_description,
-            "source": {"name": ev.source.name, "attribution": ev.source.attribution,
-                       "url": ev.source.url},
-            "original_url": ev.original_url,
-            "timestamps": ev.timestamps,
-            "is_mock": ev.is_mock,
-        })
+        if rule := rules.auto_display_rule(ev.source.type):
+            alerts.append(event_item(ev, rule, rules, taxonomy, lang))
 
-    # Fast UNVERIFIED alerts from community reports (before moderator review), labelled.
-    alerts.extend(await fast_alert_feed_items(conn, settings, rules))
+    # Unverified items from community reports (before moderator review), labelled.
+    alerts.extend(await fast_alert_feed_items(conn, settings, rules, taxonomy, lang))
 
+    if min_severity:
+        floor = LEVELS.index(min_severity)
+        alerts = [a for a in alerts if LEVELS.index(a["severity"]["level"]) >= floor]
+    if topic:
+        alerts = [a for a in alerts if a["topic"]["id"] == topic]
+    for a in alerts:
+        add_distance(a, lat, lon)
+    if lat is not None:
+        alerts.sort(key=lambda a: (a["distance_m"] is None, a["distance_m"] or 0.0))
+
+    notice = rules.raw["hindi"]["coverage_notice"] if lang == "hi" else rules.coverage_notice
     return {
         "generated_at": utcnow(),
         "mock_mode": settings.mock_mode,
-        "notice": rules.coverage_notice,
+        "notice": " ".join(notice.split()),
         "sources": await source_statuses(conn, settings, registry),
         "alerts": alerts,
     }

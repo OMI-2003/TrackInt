@@ -186,6 +186,10 @@ class Incident(Doc):
     evidence: list[EvidenceLink] = Field(default_factory=list)
     history: list[StateChange] = Field(default_factory=list)
     verification_basis: str | None = None
+    # Part A (19 Nov 2026): severity (rules suggest, moderator confirms); public basis chip.
+    severity: Literal["low", "moderate", "high", "critical"] | None = None
+    severity_source: Literal["suggested", "confirmed"] | None = None
+    verification_basis_code: str | None = None
     published: bool = False
     publish_label: str | None = None
     published_at: datetime | None = None

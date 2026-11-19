@@ -11,9 +11,12 @@ def hazard_names(rules: AlertRules, hazard: str) -> dict[str, str]:
             "hazard_hi": names["hi"] if names else hazard}
 
 
-def text(rules: AlertRules, key: str, **values: Any) -> str:
-    """'<English> / <Hindi>' for one text key, placeholders filled in."""
+def text(rules: AlertRules, key: str, lang: str | None = None, **values: Any) -> str:
+    """'<English> / <Hindi>' for one text key, placeholders filled in; one language when
+    `lang` is 'en' or 'hi' (Part A feed option)."""
     t = rules.fast_alerts["texts"][key]
+    if lang in ("en", "hi"):
+        return t[lang].format(**values)
     return f"{t['en'].format(**values)} / {t['hi'].format(**values)}"
 
 
@@ -28,11 +31,11 @@ def hours_since(created_at, now) -> int:
     return int((now - created_at).total_seconds() // 3600)
 
 
-def feed_label(rules: AlertRules, *, count: int, hours: int) -> str:
+def feed_label(rules: AlertRules, *, count: int, hours: int, lang: str | None = None) -> str:
     """'still unconfirmed' once older than unconfirmed_after_hours."""
     if hours >= rules.fast_alerts["unconfirmed_after_hours"]:
-        return text(rules, "feed_label_stale", hours=hours)
-    return text(rules, "feed_label", count=count)
+        return text(rules, "feed_label_stale", lang, hours=hours)
+    return text(rules, "feed_label", lang, count=count)
 
 
 def parts(rules: AlertRules, kind: str, *, hazard: str, place: str | None,

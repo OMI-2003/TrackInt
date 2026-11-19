@@ -1,5 +1,7 @@
 """Public read endpoints for the website: alerts, nearby help, place lookup, routes, sources."""
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
@@ -24,10 +26,27 @@ from cheqworld.sources.service import source_statuses
 router = APIRouter(prefix="/v1", tags=["public"])
 
 
+Level = Literal["low", "moderate", "high", "critical"]
+TopicId = Literal["weather", "land", "fire", "traffic", "infrastructure", "health", "security",
+                  "other"]
+Lang = Literal["en", "hi"]
+
+
 @router.get("/alerts", summary="Current alerts with source freshness and coverage notice")
-async def alerts(engine: DB, settings: SettingsDep, rules: Rules, registry: Registry):
+async def alerts(engine: DB, settings: SettingsDep, rules: Rules, registry: Registry,
+                 lat: float | None = Query(None, ge=-90, le=90,
+                                           description="With lon: distance + nearest first"),
+                 lon: float | None = Query(None, ge=-180, le=180),
+                 min_severity: Level | None = Query(
+                     None, description="Only this level and above (the 'Alerts' tab = high)"),
+                 topic: TopicId | None = Query(None, description="One of the 8 topics"),
+                 lang: Lang | None = Query(
+                     None, description="en or hi: one language (default: as before)")):
+    if (lat is None) != (lon is None):
+        raise HTTPException(422, "Give both lat and lon, or neither.")
     async with engine.connect() as conn:
-        return await current_alerts(conn, settings, rules, registry)
+        return await current_alerts(conn, settings, rules, registry, lat=lat, lon=lon,
+                                    min_severity=min_severity, topic=topic, lang=lang)
 
 
 @router.get("/sources", summary="Status and freshness of every data source")

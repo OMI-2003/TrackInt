@@ -17,7 +17,10 @@ def _band(rules: AlertRules, score: int) -> dict:
 
 
 def risk(rules: AlertRules, *, severity: str, verified: bool, official: bool, people: int,
-         unconfirmed_hours: float, timing: str, lang: str = "en") -> dict[str, Any]:
+         unconfirmed_hours: float, timing: str, lang: str = "en",
+         community: bool = True) -> dict[str, Any]:
+    """community=False for items a person or an agency already stands behind (published
+    incidents, satellite detections): no "reported by N people" / "unconfirmed" factors."""
     cfg = rules.risk_score
     texts = cfg["reason_texts"]
 
@@ -29,7 +32,7 @@ def risk(rules: AlertRules, *, severity: str, verified: bool, official: bool, pe
         reasons.append(reason("verified", cfg["verified"]))
     if official:
         reasons.append(reason("official", cfg["official"]))
-    if not verified and not official:
+    if community and not verified and not official:
         if people <= 1:
             reasons.append(reason("single_person", cfg["single_person"]))
         else:

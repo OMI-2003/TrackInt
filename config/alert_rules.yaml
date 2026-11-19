@@ -79,6 +79,15 @@ fast_alerts:
     accident: {en: "Accident", hi: "दुर्घटना"}
     medical_emergency: {en: "Medical emergency", hi: "चिकित्सा आपात स्थिति"}
     earthquake: {en: "Earthquake", hi: "भूकंप"}
+    # Part A (19 Nov 2026): names for every category, used by unverified groups' titles.
+    heavy_rain: {en: "Heavy rain", hi: "भारी बारिश"}
+    thunderstorm_lightning: {en: "Thunderstorm", hi: "आंधी-तूफ़ान"}
+    fog: {en: "Dense fog", hi: "घना कोहरा"}
+    road_blockage: {en: "Road blocked", hi: "रास्ता बंद"}
+    infrastructure_outage: {en: "Power, water or network failure", hi: "बिजली, पानी या नेटवर्क बंद"}
+    crime: {en: "Crime", hi: "अपराध"}
+    protest: {en: "Protest", hi: "धरना-प्रदर्शन"}
+    other: {en: "Incident", hi: "घटना"}
   texts:
     alert_title:
       en: "UNVERIFIED: {hazard_en} reported near {place}"
@@ -186,3 +195,18 @@ basis_chips:
   called_officials: {en: "Checked with police or officials", hi: "पुलिस या अधिकारियों से पुष्टि"}
   official_warning: {en: "Matches an official warning", hi: "सरकारी चेतावनी से मेल"}
   several_reports: {en: "Several independent reports", hi: "कई अलग-अलग लोगों की सूचना"}
+
+# Hindi versions of the older fixed texts above (Part A, `lang=hi`). Omar checks the Hindi.
+hindi:
+  coverage_notice: >-
+    इस सूची में केवल उन्हीं स्रोतों के अलर्ट हैं जो जुड़े हुए हैं और अभी उपलब्ध हैं। कोई अलर्ट न
+    होने का मतलब यह नहीं है कि कोई इलाका या रास्ता सुरक्षित है। नीचे स्रोतों की ताज़गी और सरकारी
+    सूचनाएँ देखें। आपात स्थिति में 112 पर कॉल करें।
+  publish_labels:
+    preliminary: "प्रारंभिक - सूचना मिली है, मॉडरेटर जाँच कर रहे हैं। अभी सत्यापित नहीं।"
+    verified: "CheqWorld मॉडरेटर द्वारा सत्यापित।"
+    updated: "CheqWorld मॉडरेटर द्वारा अपडेट किया गया।"
+    corrected: "CheqWorld मॉडरेटर द्वारा सुधारा गया - जानकारी बदली है।"
+  auto_display:
+    official_warning: "{source_name} द्वारा जारी सरकारी चेतावनी। यह चेतावनी है, ज़मीनी नुकसान की पुष्टि नहीं।"
+    satellite_detection: "{source_name} द्वारा उपग्रह से पता चला - ज़मीन पर पुष्टि नहीं।"
