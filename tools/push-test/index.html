@@ -19,7 +19,7 @@
 this Mac only. The Firebase web values below are public settings, kept in this browser only.
 Never paste the service-account key file here.</p>
 
-<label>Firebase web config (JSON from Project settings → Your apps)</label>
+<label>Firebase web config (Project settings → Your apps → Config: paste the whole snippet, or JSON)</label>
 <textarea id="config" rows="7" placeholder='{"apiKey":"…","authDomain":"…","projectId":"…","messagingSenderId":"…","appId":"…"}'></textarea>
 <label>Web push public key (Project settings → Cloud Messaging → Web Push certificates)</label>
 <input id="vapid">
@@ -48,8 +48,17 @@ for (const k of ["config", "vapid", "api"]) {
 }
 let token = null;
 
+// Accepts plain JSON or the snippet exactly as the Firebase console shows it
+// (`const firebaseConfig = { apiKey: "…", … };` - keys without quotes).
+function parseConfig(text) {
+  const t = text.trim().replace(/^[^{]*/, "").replace(/;?\s*$/, "");
+  try { return JSON.parse(t); } catch (e) { /* try the console form below */ }
+  return JSON.parse(t.replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":')
+                     .replace(/,\s*}$/, "}"));
+}
+
 async function getToken() {
-  const config = JSON.parse($("config").value);
+  const config = parseConfig($("config").value);
   for (const k of ["config", "vapid", "api"]) {
     try { localStorage.setItem("pt-" + k, $(k).value); } catch (e) {}
   }

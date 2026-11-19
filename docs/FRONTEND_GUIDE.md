@@ -477,6 +477,13 @@ store the server key.
 | `district`, `lat`, `lon`, `radius_m` | area: coordinates rounded to ~1 km; `radius_m` for fast alerts |
 | `is_mock` | `"true"` = test data (title starts with "MOCK - TEST ONLY") |
 
+**While your website is open and in front**, Firebase gives the message to the page
+(`onMessage`) and shows **nothing** by itself: show it yourself (on-screen banner, and/or
+`new Notification(...)`). When the site is in the background or closed, your service worker
+shows it (`onBackgroundMessage`). Users must also allow notifications for the browser in their
+computer/phone settings (macOS: System Settings → Notifications → Google Chrome); add a short
+hint in the "Get alerts" screen.
+
 **Rule:** warn loudly (sound, stays on screen) only for `fast_alert` when the device's own
 location is inside `radius_m` of `lat`/`lon`; otherwise show a normal notification. Fast alerts
 expire after 1 hour, other messages after 6 hours if the device is offline. A local test page
@@ -508,8 +515,9 @@ database is reachable and up to date, `503` otherwise). Use `/health/ready` for 
 
 ## 7. Not available yet (MVP)
 
-- **Push notifications** are built (section 4.4) but switched on only once the Firebase project
-  exists; keep polling `/v1/alerts` as well. Native app push needs the real app (V2).
+- **Push notifications** are built (section 4.4) and passed a live test (19 Nov 2026, Firebase
+  project `cheqworld-dev`), but stay switched off until going online; keep polling
+  `/v1/alerts` as well. Native app push needs the real app (V2).
 - **Translation** – none; text is shown as sent (Hindi/English).
 - **Video pictures** are not analysed (their sound is transcribed, see below).
 - No public map of raw reports: only published incidents and permitted official/satellite items.

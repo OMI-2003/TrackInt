@@ -239,9 +239,19 @@ Off until switched on. Free (Spark plan, no card).
    "Push (Firebase): on".
 6. Test on this Mac: add `http://localhost:8080` to `CORS_ORIGINS`, restart the API, run
    `python3 -m http.server 8080 --bind 127.0.0.1 --directory tools/push-test`, open
-   http://localhost:8080, paste the web config and the public key, allow notifications, pick a
-   district. Then `uv run cheqworld push-test --district <that district>`: a TEST notification
-   appears. Afterwards remove `http://localhost:8080` from `CORS_ORIGINS` again.
+   http://localhost:8080 (not 127.0.0.1), paste the web config (the console snippet as-is, or
+   JSON) and the public key, allow notifications, pick a district. Then
+   `uv run cheqworld push-test --district <that district>`: a TEST notification appears.
+   Afterwards set `FCM_ENABLED=false` again (until going online) and remove
+   `http://localhost:8080` from `CORS_ORIGINS`.
+7. No popup although the page log says "Received"? The page was in front (Firebase hands the
+   message to the open page) or the computer blocks Chrome: macOS System Settings →
+   Notifications → Google Chrome → allow, Desktop ticked, Focus off. Switch to another tab and
+   send again: the service worker then shows it.
+
+**Live test passed 19 Nov 2026** (project `cheqworld-dev`, Chrome on the development Mac, TEST
+message in English + Hindi). Push is off again (`FCM_ENABLED=false`); the project id and key
+path stay in `.env`.
 
 `PUSH_SEND_MOCK=true` lets MOCK alerts be pushed (demo only; titles start "MOCK - TEST ONLY").
 `PUSH_STRATEGY` must stay `per_device` (topics, approach B, is not built yet).

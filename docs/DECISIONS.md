@@ -206,6 +206,10 @@ stops for his answer. Choices made on that approval:
   pushed unless `PUSH_SEND_MOCK=true`. Email and SMS are not in 9C (SMS: paid + DLT).
 - The frontend team plans Supabase (PostgreSQL + PostGIS) instead of MongoDB; push does not
   depend on it. Hosting decision (Supabase or other) is for step 10.
+- Live test passed 19 Nov 2026 (Omar approved the `google-auth[requests]` download): free
+  Spark project `cheqworld-dev` (no Analytics, no Hosting), web app `cheqworld-web-dev`, key file
+  in `Local-Tools/secrets`. TEST push seen on Omar's Mac. Push stays off (`FCM_ENABLED=false`)
+  until going online; the live project should later be organisation-owned.
 
 ## Four small fixes (approved by Omar 18 Nov 2026)
 
