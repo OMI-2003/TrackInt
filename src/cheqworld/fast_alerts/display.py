@@ -14,9 +14,12 @@ from cheqworld.fast_alerts import messages
 from cheqworld.fast_alerts.gate import people_count
 
 
-async def active_alerts(conn: Conn, settings: Settings, since=None) -> list[dict]:
+async def active_alerts(conn: Conn, settings: Settings, since=None, *,
+                        pushed_only: bool = False) -> list[dict]:
     fa = t.fast_alerts
     q = select(fa).where(fa.c.status == "active", mock_clause(fa.c.is_mock, settings.mock_mode))
+    if pushed_only:
+        q = q.where(fa.c.pushed.is_(True))
     if since is not None:
         q = q.where(fa.c.created_at >= since)
     return [dict(r) for r in (await conn.execute(q.order_by(fa.c.created_at.desc())))

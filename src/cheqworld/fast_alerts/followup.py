@@ -33,7 +33,7 @@ async def on_incident_published(conn: Conn, rules: AlertRules, incident_id: str,
         select(fa.c.id).distinct().join(fe, fe.c.fast_alert_id == fa.c.id)
         .join(ev, ev.c.event_id == fe.c.event_id)
         .where(ev.c.incident_id == incident_id,
-               fa.c.status.in_(["active", "cancelled"])))).scalars())
+               fa.c.status.in_(["active", "cancelled", "expired"])))).scalars())
     for alert_id in ids:
         await _resolve(conn, rules, alert_id, "confirmed", actor, incident_id=incident_id)
     return ids
@@ -44,7 +44,8 @@ async def on_event_closed(conn: Conn, rules: AlertRules, event_id: str,
     fa, fe = t.fast_alerts, t.fast_alert_events
     alert_id = (await conn.execute(
         select(fa.c.id).join(fe, fe.c.fast_alert_id == fa.c.id)
-        .where(fe.c.event_id == event_id, fa.c.status == "active"))).scalar_one_or_none()
+        .where(fe.c.event_id == event_id, fa.c.status.in_(["active", "expired"]))
+    )).scalar_one_or_none()
     if alert_id is None:
         return []
     return [alert_id] if await _cancel_if_finished(conn, rules, alert_id, actor) else []
@@ -87,6 +88,11 @@ async def _resolve(conn: Conn, rules: AlertRules, alert_id: str, status: str, ac
         values["incident_id"] = incident_id
     await conn.execute(update(fa).where(fa.c.id == alert_id).values(**values))
     kind = "confirmed" if status == "confirmed" else "cancelled"
+    if not row["pushed"]:
+        # Display-only group (Part A): nobody got a push, so no follow-up push either.
+        await audit.record(conn, actor, f"unverified.{kind}", "fast_alert", alert_id,
+                           incident_id=incident_id)
+        return
     title, body = messages.push(rules, kind, hazard=row["hazard"], place=row["place_name"],
                                 count=await people_count(conn, alert_id))
     await record_message(conn, alert_id, f"fast_alert_{kind}", title, body, row["is_mock"])
@@ -103,7 +109,8 @@ async def escalate_unconfirmed(conn: Conn, settings: Settings, rules: AlertRules
     rows = (await conn.execute(
         select(fe.c.event_id).join(fa, fa.c.id == fe.c.fast_alert_id)
         .join(rt, rt.c.event_id == fe.c.event_id)
-        .where(fa.c.status == "active", fa.c.created_at <= now - timedelta(hours=hours),
+        .where(fa.c.status == "active", fa.c.pushed.is_(True),
+               fa.c.created_at <= now - timedelta(hours=hours),
                rt.c.status.in_(OPEN_TASK), ~rt.c.reasons.contains([UNCONFIRMED])))).scalars()
     event_ids = list(rows)
     if event_ids:

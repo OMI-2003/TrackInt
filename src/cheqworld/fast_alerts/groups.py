@@ -14,8 +14,9 @@ same event" partner: an active group (joined), an expired one (revived) or a con
 
 import logging
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from cheqworld.alerts.severity import LEVELS, main_category, suggest_for_report
 from cheqworld.auth import SYSTEM_ACTOR
@@ -159,3 +160,34 @@ async def track(conn: Conn, settings: Settings, rules: AlertRules, taxonomy: Tax
                        event_id=event.id, severity=severity, topic=topic)
     log.info("Unverified group %s: %s near %s", group_id, main, place)
     return GroupResult(group_id, True, "new")
+
+
+async def public_counts(conn: Conn, group_id: str) -> tuple[int, int]:
+    """(reports, different people) of a group, leaving out reports a moderator rejected or
+    closed: "reported by N people" follows the moderator's per-report decisions."""
+    fe, e = t.fast_alert_events, t.events
+    row = (await conn.execute(
+        select(func.count(), func.count(func.distinct(fe.c.sender_key)))
+        .select_from(fe.join(e, e.c.id == fe.c.event_id))
+        .where(fe.c.fast_alert_id == group_id,
+               func.coalesce(e.c.review_decision, "").notin_(["reject", "acknowledge"]))
+    )).one()
+    return int(row[0]), int(row[1])
+
+
+async def expire_stale(conn: Conn, settings: Settings, rules: AlertRules,
+                       now: datetime) -> int:
+    """Hide groups with no decision for hide_after_hours after their latest report. The
+    reports stay in the moderator queue; no push (people who got UNVERIFIED still get
+    CONFIRMED if a moderator confirms later). Only with the switch on."""
+    if not settings.unverified_display_enabled:
+        return 0
+    fa = t.fast_alerts
+    cutoff = now - timedelta(hours=float(rules.unverified["hide_after_hours"]))
+    ids = list((await conn.execute(
+        update(fa).where(fa.c.status == "active",
+                         func.coalesce(fa.c.last_report_at, fa.c.created_at) <= cutoff)
+        .values(status="expired").returning(fa.c.id))).scalars())
+    for group_id in ids:
+        await audit.record(conn, SYSTEM_ACTOR, "unverified.expired", "fast_alert", group_id)
+    return len(ids)

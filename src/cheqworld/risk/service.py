@@ -169,7 +169,9 @@ async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
                 id=row.id, at=row.at)
 
     # 5. Fast UNVERIFIED alerts (approved 17 Nov 2026): never more than MEDIUM
-    for alert in await active_fast_alerts(conn, settings, since):
+    # Only pushed groups count (approved 17 Nov; Part A): one small display-only report never
+    # raises a district.
+    for alert in await active_fast_alerts(conn, settings, since, pushed_only=True):
         if alert["district"]:
             reason = fast_alert_risk_reason(rules, alert)
             add(alert["district"], reason.pop("level"), reason.pop("kind"), reason.pop("text"),

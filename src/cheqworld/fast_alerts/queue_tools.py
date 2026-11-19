@@ -89,9 +89,11 @@ async def related_task_ids(conn: Conn, task_id: str) -> list[str]:
 
 async def auto_close_noise(conn: Conn, settings: Settings, rules: AlertRules,
                            now: datetime) -> int:
-    if not settings.fast_alerts_enabled:
+    if not (settings.fast_alerts_enabled or settings.unverified_display_enabled):
         return 0
-    rt, e, fe = t.review_tasks, t.events, t.fast_alert_events
+    from cheqworld.fast_alerts.followup import on_event_closed
+
+    rt, e, fe, fa = t.review_tasks, t.events, t.fast_alert_events, t.fast_alerts
     hours = float(rules.fast_alerts["auto_close_after_hours"])
     linked_from_later = exists().where(
         t.events.alias("later").c.extra["possible_same_events"].op("@>")(
@@ -107,7 +109,9 @@ async def auto_close_noise(conn: Conn, settings: Settings, rules: AlertRules,
                    not_(e.c.review_reasons.overlap(list(UNCLEAR_REASONS)))),
                not_(e.c.extra.has_key("possible_same_events")),
                not_(linked_from_later),
-               not_(exists().where(fe.c.event_id == e.c.id))))).scalars())
+               # Pushed alerts are never closed by the system; display-only groups (Part A) are.
+               not_(exists().where(fe.c.event_id == e.c.id, fe.c.fast_alert_id == fa.c.id,
+                                   fa.c.pushed.is_(True)))))).scalars())
     for task_id in ids:
         event_id = (await conn.execute(update(rt).where(rt.c.id == task_id).values(
             status="done", decision="acknowledge", decision_notes=AUTO_CLOSE_NOTE,
@@ -117,5 +121,6 @@ async def auto_close_noise(conn: Conn, settings: Settings, rules: AlertRules,
             review_decided_at=now))
         await audit.record(conn, SYSTEM_ACTOR, "review.auto_closed", "review_task", task_id,
                            rule=AUTO_CLOSE_NOTE)
+        await on_event_closed(conn, rules, event_id, SYSTEM_ACTOR)  # group may end (no push)
     return len(ids)
 

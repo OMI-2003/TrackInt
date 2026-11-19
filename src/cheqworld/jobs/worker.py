@@ -131,6 +131,7 @@ async def run_forever(ctx: PipelineContext, *, worker_id: str | None = None,
             try:
                 from cheqworld.config_files import load_alert_rules
                 from cheqworld.fast_alerts.followup import escalate_unconfirmed
+                from cheqworld.fast_alerts.groups import expire_stale
                 from cheqworld.fast_alerts.queue_tools import auto_close_noise
                 from cheqworld.intake import cleanup
                 from cheqworld.notifications.deliver import cleanup_push
@@ -140,6 +141,7 @@ async def run_forever(ctx: PipelineContext, *, worker_id: str | None = None,
                     rules = load_alert_rules(ctx.settings.config_dir)
                     closed = await auto_close_noise(conn, ctx.settings, rules, utcnow())
                     await escalate_unconfirmed(conn, ctx.settings, rules, utcnow())
+                    hidden = await expire_stale(conn, ctx.settings, rules, utcnow())
                     pushed = await cleanup_push(conn, utcnow())
                 if any(pushed.values()):
                     log.info("Push cleanup: %s", pushed)
@@ -147,6 +149,8 @@ async def run_forever(ctx: PipelineContext, *, worker_id: str | None = None,
                     log.info("Intake cleanup: %s", removed)
                 if closed:
                     log.info("Closed %s low-priority task(s) automatically", closed)
+                if hidden:
+                    log.info("Hid %s unverified group(s) after 6 h without a decision", hidden)
             except Exception:  # noqa: BLE001 - keep the worker alive
                 log.exception("Intake cleanup failed")
         if time.monotonic() - last_release >= RELEASE_EVERY_S:
