@@ -2219,6 +2219,41 @@
             ],
             "title": "Language Hint"
           },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "weather",
+                  "land",
+                  "fire",
+                  "traffic",
+                  "infrastructure",
+                  "health",
+                  "security",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic",
+            "description": "Reporter's topic (one of the 8)"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "Reporter's short title"
+          },
           "file": {
             "anyOf": [
               {
