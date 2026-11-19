@@ -6,6 +6,7 @@ guard, spam signals) are in intake.py. Admins can block the sender of a report.
 """
 
 from datetime import datetime, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import JSONResponse
@@ -63,6 +64,9 @@ async def submit_report(
     event_time: datetime | None = Form(None, description="When it happened (ISO-8601)"),
     timing_hint: EventTiming | None = Form(None, description="PRE | LIVE | POST | UNCLEAR"),
     language_hint: str | None = Form(None, max_length=10),
+    topic: Literal["weather", "land", "fire", "traffic", "infrastructure", "health", "security",
+                   "other"] | None = Form(None, description="Reporter's topic (one of the 8)"),
+    title: str | None = Form(None, max_length=120, description="Reporter's short title"),
     file: UploadFile | None = File(None),
 ):
     s = ctx.settings
@@ -103,6 +107,11 @@ async def submit_report(
         except UploadRejected as exc:
             raise HTTPException(422, str(exc)) from exc
         media.append(ref)  # text is read from the file later, by the background worker
+
+    # Part A (19 Nov 2026): hints for the moderator; never change the categories.
+    hint = {k: v for k, v in (("topic", topic), ("title", (title or "").strip() or None)) if v}
+    if hint:
+        extra["reporter_hint"] = hint
 
     if spam := intake.spam_signals(text, s):
         extra.update(review_reasons=spam, review_priority="low")
