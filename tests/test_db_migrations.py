@@ -87,8 +87,9 @@ def test_check_constraint_names_follow_the_naming_convention():
         # 9 from 0001 (renamed by 0003), 2 work_queue, 1 cap_messages, 2 from 0006, 1 from 0007,
         # 3 from 0009 (2 fast_alerts, 1 notifications; review_tasks priority is replaced),
         # 3 from 0010 (2 push_subscriptions, 1 push_deliveries; notifications target replaced),
-        # 3 from 0011 (incidents severity, severity_source, basis code; fast_alerts 2 replaced)
-        assert len(found) == 24
+        # 4 from 0011 (incidents severity, severity_source, basis code, events reject_reason;
+        # fast_alerts 2 replaced)
+        assert len(found) == 25
         for table, conname in found:
             assert conname.startswith(f"ck_{table}_"), conname
             assert not conname.startswith(f"ck_{table}_ck_"), conname

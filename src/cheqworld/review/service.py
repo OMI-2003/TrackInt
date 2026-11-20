@@ -131,6 +131,7 @@ async def decide(
     apply_to_related: bool = False,
     severity: str | None = None,
     summary: str | None = None,
+    reject_reason: str | None = None,
 ) -> dict[str, Any]:
     related = await related_task_ids(conn, task_id) if apply_to_related else []
     task = await get_task(conn, task_id, lock=True)
@@ -206,8 +207,10 @@ async def decide(
     await conn.execute(update(t.review_tasks).where(t.review_tasks.c.id == task_id).values(
         status=task_status.value, decision=str(decision), decision_notes=notes,
         decided_by=actor.id, decided_at=now))
-    event_update: dict[str, Any] = {"review_decision": str(decision),
-                                    "review_decided_by": actor.id, "review_decided_at": now}
+    event_update: dict[str, Any] = {
+        "review_decision": str(decision), "review_decided_by": actor.id,
+        "review_decided_at": now,
+        "reject_reason": reject_reason if decision == ReviewDecision.REJECT else None}
     if location_override:
         event_update.update(location=location_override.model_dump(), location_method="moderator",
                             location_quality="approximate")
@@ -242,7 +245,7 @@ async def decide(
             await decide(conn, rules, other, actor, decision=follow, notes=notes,
                          incident_id=result.get("incident_id"), stance="supports", title=None,
                          timing_override=None, confirmed_categories=None,
-                         location_override=None)
+                         location_override=None, reject_reason=reject_reason)
         result["related_decided"] = related
     return result
 
@@ -288,7 +291,8 @@ async def reopen_task(conn: Conn, task_id: str, actor: Actor) -> ReviewTask:
         status=ReviewStatus.PENDING.value, decision=None, decision_notes=None,
         decided_by=None, decided_at=None, assigned_to=None))
     await conn.execute(update(t.events).where(t.events.c.id == task.event_id).values(
-        review_decision=None, review_decided_by=None, review_decided_at=None))
+        review_decision=None, review_decided_by=None, review_decided_at=None,
+        reject_reason=None))
     await audit.record(conn, actor, "review.reopened", "review_task", task_id,
                        previous_decision=str(task.decision))
     return await get_task(conn, task_id)

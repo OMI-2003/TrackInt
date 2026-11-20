@@ -4,7 +4,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import case, exists, select, true
 
 from cheqworld.api.deps import DB, Ctx, Rules, SettingsDep
@@ -168,6 +168,15 @@ class DecisionIn(BaseModel):
         None, description="create_incident: severity (default: the rules' suggestion)")
     summary: str | None = Field(None, max_length=2000,
                                 description="create_incident: public description")
+    reject_reason: Literal["fake", "abusive", "outside_area", "old", "duplicate", "other"] | \
+        None = Field(None, description="reject only: why. Only 'fake' and 'abusive' count toward "
+                     "holding the sender's next reports (2 in 30 days)")
+
+    @model_validator(mode="after")
+    def _reason_only_with_reject(self):
+        if self.reject_reason and self.decision != ReviewDecision.REJECT:
+            raise ValueError("reject_reason is only for decision 'reject'")
+        return self
 
 
 @router.post("/review/tasks/{task_id}/decision", summary="Record a moderator decision")
@@ -184,7 +193,7 @@ async def decide(task_id: str, body: DecisionIn, engine: DB, rules: Rules,
                 timing_override=body.timing_override,
                 confirmed_categories=body.confirmed_categories, location_override=location,
                 apply_to_related=body.apply_to_related, severity=body.severity,
-                summary=body.summary)
+                summary=body.summary, reject_reason=body.reject_reason)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 

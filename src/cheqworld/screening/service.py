@@ -35,19 +35,28 @@ def check_config(config_dir: Path) -> str | None:
     return None
 
 
-async def sender_rejections(conn: Conn, raw_item_id: str, days: int) -> int:
-    """How many OTHER reports of the same (anonymous) sender were rejected in `days`."""
+async def sender_rejections(conn: Conn, raw_item_id: str, days: int,
+                            reasons: frozenset[str] = frozenset({"fake", "abusive"})) -> int:
+    """How many OTHER reports of the same (anonymous) sender were rejected in `days` with one
+    of `reasons` (Omar 20 Nov 2026: only fake/abusive count), counting only rejections after
+    the sender's latest confirmed report (create/link incident): a real report clears it."""
     rs, r, e = t.report_senders, t.raw_items, t.events
     me = (await conn.execute(select(rs.c.sender_hash).where(rs.c.raw_item_id == raw_item_id))
           ).scalar_one_or_none()
     if me is None:
         return 0
-    return (await conn.execute(
-        select(func.count()).select_from(rs.join(r, r.c.id == rs.c.raw_item_id)
-                                          .join(e, e.c.raw_item_id == r.c.id))
-        .where(rs.c.sender_hash == me, rs.c.raw_item_id != raw_item_id,
-               rs.c.received_at >= utcnow() - timedelta(days=days),
-               e.c.review_decision == "reject"))).scalar_one()
+    mine = rs.join(r, r.c.id == rs.c.raw_item_id).join(e, e.c.raw_item_id == r.c.id)
+    conditions = [rs.c.sender_hash == me, rs.c.raw_item_id != raw_item_id,
+                  rs.c.received_at >= utcnow() - timedelta(days=days),
+                  e.c.review_decision == "reject", e.c.reject_reason.in_(sorted(reasons))]
+    confirmed = (await conn.execute(
+        select(func.max(e.c.review_decided_at)).select_from(mine)
+        .where(rs.c.sender_hash == me,
+               e.c.review_decision.in_(["create_incident", "link_to_incident"])))).scalar()
+    if confirmed is not None:
+        conditions.append(e.c.review_decided_at > confirmed)
+    return (await conn.execute(select(func.count()).select_from(mine).where(*conditions))
+            ).scalar_one()
 
 
 # Holds that say nothing about the words themselves: a copy of such a report is not held for it.
@@ -122,7 +131,8 @@ async def screen(conn: Conn, settings: Settings, cfg: ScreeningRules, *, raw_ite
         return []
     found = await asyncio.to_thread(content_reasons, cfg, text, categories, fallback, model,
                                     high_impact)
-    if await sender_rejections(conn, raw_item_id, cfg.sender_days) >= cfg.sender_count:
+    if await sender_rejections(conn, raw_item_id, cfg.sender_days,
+                               cfg.sender_reasons) >= cfg.sender_count:
         found.append("held_sender_history")
     return found + await copy_reasons(conn, cfg, raw_item_id=raw_item_id,
                                       duplicate_of=duplicate_of)

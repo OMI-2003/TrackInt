@@ -3156,6 +3156,26 @@
             ],
             "title": "Summary",
             "description": "create_incident: public description"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "fake",
+                  "abusive",
+                  "outside_area",
+                  "old",
+                  "duplicate",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Reason",
+            "description": "reject only: why. Only 'fake' and 'abusive' count toward holding the sender's next reports (2 in 30 days)"
           }
         },
         "type": "object",

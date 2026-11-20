@@ -59,6 +59,14 @@ def upgrade() -> None:
         op.f("ck_incidents_verification_basis_code"), "incidents",
         f"verification_basis_code IS NULL OR verification_basis_code IN {BASIS}")
 
+    # Filter fixes (20 Nov 2026): why a report was rejected; only fake/abusive count toward
+    # holding a sender's new reports.
+    op.add_column("events", sa.Column("reject_reason", sa.Text))
+    op.create_check_constraint(
+        op.f("ck_events_reject_reason"), "events",
+        "reject_reason IS NULL OR reject_reason IN "
+        "('fake','abusive','outside_area','old','duplicate','other')")
+
     op.create_table(
         "incident_updates",
         sa.Column("id", sa.Text, nullable=False),
@@ -76,6 +84,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("incident_updates")
+    op.drop_constraint(op.f("ck_events_reject_reason"), "events", type_="check")
+    op.drop_column("events", "reject_reason")
     for name in ("verification_basis_code", "severity_source", "severity"):
         op.drop_constraint(op.f(f"ck_incidents_{name}"), "incidents", type_="check")
         op.drop_column("incidents", name)

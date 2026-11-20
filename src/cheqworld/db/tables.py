@@ -34,6 +34,7 @@ metadata = MetaData(naming_convention={
     "pk": "pk_%(table_name)s",
 })
 
+REJECT_REASONS = "('fake','abusive','outside_area','old','duplicate','other')"
 TIMING = "('PRE','LIVE','POST','UNCLEAR')"
 BORDER_CHECKS = "('unchecked','inside','outside','near_border')"
 SEVERITIES = "('low','moderate','high','critical')"
@@ -220,6 +221,8 @@ events = Table(
     Column("review_decision", Text),
     Column("review_decided_by", Text),
     ts("review_decided_at"),
+    # Why a moderator rejected it (20 Nov 2026); only fake/abusive count toward sender history.
+    Column("reject_reason", Text),
     Column("incident_id", Text, ForeignKey("incidents.id", ondelete="SET NULL")),
     Column("pipeline_version", Text, nullable=False),
     Column("taxonomy_version", Text, nullable=False),
@@ -229,6 +232,8 @@ events = Table(
     ts("created_at", nullable=False, server_default=text("now()")),
     CheckConstraint(f"timing_classification IN {TIMING}", name="timing"),
     CheckConstraint(f"location_border_check IN {BORDER_CHECKS}", name="border_check"),
+    CheckConstraint(f"reject_reason IS NULL OR reject_reason IN {REJECT_REASONS}",
+                    name="reject_reason"),
 )
 Index("ix_events_location", events.c.location, postgresql_using="gist")
 Index("ix_events_content_hash", events.c.content_hash)

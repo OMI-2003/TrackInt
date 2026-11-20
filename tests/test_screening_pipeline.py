@@ -140,7 +140,7 @@ def test_voice_note_counts_its_transcript(ug, monkeypatch):
 
 def _reject(s, rid):
     with TestClient(create_app(s)) as client:
-        decide(client, s, rid, decision="reject", notes="false")
+        decide(client, s, rid, decision="reject", notes="false", reject_reason="fake")
 
 
 def test_sender_with_two_rejections_is_held(ug):
