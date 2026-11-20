@@ -247,6 +247,36 @@ async def decide(
     return result
 
 
+RELEASED = "released_by_moderator"
+
+
+async def release_task(conn: Conn, settings, rules: AlertRules, taxonomy, task_id: str,
+                       actor: Actor) -> dict[str, Any]:
+    """Show a report the filter held (20 Nov 2026): drop its held_* reasons (audited), mark it
+    released, then let it create or join an UNVERIFIED group like a clean report. No push."""
+    from cheqworld.fast_alerts.groups import track
+    from cheqworld.screening.rules import HELD_PREFIX
+
+    task = await get_task(conn, task_id, lock=True)
+    if task.status == ReviewStatus.DONE:
+        raise Conflict("Task already decided.")
+    held = [r for r in task.reasons if r.startswith(HELD_PREFIX)]
+    if not held:
+        raise Conflict("This report is not held by the report filter.")
+    keep = [r for r in task.reasons if not r.startswith(HELD_PREFIX)] + [RELEASED]
+    event = await get_event(conn, task.event_id)
+    event_reasons = [r for r in event.review.reasons if not r.startswith(HELD_PREFIX)]
+    await conn.execute(update(t.review_tasks).where(t.review_tasks.c.id == task_id)
+                       .values(reasons=keep))
+    await conn.execute(update(t.events).where(t.events.c.id == event.id)
+                       .values(review_reasons=event_reasons + [RELEASED]))
+    await audit.record(conn, actor, "event.released", "event", event.id, task_id=task_id,
+                       released=",".join(held))
+    group = await track(conn, settings, rules, taxonomy, await get_event(conn, event.id))
+    return {"task_id": task_id, "event_id": event.id, "released": held,
+            "group_id": group.group_id if group else None}
+
+
 async def reopen_task(conn: Conn, task_id: str, actor: Actor) -> ReviewTask:
     """Put a closed task back in the queue (e.g. one closed automatically as noise)."""
     task = await get_task(conn, task_id, lock=True)

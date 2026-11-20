@@ -1052,6 +1052,23 @@
               "title": "Held"
             },
             "description": "Reports held by the report filter: include | only | exclude"
+          },
+          {
+            "name": "flagged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "include",
+                "only",
+                "exclude"
+              ],
+              "type": "string",
+              "description": "Reports FLAGGED by the report filter (shown, please check): include | only | exclude",
+              "default": "include",
+              "title": "Flagged"
+            },
+            "description": "Reports FLAGGED by the report filter (shown, please check): include | only | exclude"
           }
         ],
         "responses": {
@@ -1160,6 +1177,55 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review/tasks/{task_id}/release": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Release a report held by the report filter (show it as UNVERIFIED)",
+        "description": "The moderator looked at a held report and finds it fine to show: the hold reasons are\nremoved (kept in the audit log) and the report joins or starts an UNVERIFIED group like a\nclean report. Not a confirmation, and no push (confirm it for that).",
+        "operationId": "release_v1_review_tasks__task_id__release_post",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",

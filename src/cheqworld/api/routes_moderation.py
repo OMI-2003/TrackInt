@@ -5,9 +5,9 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import case, exists, func, select, true
+from sqlalchemy import case, exists, select, true
 
-from cheqworld.api.deps import DB, Rules, SettingsDep
+from cheqworld.api.deps import DB, Ctx, Rules, SettingsDep
 from cheqworld.auth import Actor, AdminActor, ModeratorActor
 from cheqworld.core.enums import EventTiming, LifecycleState, ReviewDecision, ReviewStatus
 from cheqworld.db import mock_clause, repo
@@ -109,9 +109,16 @@ async def list_tasks(engine: DB, settings: SettingsDep, actor: Actor = Moderator
                      mock: MockFilter = Query("include", description=MOCK_HELP),
                      held: Literal["include", "only", "exclude"] = Query(
                          "include", description="Reports held by the report filter: include | "
-                         "only | exclude")):
+                         "only | exclude"),
+                     flagged: Literal["include", "only", "exclude"] = Query(
+                         "include", description="Reports FLAGGED by the report filter (shown, "
+                         "please check): include | only | exclude")):
     rt = t.review_tasks
-    priority_order = case(queue_tools.PRIORITY_ORDER, value=rt.c.priority, else_=2)
+    is_flagged = queue_tools.starts_with_reason(rt.c.reasons, "flag_")
+    # Urgent first, then flagged reports (shown but please check), then by priority.
+    priority_order = case((rt.c.priority == "urgent", 0), (is_flagged, 1),
+                          else_=case(queue_tools.PRIORITY_ORDER, value=rt.c.priority,
+                                     else_=2) + 2)
     q = select(rt).where(mock_clause(rt.c.is_mock, settings.mock_mode),
                          mock_filter(rt.c.is_mock, mock))
     if status:
@@ -120,8 +127,10 @@ async def list_tasks(engine: DB, settings: SettingsDep, actor: Actor = Moderator
         q = q.where(rt.c.decided_by == decided_by)
     if held != "include":
         # Reasons starting with "held_" (not e.g. "fast_alert_held_back").
-        is_held = func.concat(",", func.array_to_string(rt.c.reasons, ",")).like("%,held\\_%")
+        is_held = queue_tools.starts_with_reason(rt.c.reasons, "held_")
         q = q.where(is_held if held == "only" else ~is_held)
+    if flagged != "include":
+        q = q.where(is_flagged if flagged == "only" else ~is_flagged)
     q = q.order_by(priority_order, rt.c.created_at)
     async with engine.connect() as conn:
         if not grouped:
@@ -176,6 +185,21 @@ async def decide(task_id: str, body: DecisionIn, engine: DB, rules: Rules,
                 confirmed_categories=body.confirmed_categories, location_override=location,
                 apply_to_related=body.apply_to_related, severity=body.severity,
                 summary=body.summary)
+    except (service.NotFound, service.Conflict) as exc:
+        raise _http(exc) from exc
+
+
+@router.post("/review/tasks/{task_id}/release",
+             summary="Release a report held by the report filter (show it as UNVERIFIED)")
+async def release(task_id: str, engine: DB, rules: Rules, ctx: Ctx,
+                  actor: Actor = ModeratorActor):
+    """The moderator looked at a held report and finds it fine to show: the hold reasons are
+    removed (kept in the audit log) and the report joins or starts an UNVERIFIED group like a
+    clean report. Not a confirmation, and no push (confirm it for that)."""
+    try:
+        async with engine.begin() as conn:
+            return await service.release_task(conn, ctx.settings, rules, ctx.taxonomy, task_id,
+                                              actor)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 

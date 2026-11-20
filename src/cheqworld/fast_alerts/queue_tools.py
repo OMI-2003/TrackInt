@@ -19,6 +19,13 @@ from cheqworld.db import tables as t
 
 OPEN = ("pending", "in_review", "needs_info")
 PRIORITY_ORDER = {"urgent": 0, "high": 1, "normal": 2, "low": 3}
+
+
+def starts_with_reason(column, prefix: str):
+    """SQL: one of the reasons (text array) starts with `prefix` (e.g. 'held_', 'flag_'; never
+    'fast_alert_held_back')."""
+    return func.concat(",", func.array_to_string(column, ",")).like(
+        "%," + prefix.replace("_", "\\_") + "%")
 AUTO_CLOSE_NOTE = "auto-closed: low priority"
 # Always to a person (design): unclear place or time, and sensitive types - unless it is spam.
 UNCLEAR_REASONS = ("timing_unclear", "location_ambiguous", "location_missing")
@@ -108,6 +115,10 @@ async def auto_close_noise(conn: Conn, settings: Settings, rules: AlertRules,
                or_(e.c.review_reasons.contains([SPAM_REASON]),
                    not_(e.c.review_reasons.overlap(list(UNCLEAR_REASONS)))),
                not_(e.c.extra.has_key("possible_same_events")),
+               # Held by the report filter: always waits for a person (20 Nov 2026) - except
+               # link spam, which is closed automatically as before (17 Nov design).
+               or_(e.c.review_reasons.contains([SPAM_REASON]),
+                   not_(starts_with_reason(e.c.review_reasons, "held_"))),
                not_(linked_from_later),
                # Pushed alerts are never closed by the system; display-only groups (Part A) are.
                not_(exists().where(fe.c.event_id == e.c.id, fe.c.fast_alert_id == fa.c.id,
