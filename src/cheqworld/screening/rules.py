@@ -2,7 +2,11 @@
 
 Text is cleaned first so spelling tricks still match (f*ck -> fck, chuuutiya -> chutiya,
 m@d@rch0d -> madarchod, "k i l l" -> kill). Latin entries (English + Hinglish) match whole words,
-Hindi entries match at the start of a Devanagari word; listed `allow` words never count.
+Hindi entries match at the start of a Devanagari word (or as a whole word if listed in
+`whole_word_hi`); `allow` words and `allow_latin` phrases never count.
+
+Two levels (Omar 20 Nov 2026): `held_*` (not shown, never pushed) and `flag_*` (shown, never
+pushed alone, the moderator checks). Each reason names the matched entry: held_abuse:chutiya.
 """
 
 import re
@@ -14,11 +18,13 @@ from cheqworld.core.text import nfc
 HELD_PREFIX = "held_"
 FILTER_ERROR = "held_filter_error"   # the filter itself failed: hold, never lose
 FLAG_PREFIX = "flag_"   # shown at once, but never pushed alone, never a witness (20 Nov 2026)
-LIST_REASONS = (("abuse", "held_abuse"), ("sensitive", "held_sensitive"),
-                ("rumour_threat", "held_rumour_threat"))
+# Lists that hold on their own, in reason order.
+HOLD_LISTS = (("abuse", "held_abuse"), ("always_hold", "held_sensitive"),
+              ("threat", "held_threat"), ("rumour", "held_rumour"))
 
 _LOOKALIKE = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t",
-                            "@": "a", "$": "s", "!": "i"})
+                            "@": "a", "$": "s"})
+_INNER_BANG = re.compile(r"(?<=\w)!(?=\w)")   # sh!t -> shit; a trailing "!" stays punctuation
 _INNER = re.compile(r"(?<=\w)[*._'\-]+(?=\w)")
 _REPEAT = re.compile(r"(\w)\1{2,}")
 _DEVA = "ऀ-ॿ"
@@ -33,7 +39,7 @@ def _token(tok: str) -> str:
     letters = sum(ch.isalpha() for ch in tok)
     digits = sum(ch.isdigit() for ch in tok)
     if letters and letters > digits:          # "m@d@rch0d" yes, "nh-58" / "2026" no
-        tok = tok.translate(_LOOKALIKE)
+        tok = _INNER_BANG.sub("i", tok).translate(_LOOKALIKE)
     tok = _INNER.sub("", tok)                 # f*ck -> fck, sh.it -> shit
     return _REPEAT.sub(r"\1", tok)            # chuuutiya -> chutiya
 
@@ -53,32 +59,59 @@ def normalize(text: str) -> str:
     return " ".join(out)
 
 
-def _hindi_hit(text: str, word: str, allow: set[str]) -> bool:
+def _hindi_hit(text: str, word: str, allow: frozenset[str], whole: frozenset[str]) -> bool:
     for m in re.finditer(rf"(?<![{_DEVA}]){re.escape(word)}", text):
         end = m.end()
         while end < len(text) and re.match(rf"[{_DEVA}]", text[end]):
             end += 1
-        if text[m.start():end] not in allow:
-            return True
+        found = text[m.start():end]
+        if found in allow or (word in whole and found != word):
+            continue
+        return True
     return False
 
 
+def _first_hit(cfg, name: str, cleaned: str, original: str) -> str | None:
+    """The first entry of one list found in the text (English, Hinglish, then Hindi)."""
+    lists = cfg.lists[name]
+    for w in lists["en"] + lists["hinglish"]:
+        if _en_pattern(w).search(cleaned):
+            return w
+    for w in lists["hi"]:
+        if _hindi_hit(original, w, cfg.allow, cfg.whole_word_hi):
+            return w
+    return None
+
+
 def word_reasons(cfg, text: str) -> list[str]:
+    """Hold or flag reasons from the word lists, each with the matched entry."""
     cleaned, original = normalize(text), nfc(text or "")
+    for phrase in cfg.allow_latin:   # names that look like a listed word ("B.C. Khanduri")
+        cleaned = re.sub(rf"(?<!\w){re.escape(phrase)}(?!\w)", " ", cleaned)
     found = []
-    for name, reason in LIST_REASONS:
-        lists = cfg.lists[name]
-        latin = lists["en"] + lists["hinglish"]
-        if any(_en_pattern(w).search(cleaned) for w in latin) \
-                or any(_hindi_hit(original, w, cfg.allow) for w in lists["hi"]):
-            found.append(reason)
-    return found
+    for name, reason in HOLD_LISTS:
+        if hit := _first_hit(cfg, name, cleaned, original):
+            found.append(f"{reason}:{hit}")
+    if not any(r.startswith("held_sensitive") for r in found) and \
+            (who := _first_hit(cfg, "identity", cleaned, original)):
+        why = _first_hit(cfg, "conflict", cleaned, original)
+        found.append(f"held_sensitive:{who}+{why}" if why else f"flag_sensitive:{who}")
+    if hit := _first_hit(cfg, "chain", cleaned, original):
+        found.append(f"flag_chain:{hit}")
+    # Reason order: abuse, sensitive, threat, rumour, chain.
+    order = ("held_abuse", "held_sensitive", "flag_sensitive", "held_threat", "held_rumour",
+             "flag_chain")
+    return sorted(found, key=lambda r: order.index(r.split(":")[0]))
 
 
-def is_nonsense(cfg, text: str) -> bool:
+def is_nonsense(cfg, text: str, high_impact: bool = False) -> bool:
+    """Too short or gibberish. Letters and digits both count ("NH-58"); a report that names a
+    high-impact hazard ("बादल फटा धराली") is never nonsense (20 Nov 2026)."""
+    if high_impact:
+        return False
     text = nfc(text or "")
-    letters = [ch.casefold() for ch in text if _is_letter(ch)]
-    if len(letters) < cfg.min_letters or len(set(letters)) < 4:
+    chars = [ch.casefold() for ch in text if _is_letter(ch) or ch.isdigit()]
+    if len(chars) < cfg.min_letters or len(set(chars)) < 4:
         return True
     tokens = text.casefold().split()
     if any(k in tok for tok in tokens for k in _KEYBOARD):

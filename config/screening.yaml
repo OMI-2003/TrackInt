@@ -1,65 +1,107 @@
-# Report filter (approved by Omar 19 Nov 2026; design:
-# docs/superpowers/specs/2026-11-19-report-filter-design.md).
-# A community report that matches any list below is HELD for the moderator: not shown at once,
-# never pushed, kept in the review queue with the reason. Nothing is deleted.
+# Report filter (approved by Omar 19 Nov 2026; HOLD + FLAG levels 20 Nov 2026; designs:
+# docs/superpowers/specs/2026-11-19-report-filter-design.md and 2026-11-20-filter-fixes-design.md).
+# Two levels, nothing is ever deleted:
+#   HOLD - not shown at once, never pushed; waits in the moderator queue with the reason.
+#   FLAG - shown at once as UNVERIFIED like any report, but never pushed on its own; the
+#          moderator's queue says "please check" with the matched word.
+# The reason shows the matched word, e.g. held_abuse:chutiya, flag_sensitive:sikh.
 #
 # STARTER LISTS written by Claude - Omar reviews them (Hindi and local slang) before use, and can
-# add or remove words any time (restart the API and the worker after editing).
+# add or remove words any time (restart the API and the worker after editing; `demo check`
+# says if this file is broken - then every report is held until it is fixed).
 # Matching: text is cleaned first (lower case, f*ck -> fck, chuuutiya -> chutiya, m@d@rch0d ->
 # madarchod, "k i l l" -> kill). English + Hinglish entries match whole words (plural s/es
 # allowed), so "Shitlakhet", "Assam" or "Hindustan" are never caught. Hindi (Devanagari) entries
-# match at the start of a word (endings allowed); words in `allow` never count.
-version: "2026.11-r1"
+# match at the start of a word (endings allowed), except words in `whole_word_hi` (whole word
+# only); words in `allow` / phrases in `allow_latin` never count.
+version: "2026.11-r2"
 
-min_letters: 15          # fewer letters (any script) in text + transcript -> nonsense
+min_letters: 15          # fewer letters + digits (any script) in text + transcript -> nonsense
+                         # (never for a report that names a high-impact hazard)
 sender_history:          # this many of the sender's reports rejected in `days` -> held
   count: 2
   days: 30
-
+  reasons: [fake, abusive]   # only rejections with these reasons count (Omar 20 Nov, B1)
+campaign:                # the same text from this many different senders in `minutes` -> the
+  copies: 3              # later copies are held (forwarded messages, not independent witnesses)
+  minutes: 10
 lists:
-  # Swear words, slurs, sexual and insulting words.
+  # HOLD. Swear words, slurs, sexual and insulting words.
   abuse:
     en: [fuck, fucking, fucker, fck, fuk, fuq, phuck, motherfucker, shit, bullshit, sht, bitch,
          bastard, asshole, arsehole, dick, cunt, slut, whore, retard, idiot]
-    hi: [चूतिया, चुतिया, मादरचोद, मादरजात, बहनचोद, बहनचोद, भेनचोद, भोसड़ी, भोसडी, भोसड़ीके,
+    hi: [चूतिया, चुतिया, मादरचोद, मादरजात, बहनचोद, भेनचोद, भोसड़ी, भोसडी, भोसड़ीके,
          गांडू, गांड, लंड, लौड़ा, लौडा, रंडी, हरामी, हरामखोर, कमीना, कमीने, कुतिया, साला, साली,
          चमार, भंगी, कटुआ]
     hinglish: [chutiya, chutia, chootiya, chutiye, choot, madarchod, maderchod, madarjaat,
                behenchod, bhenchod, bhanchod, benchod, bc, bsdk, bhosdike, bhosdi, bhosda, gandu,
                gaandu, gand, gaand, lund, lauda, lavda, loda, randi, raand, harami, haramkhor,
                kamina, kamine, kutiya, saala, saali, sala, chamar, bhangi, katua, chinki]
-  # Omar's rule: anything that can hurt anyone's sentiment is never posted at once. ANY mention
-  # of religion groups, caste, community identity, region-vs-region conflict or politics is held,
-  # whatever the tone. Places of worship (mandir, masjid, gurudwara, temple, church, Kedarnath,
-  # Badrinath...) are NOT listed: pilgrim-route reports mention them all the time.
-  sensitive:
-    en: [hindu, muslim, musalman, mussalman, islam, islamic, sikh, christian, buddhist, jihad,
-         jihadi, religion, religious, communal, caste, casteist, dalit, brahmin, rajput, thakur,
-         valmiki, scheduled caste, obc, bjp, congress, aam aadmi party, bsp, samajwadi, politics,
-         political,
-         election, rohingya, bangladeshi, pakistani, outsiders, love jihad, land jihad]
-    hi: [हिंदू, हिन्दू, मुस्लिम, मुसलमान, इस्लाम, सिख समुदाय, सिखों, ईसाई, धर्म, जाति, जातिवाद,
-         दलित, ब्राह्मण, राजपूत, ठाकुर, सांप्रदायिक, दंगा, दंगे, जिहाद, भाजपा, कांग्रेस, चुनाव,
-         राजनीति, बाहरी लोग, घुसपैठिए, रोहिंग्या, बांग्लादेशी, पाकिस्तानी]
+  # HOLD on its own: communal violence and hate campaign words.
+  always_hold:
+    en: [communal, communal riot, communal violence, jihad, jihadi, love jihad, land jihad,
+         mob lynching, lynching]
+    hi: [सांप्रदायिक, दंगा, दंगे, जिहाद, जिहादी, लव जिहाद, लैंड जिहाद, घुसपैठिए, घुसपैठिये,
+         मॉब लिंचिंग]
+    hinglish: [sampradayik, danga, dange, ghuspaithiye, ghuspaithiya, ghuspaithi, love jihad,
+               land jihad, jihadi]
+  # FLAG alone (Omar 20 Nov, A1): religion groups, caste, community identity, parties, elections.
+  # HOLD only together with a `conflict` word in the same report ("... ki wajah se").
+  # Places of worship (mandir, masjid, gurudwara, temple, church, Kedarnath, Badrinath...) are
+  # NOT listed: pilgrim-route reports mention them all the time.
+  identity:
+    en: [hindu, muslim, musalman, mussalman, islam, islamic, sikh, christian, buddhist,
+         religion, religious, caste, casteist, dalit, brahmin, rajput, thakur, valmiki,
+         scheduled caste, obc, bjp, congress, aam aadmi party, bsp, samajwadi, politics,
+         political, election, rohingya, bangladeshi, pakistani, outsiders]
+    hi: [हिंदू, हिन्दू, मुस्लिम, मुसलमान, इस्लाम, सिख, सिखों, ईसाई, धर्म, जाति, जातिवाद, दलित,
+         ब्राह्मण, राजपूत, ठाकुर, भाजपा, कांग्रेस, चुनाव, राजनीति, बाहरी लोग, रोहिंग्या,
+         बांग्लादेशी, पाकिस्तानी]
     # Not listed on purpose: 'aap' (= you), 'jati'/'jaati' (= goes) - everyday Hindi words.
-    hinglish: [musalmaan, mulla, mullah, jaat paat, jaatiwad, jativad, jaati ka, jaati ke, jaati ki,
-               jati ka, jati ke, jati ki, dharm, dharam, sampradayik,
-               danga, dange, rajniti, chunav, neta ji, bahari log, ghuspaithiye, pahadi vs desi]
-  # Chain messages, rumours, threats and personal attacks.
-  rumour_threat:
+    hinglish: [musalmaan, mulla, mullah, jaat paat, jaatiwad, jativad, jaati ka, jaati ke,
+               jaati ki, jati ka, jati ke, jati ki, dharm, dharam, rajniti, chunav, neta ji,
+               bahari log, pahadi vs desi]
+  # Counts ONLY together with an `identity` word: blame, conspiracy, fights, "drive them out".
+  conflict:
+    en: [because of, blame, blamed, their fault, responsible, conspiracy, attack, attacked,
+         attacking, fight, fighting, clash, riot, drive them out, throw them out, traitor,
+         anti national, hate]
+    hi: [की वजह से, के कारण, के चलते, दोषी, ज़िम्मेदार, जिम्मेदार, साजिश, साज़िश, हमला, झगड़ा,
+         लड़ाई, भगाओ, निकालो, गद्दार, देशद्रोही, नफरत]
+    hinglish: [ki wajah se, ke wajah se, ki vajah se, ke karan, ke chalte, dosh, doshi,
+               zimmedar, jimmedar, jimmedaar, saazish, sazish, sajish, hamla, jhagda, jhagra,
+               ladai, bhagao, nikalo, gaddar, deshdrohi, nafrat]
+  # HOLD. Threats and personal attacks.
+  threat:
+    en: [kill you, i will kill, we will kill, beat you, burn your house, teach them a lesson,
+         burn them]
+    hi: [मार दूंगा, मार दूँगा, मार देंगे, मार डालेंगे, जान से मार, देख लूंगा, देख लूँगा,
+         जला देंगे, सबक सिखा]
+    hinglish: [maar dunga, maar denge, maar daalenge, jaan se maar, dekh lunga, dekh lenge,
+               kaat dunga, kaat denge, jala denge, sabak sikha]
+  # HOLD. Rumour phrases ("sure news", "they are hiding it").
+  rumour:
+    en: [before it gets deleted, viral message, government is hiding, media is hiding,
+         media will not show]
+    hi: [पक्की खबर, वायरल करें, वायरल करो, सरकार छुपा रही, मीडिया नहीं दिखा रहा]
+    hinglish: [pakki khabar, pakka news, viral karo, sarkar chupa rahi, media nahi dikha raha,
+               delete hone se pehle]
+  # FLAG alone: chain-message phrases. Real warnings often end with "please share", so these
+  # only flag; a rumour phrase in the same report holds it anyway.
+  chain:
     en: [forward this, forward to all, forward to everyone, share this, please share,
-         share maximum, spread this, before it gets deleted, viral message, kill you,
-         i will kill, we will kill, beat you, burn your house, teach them a lesson]
+         share maximum, spread this, share with everyone]
     hi: [सबको भेजें, सबको भेजो, आगे भेजें, आगे भेजो, फॉरवर्ड करें, फॉरवर्ड करो, शेयर करें,
-         शेयर करो, वायरल करें, मार दूंगा, मार दूँगा, मार देंगे, मार डालेंगे, जान से मार,
-         देख लूंगा, देख लूँगा, जला देंगे, सबक सिखा]
+         शेयर करो]
     hinglish: [sabko bhejo, aage bhejo, forward karo, share karo, jyada se jyada share,
-               zyada se zyada share, viral karo, maar dunga, maar denge, maar daalenge,
-               jaan se maar, dekh lunga, dekh lenge, kaat dunga, kaat denge, jala denge,
-               sabak sikha, pakki khabar]
+               zyada se zyada share]
 
 # Hindi words that start like a listed word but are harmless (place names, everyday words).
-allow: [धर्मशाला, धर्मपुर, ठाकुरद्वारा, सालासर]
+allow: [धर्मशाला, धर्मपुर, ठाकुरद्वारा, सालासर, सालाना, धर्मस्थल, धर्मार्थ, धर्मेंद्र]
+# Hindi entries that count only as a whole word (साला must not catch सालाना).
+whole_word_hi: [साला, साली, चमार, धर्म, सिख]
+# Latin phrases that never count (names that look like a listed word).
+allow_latin: ["b.c. khanduri", "bc khanduri", "b c khanduri"]
 
 # Yes/no questions to the SAME mDeBERTa model that names the hazard (no new download), each
 # with its own threshold. Measured 19 Nov 2026 on tests/fixtures/screening_examples.yaml
@@ -69,6 +111,10 @@ allow: [धर्मशाला, धर्मपुर, ठाकुरद्�
 # "is an unverified claim", every landslide "hurts people"), so they are NOT used: the word
 # lists cover those until the model is fine-tuned (Part F, late December 2026).
 model_questions:
-  abusive: {question: "This text is abusive, insulting or hateful.", threshold: 0.80}
-  violence: {question: "The writer says they will attack or kill someone.", threshold: 0.80}
-  hate: {question: "This text expresses hatred toward people.", threshold: 0.85}
+# 20 Nov 2026: each question FLAGS at `flag_at` and HOLDS at `hold_at`; a report that names a
+# high-impact hazard (flood, landslide, cloudburst, fire...) is only flagged, never held, by the
+# model ("Landslide!!! Road blocked!!!" scored hate 0.86).
+  abusive: {question: "This text is abusive, insulting or hateful.", flag_at: 0.80, hold_at: 0.90}
+  violence: {question: "The writer says they will attack or kill someone.", flag_at: 0.80,
+             hold_at: 0.90}
+  hate: {question: "This text expresses hatred toward people.", flag_at: 0.85, hold_at: 0.92}

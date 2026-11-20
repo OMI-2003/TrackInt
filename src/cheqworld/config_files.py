@@ -185,31 +185,43 @@ def load_place_rules(config_dir: Path) -> PlaceRules:
 
 @dataclass(frozen=True)
 class ScreeningRules:
-    """config/screening.yaml (report filter, approved by Omar 19 Nov 2026)."""
+    """config/screening.yaml (report filter, approved by Omar 19 Nov 2026; HOLD + FLAG 20 Nov)."""
     version: str
     min_letters: int
     sender_count: int
     sender_days: int
     lists: dict[str, dict[str, tuple[str, ...]]]
     model_questions: dict[str, str]          # name -> question sentence (config order)
-    model_thresholds: dict[str, float] = field(default_factory=dict)
+    model_flag_at: dict[str, float] = field(default_factory=dict)
+    model_hold_at: dict[str, float] = field(default_factory=dict)
     allow: frozenset[str] = frozenset()
+    allow_latin: tuple[str, ...] = ()
+    whole_word_hi: frozenset[str] = frozenset()
+    sender_reasons: frozenset[str] = frozenset({"fake", "abusive"})
+    campaign_copies: int = 3
+    campaign_minutes: int = 10
+
+    @property
+    def model_thresholds(self) -> dict[str, float]:
+        """Lowest score that does anything (the flag level)."""
+        return self.model_flag_at
 
 
 class ScreeningConfigError(ValueError):
     """config/screening.yaml is missing something (the message names it)."""
 
 
-SCREENING_LISTS = ("abuse", "sensitive", "rumour_threat")
+SCREENING_LISTS = ("abuse", "always_hold", "identity", "conflict", "threat", "rumour", "chain")
 
 
 def _check_screening(data) -> None:
     if not isinstance(data, dict):
         raise ScreeningConfigError("screening.yaml: not a mapping")
-    for key in ("version", "min_letters", "sender_history", "lists", "model_questions"):
+    for key in ("version", "min_letters", "sender_history", "campaign", "lists",
+                "model_questions"):
         if key not in data:
             raise ScreeningConfigError(f"screening.yaml: missing '{key}'")
-    for key in ("count", "days"):
+    for key in ("count", "days", "reasons"):
         if key not in (data["sender_history"] or {}):
             raise ScreeningConfigError(f"screening.yaml: missing 'sender_history.{key}'")
     for name in SCREENING_LISTS:
@@ -220,9 +232,9 @@ def _check_screening(data) -> None:
             if not isinstance(langs.get(lang), list):
                 raise ScreeningConfigError(f"screening.yaml: 'lists.{name}.{lang}' must be a list")
     for name, q in (data["model_questions"] or {}).items():
-        if not isinstance(q, dict) or "question" not in q or "threshold" not in q:
+        if not isinstance(q, dict) or not {"question", "flag_at", "hold_at"} <= set(q):
             raise ScreeningConfigError(
-                f"screening.yaml: 'model_questions.{name}' needs question and threshold")
+                f"screening.yaml: 'model_questions.{name}' needs question, flag_at and hold_at")
 
 
 @lru_cache(maxsize=8)
@@ -239,10 +251,16 @@ def load_screening(config_dir: Path) -> ScreeningRules:
                "hi": tuple(nfc(w) for w in langs.get("hi", []))}
         for name, langs in data["lists"].items()
     }
-    history = data["sender_history"]
+    history, campaign, questions = data["sender_history"], data["campaign"], \
+        data["model_questions"]
     return ScreeningRules(
         version=str(data["version"]), min_letters=int(data["min_letters"]),
         sender_count=int(history["count"]), sender_days=int(history["days"]), lists=lists,
-        model_questions={k: v["question"] for k, v in data["model_questions"].items()},
-        model_thresholds={k: float(v["threshold"]) for k, v in data["model_questions"].items()},
-        allow=frozenset(nfc(w) for w in data.get("allow", [])))
+        model_questions={k: v["question"] for k, v in questions.items()},
+        model_flag_at={k: float(v["flag_at"]) for k, v in questions.items()},
+        model_hold_at={k: float(v["hold_at"]) for k, v in questions.items()},
+        allow=frozenset(nfc(w) for w in data.get("allow", [])),
+        allow_latin=tuple(normalize(w) for w in data.get("allow_latin", [])),
+        whole_word_hi=frozenset(nfc(w) for w in data.get("whole_word_hi", [])),
+        sender_reasons=frozenset(history["reasons"]),
+        campaign_copies=int(campaign["copies"]), campaign_minutes=int(campaign["minutes"]))

@@ -44,7 +44,8 @@ def ug(fa, monkeypatch):
 
 
 def reasons(s, rid):
-    return task_of(s, rid)["reasons"]
+    """Task reasons without the matched word (held_abuse:chutiya -> held_abuse, 20 Nov)."""
+    return [r.split(":")[0] for r in task_of(s, rid)["reasons"]]
 
 
 def test_abusive_report_is_held_not_shown_not_pushed(ug):
@@ -62,7 +63,7 @@ def test_rude_real_emergency_keeps_high_priority(ug):
     """Review Focus 1: held, but still at the top of the moderator's queue."""
     rid = report(ug, "bc landslide aa gaya, road band, log fanse")
     task = task_of(ug, rid)
-    assert "held_abuse" in task["reasons"] and task["priority"] in ("high", "urgent")
+    assert "held_abuse:bc" in task["reasons"] and task["priority"] in ("high", "urgent")
     assert alerts(ug) == []
 
 
