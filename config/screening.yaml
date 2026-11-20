@@ -14,7 +14,7 @@
 # ing allowed), so "Shitlakhet", "Assam" or "Hindustan" are never caught. Hindi (Devanagari) entries
 # match at the start of a word (endings allowed), except words in `whole_word_hi` (whole word
 # only); words in `allow` / phrases in `allow_latin` never count.
-version: "2026.11-r2"
+version: "2026.11-r3"   # r3: Omar reviewed the doubtful words (20 Nov 2026)
 
 min_letters: 15          # fewer letters + digits (any script) in text + transcript -> nonsense
                          # (never for a report that names a high-impact hazard)
@@ -31,12 +31,13 @@ lists:
     en: [fuck, fucking, fucker, fck, fuk, fuq, phuck, motherfucker, shit, bullshit, sht, bitch,
          bastard, asshole, arsehole, dick, cunt, slut, whore, retard, idiot]
     hi: [चूतिया, चुतिया, मादरचोद, मादरजात, बहनचोद, भेनचोद, भोसड़ी, भोसडी, भोसड़ीके,
-         गांडू, गांड, लंड, लौड़ा, लौडा, रंडी, हरामी, हरामखोर, कमीना, कमीने, कुतिया, साला, साली,
-         चमार, भंगी, कटुआ]
-    hinglish: [chutiya, chutia, chootiya, chutiye, choot, madarchod, maderchod, madarjaat,
+         गांडू, गांड, लंड, लौड़ा, लौडा, रंडी, हरामी, हरामखोर, कमीना, कमीने, कुतिया, साला, कटुआ]
+    # Not listed on purpose (Omar 20 Nov): choot (= chhoot, missed: "bus choot gayi"), saali /
+    # साली (wife's sister), sala ("salad"); chamar / bhangi are caste names -> `identity`.
+    hinglish: [chutiya, chutia, chootiya, chutiye, madarchod, maderchod, madarjaat,
                behenchod, bhenchod, bhanchod, benchod, bc, bsdk, bhosdike, bhosdi, bhosda, gandu,
                gaandu, gand, gaand, lund, lauda, lavda, loda, randi, raand, harami, haramkhor,
-               kamina, kamine, kutiya, saala, saali, sala, chamar, bhangi, katua, chinki]
+               kamina, kamine, kutiya, saala, katua, chinki]
   # HOLD on its own: communal violence and hate campaign words.
   always_hold:
     en: [communal, communal riot, communal violence, jihad, jihadi, love jihad, land jihad,
@@ -54,10 +55,10 @@ lists:
     en: [hindu, muslim, musalman, mussalman, islam, islamic, sikh, christian, buddhist,
          religion, religious, caste, casteist, dalit, brahmin, rajput, thakur, valmiki,
          scheduled caste, obc, bjp, congress, aam aadmi party, bsp, samajwadi, politics,
-         political, election, rohingya, bangladeshi, pakistani, outsiders]
+         political, election, rohingya, bangladeshi, pakistani, outsiders, chamar, bhangi]
     hi: [हिंदू, हिन्दू, मुस्लिम, मुसलमान, इस्लाम, सिख, सिखों, ईसाई, धर्म, जाति, जातिवाद, दलित,
          ब्राह्मण, राजपूत, ठाकुर, भाजपा, कांग्रेस, चुनाव, राजनीति, बाहरी लोग, रोहिंग्या,
-         बांग्लादेशी, पाकिस्तानी]
+         बांग्लादेशी, पाकिस्तानी, चमार, भंगी]
     # Not listed on purpose: 'aap' (= you), 'jati'/'jaati' (= goes) - everyday Hindi words.
     hinglish: [musalmaan, mulla, mullah, jaat paat, jaatiwad, jativad, jaati ka, jaati ke,
                jaati ki, jati ka, jati ke, jati ki, dharm, dharam, rajniti, chunav, neta ji,
@@ -67,7 +68,7 @@ lists:
   # disaster words (attack, fight, responsible, because of) are NOT here - "Leopard attacked a
   # Sikh pilgrim" or "Hindu youths fighting the fire" are real reports.
   conflict:
-    en: [conspiracy, traitor, traitors, anti national, hate, drive them out, throw them out,
+    en: [conspiracy, traitor, traitors, anti national, drive them out, throw them out,
          chase them out, riot]
     hi: [साजिश, साज़िश, गद्दार, देशद्रोही, नफरत, भगाओ, निकालो, झगड़ा, लड़ाई]
     hinglish: [saazish, sazish, sajish, gaddar, deshdrohi, nafrat, bhagao, nikalo, jhagda, jhagra,
@@ -79,13 +80,13 @@ lists:
   blame_after:
     en: [caused it, caused this, did this, did it, started the fire, set fire, set the fire,
          are responsible, are to blame, are behind]
-    hi: [की वजह से, के कारण, के चलते, ने किया, ने किया है, ने आग लगाई, ने आग लगा दी, दोषी, जिम्मेदार,
-         ज़िम्मेदार]
-    hinglish: [ki wajah se, ke wajah se, ki vajah se, ke karan, ke chalte, ne kiya, ne kara,
-               ne aag lagayi, ne aag lagai, ne aag laga di, dosh, doshi, zimmedar, jimmedar,
-               jimmedaar]
+    # Not listed on purpose (Omar 20 Nov): "ne kiya" / "ne kara" (= did; "Sikh samaj ne kiya
+    # bhandara" is a good deed).
+    hi: [की वजह से, के कारण, के चलते, ने आग लगाई, ने आग लगा दी, दोषी, जिम्मेदार, ज़िम्मेदार]
+    hinglish: [ki wajah se, ke wajah se, ki vajah se, ke karan, ke chalte, ne aag lagayi,
+               ne aag lagai, ne aag laga di, dosh, doshi, zimmedar, jimmedar, jimmedaar]
   blame_before:
-    en: [because of, blame, blamed, caused by, thanks to, fault of]
+    en: [because of, blame, blamed, caused by, fault of]   # not "thanks to" (gratitude)
     hi: [दोष]
     hinglish: [galti hai, dosh hai]
   fillers:
@@ -97,13 +98,13 @@ lists:
     en: [kill you, i will kill, we will kill, beat you, burn your house, teach them a lesson,
          burn them, kill them, kill them all, finish them, wipe them out, they deserve it,
          deserve to die]
-    hi: [मार दूंगा, मार दूँगा, मार देंगे, मार डालेंगे, जान से मार, देख लूंगा, देख लूँगा,
-         जला देंगे, सबक सिखा, मार दो, मार डालो, जला दो, भगा दो]
-    # Not listed on purpose: "kaat do" (ped kaat do = cut the fallen tree), "khatam karo" (jam
-    # khatam karo = end the jam) - everyday road-clearing words.
-    hinglish: [maar dunga, maar denge, maar daalenge, jaan se maar, dekh lunga, dekh lenge,
-               kaat dunga, kaat denge, jala denge, sabak sikha, maar do, maar daalo, maar dalo,
-               jala do, bhaga do]
+    hi: [मार दूंगा, मार दूँगा, मार देंगे, मार डालेंगे, जान से मार,
+         जला देंगे, सबक सिखा, मार दो, मार डालो, जला दो]
+    # Not listed on purpose (Omar 20 Nov): "dekh lunga / dekh lenge" (= I'll check, we'll see),
+    # "kaat do / kaat denge" (cut the fallen tree), "khatam karo" (end the jam), "bhaga do" /
+    # "भगा दो" (drive the leopard away) - everyday words in real reports.
+    hinglish: [maar dunga, maar denge, maar daalenge, jaan se maar, jala denge, sabak sikha,
+               maar do, maar daalo, maar dalo, jala do]
   # HOLD. Rumour phrases ("sure news", "they are hiding it").
   rumour:
     en: [before it gets deleted, viral message, government is hiding, media is hiding,
@@ -125,7 +126,7 @@ lists:
   # ("sabko bhejo, kal Tehri dam tootega") is the classic panic hoax.
   prediction:
     en: [is going to break, going to break, will break, may break, is going to burst, will burst,
-         will collapse, is going to collapse, will be flooded, will flood]
+         will collapse, is going to collapse]   # not "will flood" (a real rain warning)
     hi: [टूटेगा, टूट जाएगा, टूटने वाला, फटेगा, फट जाएगा, बह जाएगा, डूब जाएगा]
     hinglish: [tootega, tutega, toot jayega, tut jayega, tootne wala, tutne wala, phatega, fatega,
                phat jayega, beh jayega, bah jayega, doob jayega, dub jayega]
@@ -133,7 +134,7 @@ lists:
 # Hindi words that start like a listed word but are harmless (place names, everyday words).
 allow: [धर्मशाला, धर्मपुर, ठाकुरद्वारा, सालासर, सालाना, धर्मस्थल, धर्मार्थ, धर्मेंद्र]
 # Hindi entries that count only as a whole word (साला must not catch सालाना).
-whole_word_hi: [साला, साली, चमार, धर्म, सिख]
+whole_word_hi: [साला, चमार, धर्म, सिख]
 # Latin phrases that never count (names that look like a listed word).
 allow_latin: ["b.c. khanduri", "bc khanduri", "b c khanduri"]
 

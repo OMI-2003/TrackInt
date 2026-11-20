@@ -223,3 +223,35 @@ def test_blame_on_a_group_holds(text):
 def test_incitement_holds(text):
     """Final review Critical 2: incitement phrases are threats."""
     assert "held_threat" in codes(text), reasons(text)
+
+
+# ---- Omar's word-list review (20 Nov 2026): everyday words that were held by mistake ----
+
+@pytest.mark.parametrize("text", [
+    "Thanks to the Sikh community for langar after the flood",
+    "Road ka haal main dekh lunga, malba gira hai",
+    "Bus choot gayi, road band hai",
+    "Guldar gaon mein aaya, usko bhaga do",
+    "Ped gira hai, hum ped kaat denge",
+    "Meri saali ka ghar baarish mein gir gaya",
+    "Sikh samaj ne kiya bhandara flood victims ke liye",
+    "Chamar basti mein paani bhar gaya",
+    "Bhangi colony mein naala ufaan par",
+    "I hate this jam, BJP rally since morning",
+    "Area will be flooded if rain continues, please share",
+    "Salad wala thela bah gaya",
+    "Dekh lenge kal, abhi road band hai",
+])
+def test_everyday_words_are_not_held(text):
+    assert not rules.held_reasons(reasons(text)), reasons(text)
+
+
+def test_caste_names_only_flag_but_hold_with_blame():
+    assert codes("Chamar basti mein paani bhar gaya") == ["flag_sensitive"]
+    assert codes("chamar logon ki wajah se aag lagi") == ["held_sensitive"]
+
+
+def test_real_abuse_and_threats_still_held():
+    assert codes("saala harami contractor") == ["held_abuse"]
+    assert codes("main tujhe maar dunga") == ["held_threat"]
+    assert codes("sabko bhejo, kal Tehri dam tootega") == ["held_rumour"]
