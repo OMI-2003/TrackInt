@@ -1,8 +1,13 @@
 # Versioned incident taxonomy (hierarchical: group -> category).
 # Keyword rules give ADVISORY category suggestions only. Moderators confirm labels.
 # English and Hinglish (Hindi written in Latin letters) keywords match on word boundaries, plurals
-# included ("tremor" also matches "tremors"); Hindi (Devanagari) keywords match as substrings.
-version: "2026.11-r4"   # r3 (16 Nov 2026): Hinglish keywords, plural matching; r4 (19 Nov 2026): topics + fog
+# and -ed/-d/-ing included ("tremor" also matches "tremors", "attack" "attacked"); Hindi
+# (Devanagari) keywords match as substrings. Hinglish verb forms are listed one by one (gira, giri,
+# gire): a general ending rule would make "aag" (fire) match "aage" (ahead).
+version: "2026.11-r5"   # r3 (16 Nov 2026): Hinglish keywords, plural matching; r4 (19 Nov 2026): topics + fog;
+# r5 (20 Nov 2026): everyday Hinglish/Hindi forms (gira/giri/gire, tuta, bah gaya...), cracks and
+# land sinking, river rising, dam break, house collapse, tree fall, snow, wildlife attack (new);
+# English keywords also match -ed/-d/-ing endings (attacked, flooded, rescued).
 fallback_category: other
 # Public topic groups (Part A, approved by Omar 19 Nov 2026): 8 groups made for Uttarakhand's
 # hazards. Every category below names its topic; the fallback category is "other".
@@ -48,15 +53,20 @@ categories:
     group: weather
     high_impact: true
     keywords:
-      en: [flood, flooding, flash flood, inundated, waterlogging, river swell, overflowing]
-      hi: [बाढ़, सैलाब, उफान, जलभराव, जलस्तर]
-      hinglish: [baadh, sailaab, paani bhar gaya, pani bhar gaya, paani ghus, pani ghus, nadi ufan, ufaan]
+      en: [flood, flooding, flash flood, inundated, waterlogging, river swell, overflowing,
+           river rising, water level rising, washed away, dam break, dam burst, dam is going to break,
+           dam will break, dam may break]
+      hi: [बाढ़, सैलाब, उफान, जलभराव, जलस्तर, पानी बढ़, बह गया, बह गई, बह गए, बांध टूट]
+      hinglish: [baadh, sailaab, paani bhar gaya, pani bhar gaya, paani ghus, pani ghus, nadi ufan, ufaan,
+                 paani badh, pani badh, jalstar badh, nadi badh, bah gaya, bah gayi, bah gaye, beh gaya,
+                 dam toot, dam tut, dam tootega, dam tutega, dam toot gaya, baandh toot]
   - id: snow_avalanche
     topic: weather
     group: weather
     high_impact: true
     keywords:
-      en: [avalanche, heavy snowfall, snowfall, blizzard]
+      en: [avalanche, heavy snowfall, snowfall, blizzard, due to snow, stuck in snow, snow on the road,
+           snowbound]   # not bare "snow": "tourists enjoy fresh snow" is no hazard
       hi: [हिमस्खलन, बर्फबारी, हिमपात]
       hinglish: [barf, barfbari, barfbaari, himskhalan]
   # r4 (19 Nov 2026): winter fog on the plains and valley roads (Haridwar, Dehradun, Udham Singh Nagar).
@@ -73,9 +83,13 @@ categories:
     group: geological
     high_impact: true
     keywords:
-      en: [landslide, landslip, mudslide, debris, rockfall, boulders, slope collapse]
-      hi: [भूस्खलन, मलबा, चट्टान, पत्थर गिर, भू-धंसाव, भूधंसाव]
-      hinglish: [malba, malwa, bhuskhalan, bhooskhalan, pahad gir, pahad toot, pahad khisak, patthar gir, chattan gir]
+      en: [landslide, landslip, mudslide, debris, rockfall, boulders, slope collapse, cracks in houses,
+           cracks in the house, cracks in walls, land sinking, land subsidence, subsidence]
+      hi: [भूस्खलन, मलबा, चट्टान, पत्थर गिर, भू-धंसाव, भूधंसाव, दरार, धंस, धँस]
+      hinglish: [malba, malwa, bhuskhalan, bhooskhalan, pahad gir, pahad toot, pahad khisak, patthar gir, chattan gir,
+                 pahad gira, pahad giri, pahad gire, pahad toota, pahad tuta, pahad tooti, patthar gira,
+                 patthar giri, patthar gire, chattan gira, chattan giri, darar, dararein, daraar,
+                 zameen dhans, jameen dhans, zameen dhas, jameen dhas, dhans rahi, dhans raha, zameen phat]
   - id: earthquake
     topic: land
     group: geological
@@ -97,17 +111,23 @@ categories:
     group: transport
     high_impact: false
     keywords:
-      en: [road blocked, road closed, road block, highway closed, traffic jam, stranded, route closed, diversion]
-      hi: [सड़क बंद, मार्ग बंद, रास्ता बंद, हाईवे बंद, जाम, अवरुद्ध, फंसे, फँसे]
-      hinglish: [road band, road bandh, raasta band, rasta band, sadak band, marg band, jam laga]
+      en: [road blocked, road closed, road block, highway closed, traffic jam, stranded, route closed, diversion,
+           jam, stuck due to, stuck because of, stuck on the road, tree fell, tree fallen, fallen tree, tree on the road, blocking the road,
+           blocking road, blocking highway, blocking the highway]
+      hi: [सड़क बंद, मार्ग बंद, रास्ता बंद, हाईवे बंद, जाम, अवरुद्ध, फंसे, फँसे, पेड़ गिर]
+      hinglish: [road band, road bandh, raasta band, rasta band, sadak band, marg band, jam laga,
+                 ped gira, ped giri, ped gir gaya, phanse, fanse, phas gaye, fas gaye]
   - id: accident
     topic: traffic
     group: transport
     high_impact: true
     keywords:
-      en: [accident, crash, collision, vehicle fell, gorge, overturned]
+      en: [accident, crash, collision, vehicle fell, gorge, overturned, car fell, bus fell, truck fell,
+           jeep fell, fell into the river, fell in the river]
       hi: [दुर्घटना, हादसा, खाई में गिर, पलट]
-      hinglish: [durghatna, khai mein gir, khaai mein gir, takkar, palat gayi, palat gaya]
+      hinglish: [durghatna, khai mein gir, khaai mein gir, takkar, palat gayi, palat gaya,
+                 khai mein giri, khai mein gira, khaai mein giri, gaadi giri, gaadi gira, gadi giri,
+                 gaadi palti, car giri, bus giri]
   - id: crime
     topic: security
     group: security
@@ -129,9 +149,24 @@ categories:
     group: infrastructure
     high_impact: false
     keywords:
-      en: [power cut, power outage, no electricity, bridge collapsed, bridge damaged, water supply, network down]
-      hi: [बिजली गुल, बिजली नहीं, पुल टूटा, पुल बहा, पानी की आपूर्ति, नेटवर्क नहीं]
-      hinglish: [bijli nahi, bijli gul, light nahi, light gayi, network nahi, paani nahi aa, pul toot, pul tut]
+      en: [power cut, power outage, no electricity, bridge collapsed, bridge damaged, water supply, network down,
+           bridge washed away, house collapsed, building collapsed, wall collapsed]
+      hi: [बिजली गुल, बिजली नहीं, पुल टूटा, पुल बहा, पानी की आपूर्ति, नेटवर्क नहीं, घर गिर, मकान गिर,
+           दीवार गिर]
+      hinglish: [bijli nahi, bijli gul, light nahi, light gayi, network nahi, paani nahi aa, pul toot, pul tut,
+                 pul tuta, pul toota, pul tooti, pul tuti, pul bah, ghar gir gaya, ghar gira, ghar giri,
+                 makaan gira, makan gira, makaan dhah, deewar giri, diwar giri]
+  # r5 (20 Nov 2026): bear / leopard (guldar) / elephant attacks are frequent in Uttarakhand.
+  - id: wildlife_attack
+    topic: health
+    group: health
+    high_impact: true
+    keywords:
+      en: [bear attack, leopard attack, tiger attack, elephant attack, wild animal, wild animal attack,
+           bear attacked, leopard attacked, bear mauled]
+      hi: [भालू, गुलदार, तेंदुआ, तेंदुए, बाघ, जंगली हाथी, जंगली जानवर]
+      hinglish: [bhalu, bhaalu, guldar, tendua, tendue, baagh, bagh ne, jangli haathi, jangli hathi,
+                 jangli janwar, jangli jaanwar]
   - id: medical_emergency
     topic: health
     group: health

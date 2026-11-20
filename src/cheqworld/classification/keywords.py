@@ -10,8 +10,9 @@ from cheqworld.schemas.records import CategorySuggestion
 
 @lru_cache(maxsize=512)
 def _en_pattern(term: str) -> re.Pattern[str]:
-    # Optional plural ending: "tremor" also matches "tremors", "landslide" "landslides".
-    return re.compile(r"\b" + re.escape(term.casefold()) + r"(?:s|es)?\b")
+    # Optional endings: plurals ("tremors", "landslides") and -ed/-d/-ing ("attacked",
+    # "flooded", "rescued", 20 Nov 2026). Hinglish verb forms are listed in the taxonomy.
+    return re.compile(r"\b" + re.escape(term.casefold()) + r"(?:s|es|ed|d|ing)?\b")
 
 
 def suggest_categories(text: str, taxonomy: Taxonomy) -> list[CategorySuggestion]:

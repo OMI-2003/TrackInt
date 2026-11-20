@@ -3,7 +3,7 @@
 Removes what could identify or expose people: phone numbers (also written in Devanagari
 digits), emails, web links, UPI ids, Aadhaar-like and PAN-like numbers and vehicle number
 plates (bystanders' privacy). Each removed part becomes "[…]". Ordinary Hindi and English text,
-years, times and road kilometre numbers stay. The original report is never changed.
+dates, years, times and road kilometre numbers stay. The original report is never changed.
 """
 
 import re
@@ -11,23 +11,28 @@ import re
 GONE = "[…]"
 _DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
+_STATES = ("AN|AP|AR|AS|BR|CG|CH|DD|DL|DN|GA|GJ|HP|HR|JH|JK|KA|KL|LA|LD|MH|ML|MN|MP|MZ|NL|OD|OR|"
+           "PB|PY|RJ|SK|TN|TR|TS|UK|UA|UP|WB")
 _PATTERNS = [
     re.compile(r"(?i)\b(?:https?://|www\.)\S+"),                       # web links
     re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"),                       # emails
     re.compile(r"\b[\w.-]{2,}@[A-Za-z]{2,}\b"),                        # UPI ids
     re.compile(r"(?i)\b[A-Z]{5}\d{4}[A-Z]\b"),                         # PAN-like ids
-    re.compile(r"(?i)\b[A-Z]{2}[\s-]?\d{1,2}[\s-]?[A-Z]{1,3}[\s-]?\d{4}\b"),   # number plates
+    # Number plates: only with a real Indian state code (UK07 AB 1234), so dates like
+    # "on 19 Nov 2026" or "at 10 am 2026" are never taken for plates (20 Nov 2026).
+    re.compile(rf"(?i)\b(?:{_STATES})[\s-]?\d{{1,2}}[\s-]?[A-Z]{{1,3}}[\s-]?\d{{4}}\b"),
+    # Phones by shape (20 Nov 2026), so two numbers side by side are both removed and a year
+    # next to a number stays: mobiles (+91 / 0 optional), landlines with STD code, Aadhaar
+    # 4-4-4, and any other unbroken run of 10-13 digits.
+    re.compile(r"(?<!\d)(?:\+?91[\s.-]?|0)?[6-9]\d{4}[\s.-]?\d{5}(?!\d)"),
+    re.compile(r"(?<!\d)\(?0\d{2,4}\)?[\s.-]?\d{6,8}(?!\d)"),
+    re.compile(r"(?<!\d)\d{4}[\s-]?\d{4}[\s-]?\d{4}(?!\d)"),
+    re.compile(r"(?<!\d)\+?\d{10,13}(?!\d)"),
 ]
-# Long digit runs (phones, landlines, Aadhaar); only 10-13 digits count, so years, times and
-# kilometre numbers stay.
-_DIGIT_RUN = re.compile(r"\+?\d[\d\s-]{8,}\d")
 
 
 def _spans(work: str) -> list[tuple[int, int]]:
     spans = [m.span() for p in _PATTERNS for m in p.finditer(work)]
-    for m in _DIGIT_RUN.finditer(work):
-        if 10 <= sum(ch.isdigit() for ch in m.group()) <= 13:
-            spans.append(m.span())
     merged: list[list[int]] = []
     for start, end in sorted(spans):
         if merged and start <= merged[-1][1]:

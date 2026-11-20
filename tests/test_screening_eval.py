@@ -27,11 +27,9 @@ def test_word_rules_on_examples_without_model():
     rules_only = [e for e in EXAMPLES if e["rules"]]
     result = evaluate(load_screening(CONFIG), load_taxonomy(CONFIG), rules_only, model=None)
     assert result["total"] == len(rules_only)
-    # Never hold a report that should be shown or flagged, except (until the hazard wording is
-    # widened in filter-fixes Task 8) reports held only because no hazard word was found.
-    wrong = [w for w in result["wrong_examples"]
-             if [r for r in w["reasons"] if r.startswith("held_")] != ["held_no_hazard"]]
-    assert wrong == []
+    # Every rules-only sample gets exactly its level (shown / flagged / held).
+    assert result["wrong_examples"] == []
+    assert result["correct"] == result["total"]
     assert result["correct"] + result["held_wrongly"] + result["missed"] \
         + result["other_wrong"] == result["total"]
 

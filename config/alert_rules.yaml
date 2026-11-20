@@ -78,6 +78,7 @@ fast_alerts:
     fire: {en: "Fire", hi: "आग"}
     accident: {en: "Accident", hi: "दुर्घटना"}
     medical_emergency: {en: "Medical emergency", hi: "चिकित्सा आपात स्थिति"}
+    wildlife_attack: {en: "Wild animal attack", hi: "जंगली जानवर का हमला"}
     earthquake: {en: "Earthquake", hi: "भूकंप"}
     # Part A (19 Nov 2026): names for every category, used by unverified groups' titles.
     heavy_rain: {en: "Heavy rain", hi: "भारी बारिश"}
@@ -129,7 +130,7 @@ severity:
   defaults:                       # every taxonomy category in exactly one list
     critical: []
     high: [landslide, flood, cloudburst, snow_avalanche, earthquake, fire, accident,
-           medical_emergency]
+           medical_emergency, wildlife_attack]
     moderate: [heavy_rain, thunderstorm_lightning, road_blockage, infrastructure_outage, crime,
                protest, fog]
     low: [other]

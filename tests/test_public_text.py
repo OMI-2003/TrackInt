@@ -46,3 +46,33 @@ def test_empty_is_none(empty):
 
 def test_only_private_details_left():
     assert clean_public_text("9876543210") == GONE
+
+
+# ---- Filter fixes Task 8 (20 Nov 2026): phones by shape, plates only with real state codes ----
+
+def test_two_phone_numbers_side_by_side_both_removed():
+    """Review Focus 5."""
+    out = clean_public_text("call 9876543210 9876543211 for help")
+    assert "98765" not in out and out.count(GONE) >= 1
+
+
+def test_phone_next_to_a_year_keeps_the_year():
+    out = clean_public_text("call 98765 43210 2026")
+    assert "98765" not in out and out.endswith("2026")
+
+
+@pytest.mark.parametrize("secret", ["(0135) 2712345", "98765.43210"])
+def test_more_phone_shapes(secret):
+    assert secret not in clean_public_text(f"Landslide, call {secret} now")
+
+
+@pytest.mark.parametrize("text", ["Landslide on 19 Nov 2026 near Joshimath",
+                                  "jam at 10 am 2026", "NH 58 km 1234 blocked",
+                                  "Road closed on 3 Dec 2025 at km 12"])
+def test_dates_and_road_numbers_are_kept(text):
+    assert clean_public_text(text) == text
+
+
+def test_plate_with_state_code_removed():
+    out = clean_public_text("UK07 AB 1234 overturned near Chamba")
+    assert out == f"{GONE} overturned near Chamba"
