@@ -96,9 +96,14 @@ lat=30.555   lon=79.565   accuracy_m=20   timing_hint=LIVE
 {
   "report_id": "67fcac8800f141c0927572a6fdcb3133",
   "status": "received",
-  "message": "Thank you. Your report has been received and will be reviewed by a moderator before anything is published. This service is not an emergency line - in an emergency call 112."
+  "message": "Thank you. Your report has been received. It may appear at once on the map marked UNVERIFIED, without your name or exact location, until a CheqWorld moderator checks it. This service is not an emergency line - in an emergency call 112.",
+  "message_hi": "धन्यवाद। आपकी सूचना मिल गई है। CheqWorld मॉडरेटर की जाँच से पहले यह नक्शे पर 'असत्यापित' के रूप में तुरंत दिख सकती है, …"
 }
 ```
+
+Show `message` (English) or `message_hi` (Hindi) as it comes; it always matches what the backend
+does. With "show at once" switched off it says instead that a moderator reviews the report
+before anything is published.
 
 Other answers you must handle:
 
@@ -116,7 +121,8 @@ Other answers you must handle:
   "report_id": "67fcac8800f141c0927572a6fdcb3133",
   "status": "processed",
   "received_at": "2026-11-16T10:36:40.858806+00:00",
-  "message": "Processed. A moderator reviews it before anything is published."
+  "message": "Processed. It may be shown on the map as UNVERIFIED until a moderator checks it.",
+  "message_hi": "प्रोसेस हो गई। मॉडरेटर की जाँच तक यह नक्शे पर 'असत्यापित' के रूप में दिख सकती है।"
 }
 ```
 

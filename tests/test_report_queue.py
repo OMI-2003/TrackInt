@@ -31,7 +31,7 @@ def test_upload_stores_original_and_queues_without_processing(settings):
         r = client.post("/v1/reports", data=TEXT)
         assert r.status_code == 202 and r.json()["status"] == "received"
         report_id = r.json()["report_id"]
-        assert set(r.json()) == {"report_id", "status", "message"}  # no internal ids leak
+        assert set(r.json()) == {"report_id", "status", "message", "message_hi"}  # no ids leak
         status = client.get(f"/v1/reports/{report_id}").json()
         assert status["status"] == "received" and status["received_at"]
         assert client.get("/v1/reports/does-not-exist").status_code == 404

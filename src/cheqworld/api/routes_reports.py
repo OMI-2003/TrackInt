@@ -15,7 +15,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from cheqworld import intake
-from cheqworld.api.deps import DB, Ctx
+from cheqworld.api.deps import DB, Ctx, SettingsDep
 from cheqworld.auth import Actor, AdminActor
 from cheqworld.core import audit
 from cheqworld.core.enums import EventTiming, ReportType, SourceType
@@ -35,19 +35,45 @@ COMMUNITY_SOURCE = SourceRef(id="community", name="Community report",
                              type=SourceType.USER_REPORT,
                              attribution="Submitted by a CheqWorld user (unverified)")
 
-SUBMIT_MESSAGE = ("Thank you. Your report has been received and will be reviewed by a moderator "
-                  "before anything is published. This service is not an emergency line - "
-                  "in an emergency call 112.")
+# What the reporter is told must match what really happens (Omar 20 Nov 2026): with "show at
+# once" on (Part A) a report may appear at once as UNVERIFIED; with it off nothing is public
+# before a moderator checks. Every message also in Hindi (`message_hi`, Omar checks).
+SUBMIT_MESSAGES = {
+    True: ("Thank you. Your report has been received. It may appear at once on the map marked "
+           "UNVERIFIED, without your name or exact location, until a CheqWorld moderator checks "
+           "it. This service is not an emergency line - in an emergency call 112.",
+           "धन्यवाद। आपकी सूचना मिल गई है। CheqWorld मॉडरेटर की जाँच से पहले यह नक्शे पर "
+           "'असत्यापित' के रूप में तुरंत दिख सकती है, आपके नाम या सटीक जगह के बिना। यह "
+           "आपातकालीन सेवा नहीं है - आपात स्थिति में 112 पर कॉल करें।"),
+    False: ("Thank you. Your report has been received and will be reviewed by a moderator "
+            "before anything is published. This service is not an emergency line - "
+            "in an emergency call 112.",
+            "धन्यवाद। आपकी सूचना मिल गई है। कुछ भी प्रकाशित होने से पहले मॉडरेटर इसकी जाँच "
+            "करेंगे। यह आपातकालीन सेवा नहीं है - आपात स्थिति में 112 पर कॉल करें।"),
+}
 
 REPEAT_MESSAGE = ("We already received this report from you. Thank you - there is no need to send "
-                  "it again. In an emergency call 112.")
+                  "it again. In an emergency call 112.",
+                  "यह सूचना हमें आपसे पहले ही मिल चुकी है। धन्यवाद - दोबारा भेजने की ज़रूरत नहीं "
+                  "है। आपात स्थिति में 112 पर कॉल करें।")
 
 STATUS_MESSAGES = {
-    "received": "Received and waiting to be processed.",
-    "processing": "Being processed.",
-    "processed": "Processed. A moderator reviews it before anything is published.",
-    "failed": "Could not be processed automatically. The original is kept for moderators.",
+    "received": ("Received and waiting to be processed.",
+                 "मिल गई है, प्रोसेस होने का इंतज़ार है।"),
+    "processing": ("Being processed.", "प्रोसेस हो रही है।"),
+    "failed": ("Could not be processed automatically. The original is kept for moderators.",
+               "अपने-आप प्रोसेस नहीं हो सकी। मूल सूचना मॉडरेटर के लिए सुरक्षित है।"),
 }
+PROCESSED_MESSAGES = {
+    True: ("Processed. It may be shown on the map as UNVERIFIED until a moderator checks it.",
+           "प्रोसेस हो गई। मॉडरेटर की जाँच तक यह नक्शे पर 'असत्यापित' के रूप में दिख सकती है।"),
+    False: ("Processed. A moderator reviews it before anything is published.",
+            "प्रोसेस हो गई। कुछ भी प्रकाशित होने से पहले मॉडरेटर इसकी जाँच करते हैं।"),
+}
+
+
+def _message(pair: tuple[str, str]) -> dict[str, str]:
+    return {"message": pair[0], "message_hi": pair[1]}
 
 
 @router.post("/reports", status_code=status.HTTP_202_ACCEPTED,
@@ -136,15 +162,16 @@ async def submit_report(
         if earlier := await intake.recent_repeat(conn, sender, raw.content_hash, now):
             # The same report again from the same sender: nothing new to review.
             return JSONResponse({"report_id": earlier, "status": "already_received",
-                                 "message": REPEAT_MESSAGE})
+                                 **_message(REPEAT_MESSAGE)})
         await repo.insert_raw_item(conn, raw)
         await intake.record_sender(conn, raw.id, sender, now)
         await queue.enqueue(conn, PROCESS_REPORT, raw_item_id=raw.id)
-    return {"report_id": raw.id, "status": "received", "message": SUBMIT_MESSAGE}
+    return {"report_id": raw.id, "status": "received",
+            **_message(SUBMIT_MESSAGES[ctx.settings.unverified_display_enabled])}
 
 
 @router.get("/reports/{report_id}", summary="Processing status of a submitted report")
-async def report_status(report_id: str, engine: DB):
+async def report_status(report_id: str, engine: DB, settings: SettingsDep):
     """Only the processing status: the reporter learns nothing about review or other reports."""
     w = t.work_queue
     async with engine.connect() as conn:
@@ -166,8 +193,10 @@ async def report_status(report_id: str, engine: DB):
         status = "processing"
     else:
         status = "received"
+    pair = PROCESSED_MESSAGES[settings.unverified_display_enabled] if status == "processed" \
+        else STATUS_MESSAGES[status]
     return {"report_id": report_id, "status": status, "received_at": received_at,
-            "message": STATUS_MESSAGES[status]}
+            **_message(pair)}
 
 
 # ------------------------------------------------------------------- block a sender (admin)
