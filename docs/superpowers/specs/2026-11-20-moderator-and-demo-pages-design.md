@@ -1,6 +1,6 @@
 # Moderator page + public demo page (Part E, first half) - short design
 
-Status: DRAFT for Omar's approval (20 Nov 2026). Branch `feature/part-e-moderator-demo`.
+Status: APPROVED by Omar on 20 Nov 2026. Branch `feature/part-e-moderator-demo`.
 
 ## Intent and why
 
