@@ -1,8 +1,10 @@
 """Report filter (approved by Omar 19 Nov 2026): the hold reasons of one community report.
 
-Layers: word lists (abuse, sensitive topics, rumours/threats), nonsense, no hazard found, four
-yes/no questions to the same mDeBERTa model that names the hazard, and sender history. Any reason
--> the report is held for the moderator (never shown at once, never pushed); nothing is deleted.
+Layers: word lists (abuse, sensitive topics, threats, rumours, chain messages), nonsense, no
+hazard found, three yes/no questions to the same mDeBERTa model that names the hazard, and sender
+history. Two levels (20 Nov 2026): `held_*` -> not shown, never pushed, the moderator decides;
+`flag_*` -> shown at once, never pushed alone, "please check" for the moderator. Nothing is
+deleted.
 """
 
 import asyncio
@@ -48,9 +50,11 @@ async def sender_rejections(conn: Conn, raw_item_id: str, days: int) -> int:
                e.c.review_decision == "reject"))).scalar_one()
 
 
-def model_reasons(cfg: ScreeningRules, text: str, model) -> list[str]:
-    """`held_model_<question>` for every question scored at or above its own threshold. A
-    missing or failing model gives no reasons (the word lists still apply)."""
+def model_reasons(cfg: ScreeningRules, text: str, model, high_impact: bool = False) -> list[str]:
+    """For every question: `held_model_<q>` at or above its hold level, `flag_model_<q>` at or
+    above its flag level (20 Nov 2026). A report that names a high-impact hazard is only ever
+    flagged by the model ("Landslide!!! Road blocked!!!" scored hate 0.86). A missing or
+    failing model gives no reasons (the word lists still apply)."""
     if model is None or not hasattr(model, "ask") or not text.strip():
         return []
     try:
@@ -58,58 +62,77 @@ def model_reasons(cfg: ScreeningRules, text: str, model) -> list[str]:
     except Exception:  # noqa: BLE001 - a broken model must never stop a report
         log.exception("Report filter: model questions failed; word rules only")
         return []
-    return [f"held_model_{k}" for k in cfg.model_questions
-            if answers.get(k, 0.0) >= cfg.model_thresholds[k]]
+    out = []
+    for k in cfg.model_questions:
+        score = answers.get(k, 0.0)
+        if score >= cfg.model_hold_at[k] and not high_impact:
+            out.append(f"held_model_{k}")
+        elif score >= cfg.model_flag_at[k]:
+            out.append(f"flag_model_{k}")
+    return out
 
 
 def content_reasons(cfg: ScreeningRules, text: str, categories: list[str], fallback: str,
-                    model) -> list[str]:
+                    model, high_impact: bool = False) -> list[str]:
     """Everything that needs no database: words, nonsense, no hazard, model questions."""
     found = word_reasons(cfg, text)
-    if is_nonsense(cfg, text):
+    if is_nonsense(cfg, text, high_impact=high_impact):
         found.append("held_nonsense")
     if not [c for c in categories if c != fallback]:
         found.append("held_no_hazard")
-    return found + model_reasons(cfg, text, model)
+    return found + model_reasons(cfg, text, model, high_impact=high_impact)
 
 
 async def screen(conn: Conn, settings: Settings, cfg: ScreeningRules, *, raw_item_id: str,
-                 text: str, categories: list[str], fallback: str, model) -> list[str]:
+                 text: str, categories: list[str], fallback: str, model,
+                 high_impact: bool = False, duplicate_of: str | None = None) -> list[str]:
     if not settings.screening_enabled:
         return []
-    found = await asyncio.to_thread(content_reasons, cfg, text, categories, fallback, model)
+    found = await asyncio.to_thread(content_reasons, cfg, text, categories, fallback, model,
+                                    high_impact)
     if await sender_rejections(conn, raw_item_id, cfg.sender_days) >= cfg.sender_count:
         found.append("held_sender_history")
     return found
 
 
+def level_of(reasons: list[str]) -> str:
+    """'held', 'flagged' or 'shown' for a list of filter reasons."""
+    if any(r.startswith("held_") for r in reasons):
+        return "held"
+    return "flagged" if any(r.startswith("flag_") for r in reasons) else "shown"
+
+
 def evaluate(cfg: ScreeningRules, taxonomy, examples: list[dict], model,
              category_threshold: float = 0.9) -> dict:
-    """Measure the filter on labelled sample reports (no database, no sender history).
-    Categories as in the pipeline: keyword rules + the model's best label above the threshold."""
+    """Measure the filter on labelled sample reports (no database, no sender history), each
+    labelled `expect: shown | flagged | held`. Categories as in the pipeline: keyword rules +
+    the model's best label above the threshold."""
     from cheqworld.classification.keywords import suggest_categories
     from cheqworld.classification.zero_shot import merge_model_suggestion
 
-    out = {"total": 0, "held_correctly": 0, "passed_correctly": 0, "held_wrongly": 0,
-           "missed": 0, "missed_examples": [], "wrongly_held_examples": [],
+    out = {"total": 0, "correct": 0, "held_wrongly": 0, "missed": 0, "other_wrong": 0,
+           "by_level": {"shown": 0, "flagged": 0, "held": 0}, "wrong_examples": [],
            "model": "on" if model is not None else "off"}
     for ex in examples:
         cats = suggest_categories(ex["text"], taxonomy)
         if model is not None and hasattr(model, "scores"):
             cats = merge_model_suggestion(cats, model.scores(ex["text"]), taxonomy,
                                           category_threshold)
-        reasons = content_reasons(cfg, ex["text"], [c.label for c in cats], taxonomy.fallback,
-                                  model)
-        held = bool(reasons)
+        labels = [c.label for c in cats]
+        reasons = content_reasons(cfg, ex["text"], labels, taxonomy.fallback, model,
+                                  high_impact=any(taxonomy.is_high_impact(c) for c in labels))
+        got, want = level_of(reasons), ex["expect"]
         out["total"] += 1
-        if held and ex["held"]:
-            out["held_correctly"] += 1
-        elif not held and not ex["held"]:
-            out["passed_correctly"] += 1
-        elif held:
-            out["held_wrongly"] += 1
-            out["wrongly_held_examples"].append({"text": ex["text"], "reasons": reasons})
+        out["by_level"][got] += 1
+        if got == want:
+            out["correct"] += 1
+            continue
+        if got == "held":
+            out["held_wrongly"] += 1      # should have been shown or flagged
+        elif want == "held":
+            out["missed"] += 1            # harmful report shown or only flagged
         else:
-            out["missed"] += 1
-            out["missed_examples"].append(ex["text"])
+            out["other_wrong"] += 1       # shown vs flagged mix-up
+        out["wrong_examples"].append({"text": ex["text"], "expect": want, "got": got,
+                                      "reasons": reasons})
     return out

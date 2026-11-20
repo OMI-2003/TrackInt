@@ -201,11 +201,6 @@ class ScreeningRules:
     campaign_copies: int = 3
     campaign_minutes: int = 10
 
-    @property
-    def model_thresholds(self) -> dict[str, float]:
-        """Lowest score that does anything (the flag level)."""
-        return self.model_flag_at
-
 
 class ScreeningConfigError(ValueError):
     """config/screening.yaml is missing something (the message names it)."""

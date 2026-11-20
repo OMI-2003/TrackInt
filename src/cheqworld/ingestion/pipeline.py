@@ -162,7 +162,9 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
                 held = await screen_report(
                     conn, s, load_screening(s.config_dir), raw_item_id=raw.id,
                     text=analysis_text, categories=[c.label for c in categories],
-                    fallback=ctx.taxonomy.fallback, model=model)
+                    fallback=ctx.taxonomy.fallback, model=model,
+                    high_impact=any(ctx.taxonomy.is_high_impact(c.label) for c in categories),
+                    duplicate_of=duplicate.duplicate_of)
         except Exception:  # noqa: BLE001
             log.exception("Report filter failed for raw item %s; report held", raw.id)
             held = [FILTER_ERROR]

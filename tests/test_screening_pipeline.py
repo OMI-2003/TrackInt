@@ -77,14 +77,26 @@ def test_no_hazard_found(ug):
     assert reasons(ug, rid).count("held_no_hazard") == 1 and alerts(ug) == []
 
 
-def test_model_question_threshold(ug, monkeypatch):
-    use_model(monkeypatch, FakeModel({"hate": 0.86}))
+def test_model_question_levels(ug, monkeypatch):
+    """20 Nov: a model score flags or holds; a report naming a clear hazard is only flagged."""
+    use_model(monkeypatch, FakeModel({"hate": 0.95}))
     rid = report(ug, "Landslide happened because those people cut the trees, everyone knows")
-    assert "held_model_hate" in reasons(ug, rid)
+    assert "flag_model_hate" in reasons(ug, rid) and "held_model_hate" not in reasons(ug, rid)
+    use_model(monkeypatch, FakeModel({"hate": 0.95}))
+    rid2 = report(ug, "Power cut in the whole colony, those people are dirty animals",
+                  lat=30.9, lon=79.9, ip="10.0.0.9")
+    assert "held_model_hate" in reasons(ug, rid2)
     use_model(monkeypatch, FakeModel({"hate": 0.84, "abusive": 0.79}))
-    rid2 = report(ug, "Landslide near the bridge, road blocked", lat=30.9, lon=79.9,
-                  ip="10.0.0.9")
-    assert not [r for r in reasons(ug, rid2) if r.startswith("held_")]
+    rid3 = report(ug, "Landslide near the bridge, road blocked", lat=30.7, lon=79.7,
+                  ip="10.0.0.8")
+    assert not [r for r in reasons(ug, rid3) if r.startswith(("held_", "flag_"))]
+
+
+def test_flagged_report_is_shown_not_pushed(ug):
+    rid = report(ug, "Sikh yatri phanse, landslide on the road near Gauchar")
+    assert "flag_sensitive" in reasons(ug, rid)
+    [group] = alerts(ug)
+    assert group["pushed"] is False and kinds(ug) == []
 
 
 def test_model_off_word_rules_still_hold(ug, monkeypatch):

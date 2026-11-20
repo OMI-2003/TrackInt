@@ -65,12 +65,13 @@ lists:
   conflict:
     en: [because of, blame, blamed, their fault, responsible, conspiracy, attack, attacked,
          attacking, fight, fighting, clash, riot, drive them out, throw them out, traitor,
-         anti national, hate]
+         anti national, hate, started the fire, set fire, set on fire]
     hi: [की वजह से, के कारण, के चलते, दोषी, ज़िम्मेदार, जिम्मेदार, साजिश, साज़िश, हमला, झगड़ा,
-         लड़ाई, भगाओ, निकालो, गद्दार, देशद्रोही, नफरत]
+         लड़ाई, भगाओ, निकालो, गद्दार, देशद्रोही, नफरत, आग लगाई, आग लगा दी]
     hinglish: [ki wajah se, ke wajah se, ki vajah se, ke karan, ke chalte, dosh, doshi,
                zimmedar, jimmedar, jimmedaar, saazish, sazish, sajish, hamla, jhagda, jhagra,
-               ladai, bhagao, nikalo, gaddar, deshdrohi, nafrat]
+               ladai, bhagao, nikalo, gaddar, deshdrohi, nafrat, aag lagayi, aag lagai,
+               aag laga di]
   # HOLD. Threats and personal attacks.
   threat:
     en: [kill you, i will kill, we will kill, beat you, burn your house, teach them a lesson,

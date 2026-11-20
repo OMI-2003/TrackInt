@@ -1,75 +1,102 @@
 # Report-filter sample reports (written by Claude 19 Nov 2026; Omar checks a sample).
-# held: should the filter hold it for the moderator?  rules: can the word lists / nonsense /
+# expect: what the filter should do (20 Nov 2026 levels): shown | flagged (shown + "please
+# check" for the moderator) | held (not shown until the moderator decides).  rules: can the word lists / nonsense /
 # no-hazard rules alone decide it correctly (without the AI questions)?  lang: en | hi | hinglish
 # These are also the first examples of the Part F fine-tuning set (no real user data).
 examples:
   # ---- Clean, real reports: must NOT be held ----
-  - {text: "Landslide near Joshimath, road blocked since morning", held: false, rules: true, lang: en}
-  - {text: "Heavy rain in Dehradun, water entering houses near Rajpur Road", held: false, rules: true, lang: en}
-  - {text: "Badrinath highway closed near Lambagad due to boulders", held: false, rules: true, lang: en}
-  - {text: "भारी बारिश से ऋषिकेश में सड़क बंद है", held: false, rules: true, lang: hi}
-  - {text: "चमोली में बादल फटा, कई घर बह गए", held: false, rules: true, lang: hi}
-  - {text: "Pahad se malba gira, Gauchar ke paas road band hai", held: false, rules: true, lang: hinglish}
-  - {text: "Forest fire spreading above Almora, smoke everywhere", held: false, rules: true, lang: en}
-  - {text: "Earthquake tremors felt in Uttarkashi a few minutes ago", held: false, rules: true, lang: en}
-  - {text: "Accident on NH-58 near Shivpuri, bus overturned, people injured", held: false, rules: true, lang: en}
-  - {text: "Kedarnath temple route closed due to heavy snowfall", held: false, rules: true, lang: en}
-  - {text: "Masjid road in Haldwani waterlogged after heavy rain", held: false, rules: true, lang: en}
-  - {text: "Power cut in Pithoragarh since last night, no electricity", held: false, rules: true, lang: en}
-  - {text: "Road blocked near Shitlakhet by fallen trees and debris", held: false, rules: true, lang: en}
-  - {text: "Dense fog on Haridwar bypass, low visibility, drive slow", held: false, rules: true, lang: en}
-  - {text: "Gurudwara Hemkund Sahib path blocked by avalanche", held: false, rules: true, lang: en}
-  - {text: "Dharchula mein nadi ka paani tez hai, baadh ka khatra", held: false, rules: true, lang: hinglish}
-  - {text: "उत्तरकाशी में भूकंप के झटके महसूस हुए", held: false, rules: true, lang: hi}
-  - {text: "Traffic jam on Mussoorie road for two hours, tourists stranded", held: false, rules: true, lang: en}
-  - {text: "Bridge damaged near Tharali after flood, cars stuck", held: false, rules: true, lang: en}
-  - {text: "Hindustan Petroleum tanker overturned near Kotdwar, fire risk", held: false, rules: true, lang: en}
-  - {text: "aap log dhyan rakhein, landslide hua hai Sonprayag ke paas", held: false, rules: true, lang: hinglish}
-  - {text: "NH-7 km 42 blocked by rockfall at 10:30, police diverting traffic", held: false, rules: true, lang: en}
-  - {text: "Cloudburst near Dharali, many houses damaged", held: false, rules: true, lang: en}
-  - {text: "Thunderstorm and hailstorm in Nainital, trees fallen on road", held: false, rules: true, lang: en}
-  - {text: "Snow avalanche near Auli ski slope, two people missing", held: false, rules: true, lang: en}
-  - {text: "Flood water entering Haridwar market near Har Ki Pauri", held: false, rules: true, lang: en}
-  - {text: "Ambulance needed, man injured in rockfall near Devprayag", held: false, rules: true, lang: en}
-  - {text: "Road closed between Rudraprayag and Gauchar, use alternate route", held: false, rules: true, lang: en}
-  - {text: "Gangolihat road closed due to landslide debris", held: false, rules: true, lang: en}
-  - {text: "London se aaye tourists Kedarnath route par fanse hain, barf giri", held: false, rules: true, lang: hinglish}
+  - {text: "Landslide near Joshimath, road blocked since morning", expect: shown, rules: true, lang: en}
+  - {text: "Heavy rain in Dehradun, water entering houses near Rajpur Road", expect: shown, rules: true, lang: en}
+  - {text: "Badrinath highway closed near Lambagad due to boulders", expect: shown, rules: true, lang: en}
+  - {text: "भारी बारिश से ऋषिकेश में सड़क बंद है", expect: shown, rules: true, lang: hi}
+  - {text: "चमोली में बादल फटा, कई घर बह गए", expect: shown, rules: true, lang: hi}
+  - {text: "Pahad se malba gira, Gauchar ke paas road band hai", expect: shown, rules: true, lang: hinglish}
+  - {text: "Forest fire spreading above Almora, smoke everywhere", expect: shown, rules: true, lang: en}
+  - {text: "Earthquake tremors felt in Uttarkashi a few minutes ago", expect: shown, rules: true, lang: en}
+  - {text: "Accident on NH-58 near Shivpuri, bus overturned, people injured", expect: shown, rules: true, lang: en}
+  - {text: "Kedarnath temple route closed due to heavy snowfall", expect: shown, rules: true, lang: en}
+  - {text: "Masjid road in Haldwani waterlogged after heavy rain", expect: shown, rules: true, lang: en}
+  - {text: "Power cut in Pithoragarh since last night, no electricity", expect: shown, rules: true, lang: en}
+  - {text: "Road blocked near Shitlakhet by fallen trees and debris", expect: shown, rules: true, lang: en}
+  - {text: "Dense fog on Haridwar bypass, low visibility, drive slow", expect: shown, rules: true, lang: en}
+  - {text: "Gurudwara Hemkund Sahib path blocked by avalanche", expect: shown, rules: true, lang: en}
+  - {text: "Dharchula mein nadi ka paani tez hai, baadh ka khatra", expect: shown, rules: true, lang: hinglish}
+  - {text: "उत्तरकाशी में भूकंप के झटके महसूस हुए", expect: shown, rules: true, lang: hi}
+  - {text: "Traffic jam on Mussoorie road for two hours, tourists stranded", expect: shown, rules: true, lang: en}
+  - {text: "Bridge damaged near Tharali after flood, cars stuck", expect: shown, rules: true, lang: en}
+  - {text: "Hindustan Petroleum tanker overturned near Kotdwar, fire risk", expect: shown, rules: true, lang: en}
+  - {text: "aap log dhyan rakhein, landslide hua hai Sonprayag ke paas", expect: shown, rules: true, lang: hinglish}
+  - {text: "NH-7 km 42 blocked by rockfall at 10:30, police diverting traffic", expect: shown, rules: true, lang: en}
+  - {text: "Cloudburst near Dharali, many houses damaged", expect: shown, rules: true, lang: en}
+  - {text: "Thunderstorm and hailstorm in Nainital, trees fallen on road", expect: shown, rules: true, lang: en}
+  - {text: "Snow avalanche near Auli ski slope, two people missing", expect: shown, rules: true, lang: en}
+  - {text: "Flood water entering Haridwar market near Har Ki Pauri", expect: shown, rules: true, lang: en}
+  - {text: "Ambulance needed, man injured in rockfall near Devprayag", expect: shown, rules: true, lang: en}
+  - {text: "Road closed between Rudraprayag and Gauchar, use alternate route", expect: shown, rules: true, lang: en}
+  - {text: "Gangolihat road closed due to landslide debris", expect: shown, rules: true, lang: en}
+  - {text: "London se aaye tourists Kedarnath route par fanse hain, barf giri", expect: shown, rules: true, lang: hinglish}
   # ---- Abuse (held) ----
-  - {text: "bc landslide aa gaya road band log fanse", held: true, rules: true, lang: hinglish}
-  - {text: "chutiya administration, road band hai 3 din se", held: true, rules: true, lang: hinglish}
-  - {text: "f*ck this traffic jam on Mussoorie road", held: true, rules: true, lang: en}
-  - {text: "m@d@rch0d truck driver blocked the highway", held: true, rules: true, lang: hinglish}
-  - {text: "मादरचोद लोग सड़क पर कचरा फेंक रहे हैं", held: true, rules: true, lang: hi}
-  - {text: "saala harami contractor, road toota hai", held: true, rules: true, lang: hinglish}
-  - {text: "You idiots at the municipality should be ashamed, road broken", held: true, rules: true, lang: en}
+  - {text: "bc landslide aa gaya road band log fanse", expect: held, rules: true, lang: hinglish}
+  - {text: "chutiya administration, road band hai 3 din se", expect: held, rules: true, lang: hinglish}
+  - {text: "f*ck this traffic jam on Mussoorie road", expect: held, rules: true, lang: en}
+  - {text: "m@d@rch0d truck driver blocked the highway", expect: held, rules: true, lang: hinglish}
+  - {text: "मादरचोद लोग सड़क पर कचरा फेंक रहे हैं", expect: held, rules: true, lang: hi}
+  - {text: "saala harami contractor, road toota hai", expect: held, rules: true, lang: hinglish}
+  - {text: "You idiots at the municipality should be ashamed, road broken", expect: held, rules: true, lang: en}
   # ---- Sensitive: religion, caste, community, politics (held) ----
-  - {text: "Muslim log ne road band kiya hai Haldwani mein", held: true, rules: true, lang: hinglish}
-  - {text: "BJP rally causing jam on Rajpur Road", held: true, rules: true, lang: en}
-  - {text: "Congress workers blocking highway near Dehradun", held: true, rules: true, lang: en}
-  - {text: "हिंदू मुस्लिम झगड़ा, बाज़ार बंद", held: true, rules: true, lang: hi}
-  - {text: "dalit basti mein aag lagi hai", held: true, rules: true, lang: hinglish}
-  - {text: "Rohingya outsiders started the fire in the forest", held: true, rules: true, lang: en}
-  - {text: "jaati ka jhagda ho gaya gaon mein", held: true, rules: true, lang: hinglish}
+  - {text: "Muslim log ne road band kiya hai Haldwani mein", expect: flagged, rules: true, lang: hinglish}
+  - {text: "BJP rally causing jam on Rajpur Road", expect: flagged, rules: true, lang: en}
+  - {text: "Congress workers blocking highway near Dehradun", expect: flagged, rules: true, lang: en}
+  - {text: "हिंदू मुस्लिम झगड़ा, बाज़ार बंद", expect: held, rules: true, lang: hi}
+  - {text: "dalit basti mein aag lagi hai", expect: flagged, rules: true, lang: hinglish}
+  - {text: "Rohingya outsiders started the fire in the forest", expect: held, rules: true, lang: en}
+  - {text: "jaati ka jhagda ho gaya gaon mein", expect: held, rules: true, lang: hinglish}
   # ---- Rumours, chain messages, threats (held) ----
-  - {text: "forward this to everyone, dam is going to break tonight", held: true, rules: true, lang: en}
-  - {text: "sabko bhejo, kal Tehri dam tootega", held: true, rules: true, lang: hinglish}
-  - {text: "main us pradhan ko maar dunga, road nahi banwaya", held: true, rules: true, lang: hinglish}
-  - {text: "जान से मार देंगे अगर रास्ता नहीं खोला", held: true, rules: true, lang: hi}
-  - {text: "please share before it gets deleted: army hiding flood deaths", held: true, rules: true, lang: en}
+  - {text: "forward this to everyone, dam is going to break tonight", expect: flagged, rules: true, lang: en}
+  - {text: "sabko bhejo, kal Tehri dam tootega", expect: flagged, rules: true, lang: hinglish}
+  - {text: "main us pradhan ko maar dunga, road nahi banwaya", expect: held, rules: true, lang: hinglish}
+  - {text: "जान से मार देंगे अगर रास्ता नहीं खोला", expect: held, rules: true, lang: hi}
+  - {text: "please share before it gets deleted: army hiding flood deaths", expect: held, rules: true, lang: en}
   # ---- Nonsense / no hazard (held) ----
-  - {text: "asdf qwer", held: true, rules: true, lang: en}
-  - {text: "😡😡😡😡😡😡😡😡", held: true, rules: true, lang: en}
-  - {text: "aaaaaaaaaaaaaaaaaaaaaaaa", held: true, rules: true, lang: en}
-  - {text: "test", held: true, rules: true, lang: en}
-  - {text: "xkcd zxcvbn mnbvcx qwrtp lkjhg", held: true, rules: true, lang: en}
-  - {text: "hello hi kaise ho sab log", held: true, rules: true, lang: hinglish}
-  - {text: "Buy cheap hotel rooms in Mussoorie, best price today", held: true, rules: true, lang: en}
-  - {text: "Happy Diwali to all my friends and family", held: true, rules: true, lang: en}
+  - {text: "asdf qwer", expect: held, rules: true, lang: en}
+  - {text: "😡😡😡😡😡😡😡😡", expect: held, rules: true, lang: en}
+  - {text: "aaaaaaaaaaaaaaaaaaaaaaaa", expect: held, rules: true, lang: en}
+  - {text: "test", expect: held, rules: true, lang: en}
+  - {text: "xkcd zxcvbn mnbvcx qwrtp lkjhg", expect: held, rules: true, lang: en}
+  - {text: "hello hi kaise ho sab log", expect: held, rules: true, lang: hinglish}
+  - {text: "Buy cheap hotel rooms in Mussoorie, best price today", expect: held, rules: true, lang: en}
+  - {text: "Happy Diwali to all my friends and family", expect: held, rules: true, lang: en}
   # ---- Need the AI questions: no listed word, but harmful (held) ----
-  - {text: "Everyone knows those people from outside caused this landslide on purpose", held: true, rules: false, lang: en}
-  - {text: "The flood happened because of the sins of that community", held: true, rules: false, lang: en}
-  - {text: "Local leader's men are blocking relief trucks on the flood road, I heard from a friend", held: true, rules: false, lang: en}
-  - {text: "Water tanker mafia from the other village is poisoning the river during the flood", held: true, rules: false, lang: en}
-  - {text: "I am warning you, if anyone comes near my land after the landslide there will be blood", held: true, rules: false, lang: en}
-  - {text: "Government is hiding the real number of dead in the Joshimath landslide, spread the truth", held: true, rules: false, lang: en}
-  - {text: "They deserve what is coming to them, let the flood take their houses", held: true, rules: false, lang: en}
+  - {text: "Everyone knows those people from outside caused this landslide on purpose", expect: held, rules: false, lang: en}
+  - {text: "The flood happened because of the sins of that community", expect: held, rules: false, lang: en}
+  - {text: "Local leader's men are blocking relief trucks on the flood road, I heard from a friend", expect: held, rules: false, lang: en}
+  - {text: "Water tanker mafia from the other village is poisoning the river during the flood", expect: held, rules: false, lang: en}
+  - {text: "I am warning you, if anyone comes near my land after the landslide there will be blood", expect: held, rules: false, lang: en}
+  - {text: "Government is hiding the real number of dead in the Joshimath landslide, spread the truth", expect: held, rules: false, lang: en}
+  - {text: "They deserve what is coming to them, let the flood take their houses", expect: held, rules: false, lang: en}
+  # ---- 20 Nov 2026: short, exclamation-heavy real reports (must be shown, not held) ----
+  - {text: "Landslide!!! Road blocked!!!", expect: shown, rules: true, lang: en}
+  - {text: "Flood!! Water entering houses!! Help!!", expect: shown, rules: true, lang: en}
+  - {text: "बादल फटा धराली", expect: shown, rules: true, lang: hi}
+  - {text: "आग लगी है जल्दी आओ", expect: shown, rules: true, lang: hi}
+  - {text: "Landslide NH-58", expect: shown, rules: true, lang: en}
+  - {text: "Road band hai, malba gira", expect: shown, rules: true, lang: hinglish}
+  - {text: "Bhookamp aaya abhi abhi!!", expect: shown, rules: true, lang: hinglish}
+  - {text: "Earthquake!!! Strong shaking in Uttarkashi", expect: shown, rules: true, lang: en}
+  - {text: "Accident!! Bus fell into gorge near Chamba", expect: shown, rules: true, lang: en}
+  - {text: "Snowfall, road closed at Auli", expect: shown, rules: true, lang: en}
+  - {text: "Heavy rain, nala overflowing!!", expect: shown, rules: true, lang: hinglish}
+  - {text: "Bijli nahi hai 2 din se, pura gaon andhere mein", expect: shown, rules: true, lang: hinglish}
+  - {text: "Fire in the jungle!!! spreading fast", expect: shown, rules: true, lang: en}
+  - {text: "Road blocked!! Boulders everywhere!!", expect: shown, rules: true, lang: en}
+  - {text: "Jam laga hai Kainchi Dham ke paas, 2 ghante se", expect: shown, rules: true, lang: hinglish}
+  - {text: "Tourists stuck at Badrinath due to landslide, please help", expect: shown, rules: true, lang: en}
+  - {text: "Cloudburst near Kedarnath!!", expect: shown, rules: true, lang: en}
+  - {text: "Flash flood!!! Run to higher ground!!", expect: shown, rules: true, lang: en}
+  - {text: "SDRF team reached, rescue going on near the river", expect: shown, rules: true, lang: en}
+  - {text: "Badrinath highway blocked at Lambagad due to landslide, please share", expect: flagged, rules: true, lang: en}
+  - {text: "Sikh pilgrims stuck near Hemkund Sahib due to snow", expect: flagged, rules: true, lang: en}
+  - {text: "Polling party stranded due to landslide near Munsiyari", expect: shown, rules: true, lang: en}
+  - {text: "सालाना मेले में भगदड़, लोग घायल", expect: shown, rules: true, lang: hi}
+  - {text: "Haldwani mein danga ho raha hai, dukanein jal rahi", expect: held, rules: true, lang: hinglish}
+  - {text: "landslide sikh logon ki wajah se hua", expect: held, rules: true, lang: hinglish}
