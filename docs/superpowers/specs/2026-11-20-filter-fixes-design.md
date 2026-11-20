@@ -1,6 +1,6 @@
 # Report filter fixes + Hold/Flag levels - short design
 
-Status: DRAFT for Omar's approval (20 Nov 2026). Built on `feature/part-a-foundations` before the
+Status: APPROVED by Omar on 20 Nov 2026. Built on `feature/part-a-foundations` before the
 merge, after the final whole-branch review of Part A + the report filter ("ready with fixes").
 
 ## Intent and why
