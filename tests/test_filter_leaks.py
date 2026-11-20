@@ -5,6 +5,7 @@ create_incident never publish the reporter's raw text or words the moderator hid
 import re
 
 import pytest
+from apiutil import MOD
 from fastapi.testclient import TestClient
 from test_fast_alert_followup import decide, kinds
 from test_fast_alert_gate import alerts, links, report
@@ -90,3 +91,51 @@ def test_decide_create_incident_default_title_is_clean(fa):
         decide(client, fa, rid, decision="create_incident", confirmed_categories=["landslide"])
     [inc] = incidents(fa)
     assert "9876543210" not in inc["title"] and "Landslide" in inc["title"]
+
+
+# ---- Final review fixes (20 Nov 2026) ----
+
+def public_page(s, alert_id):
+    with TestClient(create_app(s)) as client:
+        res = client.get(f"/v1/alerts/{alert_id}")
+        assert res.status_code == 200, res.text
+        return res.json()
+
+
+def test_alert_page_never_shows_hidden_text(ug):
+    """Final review Critical 1: the public page must not fall back to the hidden words."""
+    report(ug, "Landslide near the village, my cousin Ramesh saw it, road blocked")
+    [g] = alerts(ug)
+    post(ug, f"/v1/review/unverified/{g['id']}/hide-text")
+    res = post(ug, f"/v1/review/unverified/{g['id']}/confirm", {"basis": "saw_myself"})
+    page = public_page(ug, res.json()["incident_id"])
+    assert "Ramesh" not in str(page)
+
+
+def test_alert_page_never_shows_held_words(fa):
+    """An incident made (and published) from a held report without a summary shows no words."""
+    rid = report(fa, "Landslide near the village, chutiya contractor, road blocked")
+    with TestClient(create_app(fa)) as client:
+        inc = decide(client, fa, rid, decision="create_incident",
+                     confirmed_categories=["landslide"])["incident_id"]
+        res = client.post(f"/v1/incidents/{inc}/publish", headers=MOD, json={})
+        assert res.status_code == 200, res.text
+    assert "chutiya" not in str(public_page(fa, inc))
+
+
+def test_flagged_report_not_counted_in_push_numbers(both, monkeypatch):
+    """Final review Important 4: a push started by a clean report never counts a flagged one."""
+    import asyncio
+
+    from apiutil import run_db
+
+    from cheqworld.fast_alerts.gate import people_count
+    flag_sikh(monkeypatch)
+    report(both, "Flash flood in the river, sikh yatri phanse", ip="10.0.0.1")
+    report(both, "Flash flood in the river, water rising fast", lat=30.501, ip="10.0.0.2")
+    [group] = alerts(both)
+    assert group["pushed"] is True
+
+    async def count(conn):
+        return await people_count(conn, group["id"])
+    assert asyncio.run(run_db(both, count)) == 1

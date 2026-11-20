@@ -206,7 +206,8 @@ class ScreeningConfigError(ValueError):
     """config/screening.yaml is missing something (the message names it)."""
 
 
-SCREENING_LISTS = ("abuse", "always_hold", "identity", "conflict", "threat", "rumour", "chain")
+SCREENING_LISTS = ("abuse", "always_hold", "identity", "conflict", "blame_after", "blame_before",
+                   "fillers", "threat", "rumour", "chain")
 
 
 def _check_screening(data) -> None:

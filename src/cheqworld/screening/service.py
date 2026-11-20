@@ -91,10 +91,12 @@ async def copy_reasons(conn: Conn, cfg: ScreeningRules, *, raw_item_id: str,
     return out
 
 
-def model_reasons(cfg: ScreeningRules, text: str, model, high_impact: bool = False) -> list[str]:
+def model_reasons(cfg: ScreeningRules, text: str, model, high_impact: bool = False,
+                  identity: bool = False) -> list[str]:
     """For every question: `held_model_<q>` at or above its hold level, `flag_model_<q>` at or
-    above its flag level (20 Nov 2026). A report that names a high-impact hazard is only ever
-    flagged by the model ("Landslide!!! Road blocked!!!" scored hate 0.86). A missing or
+    above its flag level (20 Nov 2026). A report that names a high-impact hazard is only
+    flagged by the model ("Landslide!!! Road blocked!!!" scored hate 0.86) - unless it also
+    names a community (`identity`), then the hold level holds. A missing or
     failing model gives no reasons (the word lists still apply)."""
     if model is None or not hasattr(model, "ask") or not text.strip():
         return []
@@ -106,7 +108,9 @@ def model_reasons(cfg: ScreeningRules, text: str, model, high_impact: bool = Fal
     out = []
     for k in cfg.model_questions:
         score = answers.get(k, 0.0)
-        if score >= cfg.model_hold_at[k] and not high_impact:
+        # The hazard exemption never covers a report that names a community (final review
+        # 20 Nov 2026): "Flood in Haldwani, <group>... finish them" must not show at once.
+        if score >= cfg.model_hold_at[k] and (identity or not high_impact):
             out.append(f"held_model_{k}")
         elif score >= cfg.model_flag_at[k]:
             out.append(f"flag_model_{k}")
@@ -121,7 +125,8 @@ def content_reasons(cfg: ScreeningRules, text: str, categories: list[str], fallb
         found.append("held_nonsense")
     if not [c for c in categories if c != fallback]:
         found.append("held_no_hazard")
-    return found + model_reasons(cfg, text, model, high_impact=high_impact)
+    identity = any(r.startswith(("flag_sensitive", "held_sensitive")) for r in found)
+    return found + model_reasons(cfg, text, model, high_impact=high_impact, identity=identity)
 
 
 async def screen(conn: Conn, settings: Settings, cfg: ScreeningRules, *, raw_item_id: str,

@@ -218,9 +218,13 @@ def no_filter_reason():
 
 
 async def people_count(conn: Conn, alert_id: str) -> int:
-    fe = t.fast_alert_events
-    return (await conn.execute(select(func.count(func.distinct(fe.c.sender_key)))
-                               .where(fe.c.fast_alert_id == alert_id))).scalar_one()
+    """Different people behind a push. Held or flagged reports never count (final review
+    20 Nov 2026): the push must not claim corroboration the filter does not give."""
+    fe, e = t.fast_alert_events, t.events
+    return (await conn.execute(
+        select(func.count(func.distinct(fe.c.sender_key)))
+        .select_from(fe.join(e, e.c.id == fe.c.event_id))
+        .where(fe.c.fast_alert_id == alert_id, no_filter_reason()))).scalar_one()
 
 
 async def add_reason(conn: Conn, event_ids: list[str], reason: str) -> None:

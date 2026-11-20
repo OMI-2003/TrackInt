@@ -76,3 +76,11 @@ def test_dates_and_road_numbers_are_kept(text):
 def test_plate_with_state_code_removed():
     out = clean_public_text("UK07 AB 1234 overturned near Chamba")
     assert out == f"{GONE} overturned near Chamba"
+
+
+@pytest.mark.parametrize("secret", ["987 654 3210", "98-7654-3210", "9876 543 210",
+                                    "+91 987 654 3210", "0 98765 43210"])
+def test_mobile_split_anywhere_removed(secret):
+    """Final review Important 2: a mobile number grouped any way is still removed."""
+    out = clean_public_text(f"Landslide, call {secret} now")
+    assert out == f"Landslide, call {GONE} now", out

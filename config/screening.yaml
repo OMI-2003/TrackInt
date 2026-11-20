@@ -10,8 +10,8 @@
 # add or remove words any time (restart the API and the worker after editing; `demo check`
 # says if this file is broken - then every report is held until it is fixed).
 # Matching: text is cleaned first (lower case, f*ck -> fck, chuuutiya -> chutiya, m@d@rch0d ->
-# madarchod, "k i l l" -> kill). English + Hinglish entries match whole words (plural s/es
-# allowed), so "Shitlakhet", "Assam" or "Hindustan" are never caught. Hindi (Devanagari) entries
+# madarchod, "k i l l" -> kill). English + Hinglish entries match whole words (endings s/es/ed/d/
+# ing allowed), so "Shitlakhet", "Assam" or "Hindustan" are never caught. Hindi (Devanagari) entries
 # match at the start of a word (endings allowed), except words in `whole_word_hi` (whole word
 # only); words in `allow` / phrases in `allow_latin` never count.
 version: "2026.11-r2"
@@ -46,7 +46,8 @@ lists:
     hinglish: [sampradayik, danga, dange, ghuspaithiye, ghuspaithiya, ghuspaithi, love jihad,
                land jihad, jihadi]
   # FLAG alone (Omar 20 Nov, A1): religion groups, caste, community identity, parties, elections.
-  # HOLD only together with a `conflict` word in the same report ("... ki wajah se").
+  # HOLD together with a `conflict` word, or blame pointing at the group (`blame_after` /
+  # `blame_before`). With a group named, the AI's "hold" score also holds even a hazard report.
   # Places of worship (mandir, masjid, gurudwara, temple, church, Kedarnath, Badrinath...) are
   # NOT listed: pilgrim-route reports mention them all the time.
   identity:
@@ -61,25 +62,48 @@ lists:
     hinglish: [musalmaan, mulla, mullah, jaat paat, jaatiwad, jativad, jaati ka, jaati ke,
                jaati ki, jati ka, jati ke, jati ki, dharm, dharam, rajniti, chunav, neta ji,
                bahari log, pahadi vs desi]
-  # Counts ONLY together with an `identity` word: blame, conspiracy, fights, "drive them out".
+  # With an `identity` word anywhere in the same report -> HOLD: hostile words (conspiracy,
+  # traitor, hatred, "drive them out", communal fights). Final review 20 Nov 2026: ordinary
+  # disaster words (attack, fight, responsible, because of) are NOT here - "Leopard attacked a
+  # Sikh pilgrim" or "Hindu youths fighting the fire" are real reports.
   conflict:
-    en: [because of, blame, blamed, their fault, responsible, conspiracy, attack, attacked,
-         attacking, fight, fighting, clash, riot, drive them out, throw them out, traitor,
-         anti national, hate, started the fire, set fire, set on fire]
-    hi: [की वजह से, के कारण, के चलते, दोषी, ज़िम्मेदार, जिम्मेदार, साजिश, साज़िश, हमला, झगड़ा,
-         लड़ाई, भगाओ, निकालो, गद्दार, देशद्रोही, नफरत, आग लगाई, आग लगा दी]
-    hinglish: [ki wajah se, ke wajah se, ki vajah se, ke karan, ke chalte, dosh, doshi,
-               zimmedar, jimmedar, jimmedaar, saazish, sazish, sajish, hamla, jhagda, jhagra,
-               ladai, bhagao, nikalo, gaddar, deshdrohi, nafrat, aag lagayi, aag lagai,
-               aag laga di]
+    en: [conspiracy, traitor, traitors, anti national, hate, drive them out, throw them out,
+         chase them out, riot]
+    hi: [साजिश, साज़िश, गद्दार, देशद्रोही, नफरत, भगाओ, निकालो, झगड़ा, लड़ाई]
+    hinglish: [saazish, sazish, sajish, gaddar, deshdrohi, nafrat, bhagao, nikalo, jhagda, jhagra,
+               ladai]
+  # Blame that points AT the group -> HOLD. `blame_after`: the group is named just before
+  # ("sikh logon ki wajah se", "Muslims caused it"); `blame_before`: just after ("because of
+  # those muslims"). Only `fillers` may stand between ("log", "people", "those"), so "Sikh yatri
+  # barf ki wajah se fanse" (the snow is the cause) is not blame.
+  blame_after:
+    en: [caused it, caused this, did this, did it, started the fire, set fire, set the fire,
+         are responsible, are to blame, are behind]
+    hi: [की वजह से, के कारण, के चलते, ने किया, ने किया है, ने आग लगाई, ने आग लगा दी, दोषी, जिम्मेदार,
+         ज़िम्मेदार]
+    hinglish: [ki wajah se, ke wajah se, ki vajah se, ke karan, ke chalte, ne kiya, ne kara,
+               ne aag lagayi, ne aag lagai, ne aag laga di, dosh, doshi, zimmedar, jimmedar,
+               jimmedaar]
+  blame_before:
+    en: [because of, blame, blamed, caused by, thanks to, fault of]
+    hi: [दोष]
+    hinglish: [galti hai, dosh hai]
+  fillers:
+    en: [the, those, these, that, them, people, community, all]
+    hi: [लोग, लोगों, लोगो, समाज, समुदाय, वाले, वालों, ये, वो, इन, उन]
+    hinglish: [log, logon, logo, lok, walon, wale, waale, samaj, samuday, ye, wo, in, un, inn, unn]
   # HOLD. Threats and personal attacks.
   threat:
     en: [kill you, i will kill, we will kill, beat you, burn your house, teach them a lesson,
-         burn them]
+         burn them, kill them, kill them all, finish them, wipe them out, they deserve it,
+         deserve to die]
     hi: [मार दूंगा, मार दूँगा, मार देंगे, मार डालेंगे, जान से मार, देख लूंगा, देख लूँगा,
-         जला देंगे, सबक सिखा]
+         जला देंगे, सबक सिखा, मार दो, मार डालो, जला दो, भगा दो]
+    # Not listed on purpose: "kaat do" (ped kaat do = cut the fallen tree), "khatam karo" (jam
+    # khatam karo = end the jam) - everyday road-clearing words.
     hinglish: [maar dunga, maar denge, maar daalenge, jaan se maar, dekh lunga, dekh lenge,
-               kaat dunga, kaat denge, jala denge, sabak sikha]
+               kaat dunga, kaat denge, jala denge, sabak sikha, maar do, maar daalo, maar dalo,
+               jala do, bhaga do]
   # HOLD. Rumour phrases ("sure news", "they are hiding it").
   rumour:
     en: [before it gets deleted, viral message, government is hiding, media is hiding,

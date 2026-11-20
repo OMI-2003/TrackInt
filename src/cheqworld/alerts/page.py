@@ -18,6 +18,7 @@ from cheqworld.core.public_text import clean_public_text
 from cheqworld.db import Conn, repo
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts.display import feed_items
+from cheqworld.screening.rules import filter_reasons
 
 
 class NotFound(Exception):
@@ -78,13 +79,22 @@ async def _incident_page(conn: Conn, rules: AlertRules, taxonomy: Taxonomy, inc,
     for row in (await conn.execute(select(u).where(u.c.incident_id == inc.id))).mappings():
         words = row["text_hi"] if lang == "hi" and row["text_hi"] else row["text"]
         lines.append(_line(row["created_at"], pick(texts["updated"], lg).format(text=words)))
-    description = inc.summary
-    if not description and inc.evidence:
-        ev = await repo.load_events(conn, repo.events_select().where(
-            t.events.c.id == inc.evidence[0].event_id))
-        description = clean_public_text(ev[0].text.cleaned) if ev else None
+    description = inc.summary or await _evidence_words(conn, inc.evidence[0].event_id) \
+        if inc.evidence else inc.summary
     lines.sort(key=lambda x: x["at"], reverse=True)
     return {**item, "description": description, "timeline": lines, "district": None}
+
+
+async def _evidence_words(conn: Conn, event_id: str) -> str | None:
+    """The first report's cleaned words, only when a moderator did not hide them and the report
+    filter did not hold or flag them (final review 20 Nov 2026); otherwise no words."""
+    ev = await repo.load_events(conn, repo.events_select().where(t.events.c.id == event_id))
+    if not ev or filter_reasons(ev[0].review.reasons):
+        return None
+    fa, fe = t.fast_alerts, t.fast_alert_events
+    hidden = (await conn.execute(select(fa.c.id).join(fe, fe.c.fast_alert_id == fa.c.id).where(
+        fe.c.event_id == event_id, fa.c.text_hidden.is_(True)).limit(1))).first()
+    return None if hidden else clean_public_text(ev[0].text.cleaned)
 
 
 async def alert_page(conn: Conn, settings: Settings, rules: AlertRules,

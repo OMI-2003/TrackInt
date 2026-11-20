@@ -40,3 +40,15 @@ def test_high_impact_is_never_nonsense():
     assert "held_nonsense" not in content_reasons(CFG, "बादल फटा धराली", ["cloudburst"], "other",
                                                   None, high_impact=True)
     assert "held_nonsense" in content_reasons(CFG, "help", ["other"], "other", None)
+
+
+def test_model_holds_a_hazard_report_that_names_a_group():
+    """Final review Critical 2: the hazard exemption never covers a report naming a community."""
+    assert model_reasons(CFG, "Flood in Haldwani, those people, finish them", Ask(hate=0.97),
+                         high_impact=True, identity=True) == ["held_model_hate"]
+
+
+def test_content_reasons_hold_incitement_with_hazard_word():
+    found = content_reasons(CFG, "Landslide, Muslims everywhere, they deserve it", ["landslide"],
+                            "other", Ask(hate=0.97), high_impact=True)
+    assert "held_model_hate" in found

@@ -185,3 +185,41 @@ def test_flag_helpers():
         "flag_chain:please share"]
     assert rules.held_reasons(["flag_sensitive:sikh", "held_threat:maar dunga"]) == [
         "held_threat:maar dunga"]
+
+
+# ---- Final review fixes (20 Nov 2026) ----
+
+@pytest.mark.parametrize("text", [
+    "Sikh pilgrims stuck because of snow near Hemkund Sahib",
+    "Sikh yatri barf ki wajah se fanse",
+    "चुनाव ड्यूटी पर गई टीम बारिश के कारण फंसी",
+    "Hindu youths fighting the fire",
+    "Sikh volunteers responsible for langar after flood",
+    "Guldar ne Thakur ji ki bakri par hamla kiya",
+    "Leopard attacked Sikh pilgrim near Govindghat",
+    "bear attack on dalit woman in the village",
+])
+def test_blame_must_point_at_the_group(text):
+    """Final review Important 3: a cause word about the weather or an animal is not blame."""
+    assert not rules.held_reasons(reasons(text)), reasons(text)
+
+
+@pytest.mark.parametrize("text", [
+    "landslide sikh logon ki wajah se hua",
+    "Flood in Haldwani, Muslims caused it",
+    "Landslide! these mullahs did this",
+    "Fire in market, Bangladeshi people did it",
+    "Rohingya outsiders started the fire in the forest",
+    "flood because of those muslims",
+    "ये भूस्खलन मुस्लिम लोगों की साजिश है",
+    "मुस्लिम लोगों की वजह से आग लगी",
+])
+def test_blame_on_a_group_holds(text):
+    assert "held_sensitive" in codes(text), reasons(text)
+
+
+@pytest.mark.parametrize("text", ["Flood in Haldwani, kill them all",
+                                  "Landslide! finish them", "unko maar do", "sabko jala do"])
+def test_incitement_holds(text):
+    """Final review Critical 2: incitement phrases are threats."""
+    assert "held_threat" in codes(text), reasons(text)

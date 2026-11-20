@@ -83,6 +83,50 @@ def _first_hit(cfg, name: str, cleaned: str, original: str) -> str | None:
     return None
 
 
+_BLAME_CACHE: dict[int, tuple] = {}
+
+
+def _alt(words) -> str:
+    return "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+
+
+def _blame_patterns(cfg) -> tuple:
+    """Latin and Devanagari patterns for blame pointing at a group (final review 20 Nov 2026):
+    <group> [up to 2 fillers] <blame_after>  or  <blame_before> [up to 2 fillers] <group>."""
+    if id(cfg) not in _BLAME_CACHE:
+        lists = cfg.lists
+        lat = lambda n: list(lists[n]["en"]) + list(lists[n]["hinglish"])  # noqa: E731
+        who = rf"\b(?P<who>{_alt(lat('identity'))})(?:s|es|on|o)?\b"
+        fill = rf"(?:\s+(?:{_alt(lat('fillers'))})\b){{0,2}}"
+        after = re.compile(rf"{who}{fill}\s+(?P<why>{_alt(lat('blame_after'))})\b")
+        before = re.compile(rf"\b(?P<why>{_alt(lat('blame_before'))}){fill}\s+"
+                            rf"(?P<who>{_alt(lat('identity'))})(?:s|es|on|o)?\b")
+        d = _DEVA
+        hi_who = rf"(?<![{d}])(?P<who>(?:{_alt(lists['identity']['hi'])})[{d}]*)"
+        hi_fill = rf"(?:\s+(?:{_alt(lists['fillers']['hi'])})(?![{d}])){{0,2}}"
+        hi_after = re.compile(rf"{hi_who}{hi_fill}\s+(?P<why>{_alt(lists['blame_after']['hi'])})")
+        hi_before = re.compile(rf"(?P<why>{_alt(lists['blame_before']['hi'])}){hi_fill}\s+"
+                               rf"(?<![{d}])(?P<who>(?:{_alt(lists['identity']['hi'])})[{d}]*)")
+        _BLAME_CACHE[id(cfg)] = (cfg, (after, before), (hi_after, hi_before))
+    return _BLAME_CACHE[id(cfg)]
+
+
+def _blame_hit(cfg, cleaned: str, original: str) -> tuple[str, str] | None:
+    """(group word, blame phrase) when blame points at a named group, else None."""
+    _, latin, hindi = _blame_patterns(cfg)
+    for pattern in latin:
+        if m := pattern.search(cleaned):
+            return m.group("who"), m.group("why")
+    for pattern in hindi:
+        for m in pattern.finditer(original):
+            who = m.group("who")
+            if who in cfg.allow or any(who != w and who.startswith(w)
+                                       for w in cfg.whole_word_hi):
+                continue
+            return who, m.group("why")
+    return None
+
+
 def word_reasons(cfg, text: str) -> list[str]:
     """Hold or flag reasons from the word lists, each with the matched entry."""
     cleaned, original = normalize(text), nfc(text or "")
@@ -94,7 +138,10 @@ def word_reasons(cfg, text: str) -> list[str]:
             found.append(f"{reason}:{hit}")
     if not any(r.startswith("held_sensitive") for r in found) and \
             (who := _first_hit(cfg, "identity", cleaned, original)):
-        why = _first_hit(cfg, "conflict", cleaned, original)
+        if blame := _blame_hit(cfg, cleaned, original):
+            who, why = blame
+        else:
+            why = _first_hit(cfg, "conflict", cleaned, original)
         found.append(f"held_sensitive:{who}+{why}" if why else f"flag_sensitive:{who}")
     if hit := _first_hit(cfg, "chain", cleaned, original):
         found.append(f"flag_chain:{hit}")

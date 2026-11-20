@@ -24,7 +24,8 @@ _PATTERNS = [
     # Phones by shape (20 Nov 2026), so two numbers side by side are both removed and a year
     # next to a number stays: mobiles (+91 / 0 optional), landlines with STD code, Aadhaar
     # 4-4-4, and any other unbroken run of 10-13 digits.
-    re.compile(r"(?<!\d)(?:\+?91[\s.-]?|0)?[6-9]\d{4}[\s.-]?\d{5}(?!\d)"),
+    # Mobile, grouped any way ("987 654 3210", "98-7654-3210").
+    re.compile(r"(?<!\d)(?:\+?91[\s.-]?|0[\s.-]?)?[6-9](?:[\s.-]?\d){9}(?!\d)"),
     re.compile(r"(?<!\d)\(?0\d{2,4}\)?[\s.-]?\d{6,8}(?!\d)"),
     re.compile(r"(?<!\d)\d{4}[\s-]?\d{4}[\s-]?\d{4}(?!\d)"),
     re.compile(r"(?<!\d)\+?\d{10,13}(?!\d)"),
