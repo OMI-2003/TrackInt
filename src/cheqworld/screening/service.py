@@ -50,6 +50,38 @@ async def sender_rejections(conn: Conn, raw_item_id: str, days: int) -> int:
                e.c.review_decision == "reject"))).scalar_one()
 
 
+# Holds that say nothing about the words themselves: a copy of such a report is not held for it.
+NOT_INHERITED = ("held_sender_history", "held_filter_error", "held_no_hazard", "held_nonsense",
+                 "held_copy", "held_campaign")
+
+
+async def copy_reasons(conn: Conn, cfg: ScreeningRules, *, raw_item_id: str,
+                       duplicate_of: str | None) -> list[str]:
+    """`held_copy`: a copy of a report held for its words (abuse, sensitive, threat, rumour,
+    model). `held_campaign`: this report is the `campaign_copies`-th or later copy (root +
+    copies, different senders) within `campaign_minutes` - a forwarded message, not independent
+    witnesses (20 Nov 2026)."""
+    if not duplicate_of:
+        return []
+    e, r, rs = t.events, t.raw_items, t.report_senders
+    out = []
+    root = (await conn.execute(select(e.c.review_reasons).where(e.c.id == duplicate_of))
+            ).scalar_one_or_none() or []
+    if [x for x in root if x.startswith("held_") and not x.startswith(NOT_INHERITED)]:
+        out.append("held_copy")
+    me = (await conn.execute(select(rs.c.sender_hash).where(rs.c.raw_item_id == raw_item_id))
+          ).scalar_one_or_none()
+    since = utcnow() - timedelta(minutes=cfg.campaign_minutes)
+    others = set((await conn.execute(
+        select(rs.c.sender_hash).select_from(e.join(r, r.c.id == e.c.raw_item_id)
+                                             .join(rs, rs.c.raw_item_id == r.c.id))
+        .where((e.c.id == duplicate_of) | (e.c.duplicate_of == duplicate_of),
+               r.c.received_at >= since, r.c.id != raw_item_id))).scalars())
+    if me is not None and me not in others and len(others) + 1 >= cfg.campaign_copies:
+        out.append("held_campaign")
+    return out
+
+
 def model_reasons(cfg: ScreeningRules, text: str, model, high_impact: bool = False) -> list[str]:
     """For every question: `held_model_<q>` at or above its hold level, `flag_model_<q>` at or
     above its flag level (20 Nov 2026). A report that names a high-impact hazard is only ever
@@ -92,7 +124,8 @@ async def screen(conn: Conn, settings: Settings, cfg: ScreeningRules, *, raw_ite
                                     high_impact)
     if await sender_rejections(conn, raw_item_id, cfg.sender_days) >= cfg.sender_count:
         found.append("held_sender_history")
-    return found
+    return found + await copy_reasons(conn, cfg, raw_item_id=raw_item_id,
+                                      duplicate_of=duplicate_of)
 
 
 def level_of(reasons: list[str]) -> str:
