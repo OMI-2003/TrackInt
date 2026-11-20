@@ -435,6 +435,8 @@ fast_alerts = Table(
     CheckConstraint("trigger_rule IN ('single_report','two_reports','display_only')",
                     name="trigger_rule"),
     CheckConstraint("status IN ('active','confirmed','cancelled','expired')", name="status"),
+    CheckConstraint("severity IS NULL OR severity IN ('low','moderate','high','critical')",
+                    name="severity"),
 )
 Index("ix_fast_alerts_status_created_at", fast_alerts.c.status, fast_alerts.c.created_at)
 

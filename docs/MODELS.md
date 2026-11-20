@@ -175,6 +175,26 @@ hatred toward people." (0.85; clean max 0.68). Caveat: the questions were chosen
 small set; real accuracy will be lower. The word lists and the moderator remain the safety net.
 About 1 extra second per report.
 
+### 20 Nov 2026: flag and hold levels, re-measured
+
+Each question now FLAGS at one score and HOLDS at a higher one (abusive 0.80 / 0.90, violence
+0.80 / 0.90, hate 0.85 / 0.92), and never holds a report that names a high-impact hazard (only
+flags it). Sample file now 89 reports labelled shown / flagged / held (25 new short,
+exclamation-heavy real reports). `eval-screening` with the model: 78 / 89 exact; 0 clean reports
+held by the model; 4 short clean reports ("Landslide!!! Road blocked!!!", "बादल फटा धराली") only
+flagged (hate 0.85-0.92 - shown anyway); of the 7 subtle harmful reports without listed words, 4
+are shown and 2 flagged (they mention a flood or landslide, so the AI may only flag them) - Part F
+should fix these. Word rules alone: every rules-only sample at its exact level (test).
+
+### Category keywords after taxonomy r5 (20 Nov 2026)
+
+Everyday wording added (gira/giri/gire, tuta, bah gaya, darar/cracks, land sinking, river rising,
+dam break, house collapse, tree fall, wild-animal attack as a new category; English -ed/-ing
+endings). Held-out set: keywords alone P 0.947 / R 0.474 / F1 0.632 (was 0.94 / 0.45 / 0.61);
+keywords + model top-1 >= 0.9: P 0.867 / R 0.684 / F1 0.765 (was 0.93 / 0.66 / 0.77), no false
+alarms. Bare "snow" and "stuck" were tried and removed: they linked different events ("tourists
+enjoy fresh snow", "pilgrims stuck in the darshan queue").
+
 ## Part F - fine-tuning (planned, late December 2026)
 
 Omar's decision (19 Nov): fine-tune mDeBERTa for both jobs (report type + filter) before the MVP

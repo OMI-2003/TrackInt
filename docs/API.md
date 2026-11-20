@@ -73,9 +73,10 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 | GET | `/v1/events?timing=&review_required=&source_id=&category=` | Normalised events |
 | GET | `/v1/events/{id}` | Event + untouched original raw item |
 | GET | `/v1/events/{id}/media/{index}` | Download original evidence file |
-| GET | `/v1/review/tasks?status=pending&held=` | Review queue (high priority first); `held=only\|exclude` for reports held by the report filter (`held_*` reasons) |
+| GET | `/v1/review/tasks?status=pending&held=&flagged=` | Review queue (urgent first, then flagged, then by priority); `held=only\|exclude` for reports held by the report filter (`held_*` reasons), `flagged=only\|exclude` for flagged ones (`flag_*`, shown but please check) |
+| POST | `/v1/review/tasks/{id}/release` | Release a held report: shown as UNVERIFIED (no confirmation, no push); 409 if not held |
 | POST | `/v1/review/tasks/{id}/claim` | Claim a task |
-| POST | `/v1/review/tasks/{id}/decision` | `create_incident` / `link_to_incident` / `acknowledge` / `reject` / `needs_info` (+ `timing_override`, `confirmed_categories`, `location_lat/lon`, `title`, `notes`, `stance`; Part A: `severity`, `summary`) |
+| POST | `/v1/review/tasks/{id}/decision` | `create_incident` / `link_to_incident` / `acknowledge` / `reject` / `needs_info` (+ `timing_override`, `confirmed_categories`, `location_lat/lon`, `title`, `notes`, `stance`; Part A: `severity`, `summary`; 20 Nov: `reject_reason` = fake / abusive / outside_area / old / duplicate / other, reject only) |
 | GET | `/v1/incidents?state=&published=` | Incidents |
 | GET | `/v1/incidents/{id}` | Incident with evidence and full state history |
 | POST | `/v1/incidents/{id}/evidence` | Link another event (`supports` / `contradicts` / `context`) |

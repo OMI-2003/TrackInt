@@ -191,3 +191,31 @@ def test_reporter_topic_used_only_when_nothing_found(ug):
     [g] = alerts(ug)
     assert (g["hazard"], g["topic"]) == ("other", "health")
 
+
+
+def test_two_first_reports_at_the_same_moment_make_one_group(ug):
+    """Filter fixes Task 9 (review minor 10): neither report can see the other when their
+    same-event links are worked out; under the district lock the second still finds the first
+    report's group (same hazard, nearby, recent) and joins it."""
+    off = ug.model_copy(update={"unverified_display_enabled": False})
+    r1 = report(off, "Landslide here, boulders on the road", lat=30.502, ip="10.0.0.2")
+    r2 = report(off, "Landslide blocking the road now", lat=30.503, ip="10.0.0.3")
+    ids = [event_id_for(ug, r1), event_id_for(ug, r2)]
+    rules, taxonomy = load_alert_rules(ug.config_dir), load_taxonomy(ug.config_dir)
+
+    async def both_at_once():
+        engine = create_engine(ug)
+        try:
+            async def one(event_id):
+                async with engine.begin() as conn:
+                    event = await get_event(conn, event_id)
+                    event.extra.pop("possible_same_events", None)   # as if first at once
+                    event.duplicate.duplicate_of = None
+                    return await groups.track(conn, ug, rules, taxonomy, event)
+            return await asyncio.gather(*(one(i) for i in ids))
+        finally:
+            await engine.dispose()
+    results = asyncio.run(both_at_once())
+    assert sorted(r.reason for r in results) == ["joined", "new"]
+    [g] = alerts(ug)
+    assert g["report_count"] == 2

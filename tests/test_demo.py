@@ -313,6 +313,7 @@ def test_report_filter_line(settings):
 
     def line(s):
         return next(c for c in settings_checks(s) if c.name == "Report filter")
-    assert line(settings).detail.startswith("on - reports with abuse, sensitive topics")
+    assert line(settings).detail.startswith("on - held (not shown): abuse, threats, rumours")
+    assert "flagged (shown, please check)" in line(settings).detail
     off = line(settings.model_copy(update={"screening_enabled": False}))
     assert off.detail == "off (SCREENING_ENABLED)"

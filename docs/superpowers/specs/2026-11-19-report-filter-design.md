@@ -54,7 +54,9 @@ to community reports only. Reports are still stored and reviewed exactly as toda
    emojis/symbols, one character repeated, keyboard runs (asdf, qwerty), long Latin words without
    vowels.
 5. `held_no_hazard` - no category found except "other".
-6. `held_model_<question>` - the mDeBERTa model answers four questions ("This text is abusive or
+6. `held_model_<question>` - (changed after measuring: three questions abusive / violence / hate,
+   and since 20 Nov flag/hold levels - see 2026-11-20-filter-fixes-design.md and docs/MODELS.md)
+   the mDeBERTa model answers four questions ("This text is abusive or
    hateful.", "This text spreads a rumour or unverified claim about a group of people.", "This text
    threatens a person.", "This text is about religion, caste or politics."); score at or above the
    threshold (start 0.80, in config) holds. Only when CATEGORY_MODEL_ENABLED; same model object,

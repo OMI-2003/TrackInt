@@ -58,6 +58,17 @@ def upgrade() -> None:
     op.create_check_constraint(
         op.f("ck_incidents_verification_basis_code"), "incidents",
         f"verification_basis_code IS NULL OR verification_basis_code IN {BASIS}")
+    # Incidents made before Part A: severity suggested from their categories, the same default
+    # lists as config/alert_rules.yaml -> severity.defaults on 20 Nov 2026 (no escalation).
+    op.execute(
+        "UPDATE incidents SET severity_source = 'suggested', severity = CASE "
+        "WHEN categories && ARRAY['landslide','flood','cloudburst','snow_avalanche','earthquake',"
+        "'fire','accident','medical_emergency','wildlife_attack'] THEN 'high' "
+        "WHEN categories && ARRAY['heavy_rain','thunderstorm_lightning','road_blockage',"
+        "'infrastructure_outage','crime','protest','fog'] THEN 'moderate' ELSE 'low' END "
+        "WHERE severity IS NULL")
+    op.create_check_constraint(op.f("ck_fast_alerts_severity"), "fast_alerts",
+                               f"severity IS NULL OR severity IN {SEVERITIES}")
 
     # Filter fixes (20 Nov 2026): why a report was rejected; only fake/abusive count toward
     # holding a sender's new reports.
@@ -85,6 +96,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("incident_updates")
     op.drop_constraint(op.f("ck_events_reject_reason"), "events", type_="check")
+    op.drop_constraint(op.f("ck_fast_alerts_severity"), "fast_alerts", type_="check")
     op.drop_column("events", "reject_reason")
     for name in ("verification_basis_code", "severity_source", "severity"):
         op.drop_constraint(op.f(f"ck_incidents_{name}"), "incidents", type_="check")

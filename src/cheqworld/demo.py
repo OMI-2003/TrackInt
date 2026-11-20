@@ -445,8 +445,9 @@ def _filter_check(settings: Settings) -> Check:
         return Check(FAIL, "Report filter",
                      f"config/screening.yaml is broken - every report is held: {problem}")
     return Check(INFO, "Report filter",
-                 "on - reports with abuse, sensitive topics, rumours, threats, nonsense or no "
-                 "hazard are held for the moderator")
+                 "on - held (not shown): abuse, threats, rumours, community blame, nonsense, no "
+                 "hazard, copy campaigns; flagged (shown, please check): community or party "
+                 "words, chain messages, doubtful AI scores")
 
 
 def settings_checks(settings: Settings) -> list[Check]:

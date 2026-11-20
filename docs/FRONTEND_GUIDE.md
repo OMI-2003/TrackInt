@@ -413,13 +413,26 @@ Show `reasons` in plain words (e.g. `timing_unclear` = "time of the event is unc
 `fast_alert_sent` = "an UNVERIFIED alert already went out – confirm or cancel it";
 `fast_alert_unconfirmed_3h` = "that alert is still unconfirmed after 3 hours";
 `fast_alert_held_back` = "would have triggered a fast alert, but a safety limit held it back").
-**Report filter (19 Nov 2026):** reasons starting with `held_` mean the report was held - never
-shown at once, never pushed - until a moderator decides: `held_abuse` "abusive words",
-`held_sensitive` "religion, caste, community or politics", `held_rumour_threat` "rumour or
-threat words", `held_nonsense` "nonsense or too short", `held_no_hazard` "no hazard found",
-`held_model_abusive` / `held_model_violence` / `held_model_hate` "the AI thinks it is abusive /
-threatens violence / hateful", `held_sender_history` "this sender's reports were rejected
-before". `GET /v1/review/tasks?held=only|exclude` filters them.
+**Report filter (19 Nov 2026; two levels since 20 Nov):** reasons starting with `held_` mean the
+report was HELD - never shown at once, never pushed - until a moderator decides; reasons starting
+with `flag_` mean it is SHOWN at once like any report but never pushed on its own: show
+"please check". A reason may end with the matched word after a colon, e.g. `held_abuse:chutiya`,
+`flag_sensitive:sikh` - show the word, it tells the moderator why in a second.
+Held: `held_abuse` "abusive words", `held_sensitive` "communal violence words, or a community /
+religion / party word together with blame", `held_threat` "threat", `held_rumour` "rumour
+phrase", `held_nonsense` "nonsense or too short", `held_no_hazard` "no hazard found",
+`held_model_abusive` / `held_model_violence` / `held_model_hate` "the AI is quite sure it is
+abusive / threatens violence / hateful", `held_sender_history` "2 of this sender's reports were
+rejected as fake or abusive", `held_copy` "copy of a held report", `held_campaign` "the same text
+from several people within minutes (forwarded message)", `held_filter_error` "the filter itself
+failed - check by hand". Flagged: `flag_sensitive` "mentions a community, religion, party or
+election", `flag_chain` "chain-message words like please share", `flag_model_*` "the AI is
+unsure". `released_by_moderator` = a moderator released it from a hold.
+`GET /v1/review/tasks?held=only|exclude&flagged=only|exclude` filters them; flagged tasks are
+listed right after urgent ones. `POST /v1/review/tasks/{id}/release` shows a held report as
+UNVERIFIED (not a confirmation, no push; 409 if it is not held). When rejecting, send
+`reject_reason` (`fake` | `abusive` | `outside_area` | `old` | `duplicate` | `other`): only
+`fake` and `abusive` count toward holding the sender's next reports.
 
 **2. Event detail** – `GET /v1/events/{event_id}` returns `{"event": …, "raw_item": …}`:
 - `raw_item.original_text` / `raw_item.media`: exactly what was sent. **Show the original first.**

@@ -28,6 +28,7 @@ from cheqworld.core.public_text import clean_public_text
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn
 from cheqworld.db import tables as t
+from cheqworld.db.types import geog_point
 from cheqworld.fast_alerts.gate import _attach_members, add_reason, district_lock
 from cheqworld.fast_alerts.places import nearest_place, sender_key
 from cheqworld.intake import SPAM_LINKS_REASON
@@ -113,6 +114,22 @@ async def _partner_group(conn: Conn, event: Event) -> dict | None:
     return None
 
 
+async def _recent_group_nearby(conn: Conn, settings: Settings, event: Event, hazard: str,
+                               point: GeoPoint) -> dict | None:
+    """An active group of the same hazard near this report, started within the duplicate
+    window: found under the district lock, so two FIRST reports of one event processed at the
+    same moment (neither linked to the other yet) still end in one group (20 Nov 2026)."""
+    fa = t.fast_alerts
+    since = utcnow() - timedelta(hours=settings.duplicate_window_hours)
+    row = (await conn.execute(
+        select(fa).where(fa.c.status == "active", fa.c.hazard == hazard,
+                         fa.c.is_mock.is_(event.is_mock), fa.c.created_at >= since,
+                         func.ST_DWithin(fa.c.location, geog_point(point.lat, point.lon),
+                                         settings.duplicate_radius_m))
+        .order_by(fa.c.created_at).limit(1))).mappings().first()
+    return dict(row) if row else None
+
+
 async def track(conn: Conn, settings: Settings, rules: AlertRules, taxonomy: Taxonomy,
                 event: Event) -> GroupResult | None:
     if not eligible(settings, rules, event) or await group_of_event(conn, event.id):
@@ -124,7 +141,9 @@ async def track(conn: Conn, settings: Settings, rules: AlertRules, taxonomy: Tax
     fa = t.fast_alerts
     await district_lock(conn, where.district)  # one group per event under concurrency
 
-    group = await _partner_group(conn, event)
+    main = main_category(rules, [x for x in labels if x != taxonomy.fallback])
+    group = await _partner_group(conn, event) or await _recent_group_nearby(
+        conn, settings, event, main or taxonomy.fallback, where.point)
     if group is not None:
         await _attach_members(conn, group["id"], [event.id], urgent=group["pushed"])
         values = {"last_report_at": now}
@@ -143,7 +162,6 @@ async def track(conn: Conn, settings: Settings, rules: AlertRules, taxonomy: Tax
                            group["id"], event_id=event.id)
         return GroupResult(group["id"], False, reason)
 
-    main = main_category(rules, [x for x in labels if x != taxonomy.fallback])
     hint = (event.extra.get("reporter_hint") or {}).get("topic")
     topic = taxonomy.topic_of(main) if main else (hint or "other")
     place = where.place_name or await nearest_place(conn, where.point,

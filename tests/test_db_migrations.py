@@ -87,9 +87,9 @@ def test_check_constraint_names_follow_the_naming_convention():
         # 9 from 0001 (renamed by 0003), 2 work_queue, 1 cap_messages, 2 from 0006, 1 from 0007,
         # 3 from 0009 (2 fast_alerts, 1 notifications; review_tasks priority is replaced),
         # 3 from 0010 (2 push_subscriptions, 1 push_deliveries; notifications target replaced),
-        # 4 from 0011 (incidents severity, severity_source, basis code, events reject_reason;
-        # fast_alerts 2 replaced)
-        assert len(found) == 25
+        # 5 from 0011 (incidents severity, severity_source, basis code, events reject_reason,
+        # fast_alerts severity; fast_alerts 2 replaced)
+        assert len(found) == 26
         for table, conname in found:
             assert conname.startswith(f"ck_{table}_"), conname
             assert not conname.startswith(f"ck_{table}_ck_"), conname
@@ -231,5 +231,54 @@ def test_0009_downgrade_resets_urgent_events():
             finally:
                 await engine.dispose()
         assert asyncio.run(priorities()) == ("high", "high")
+    finally:
+        drop_database(name)
+
+
+def test_0011_fills_old_incident_severity_and_checks_group_severity():
+    """Filter fixes Task 9 (review minor 12): incidents made before 0011 get a suggested
+    severity from their categories; a group's severity must be a known level."""
+    from sqlalchemy.exc import IntegrityError
+
+    name = create_fresh_database()
+    url = _url_for(name)
+    try:
+        migrate(url, "0010")
+
+        async def old_incidents():
+            engine = create_async_engine(url)
+            try:
+                async with engine.begin() as conn:
+                    for i, cats in enumerate((["landslide"], ["road_blockage"], ["other"])):
+                        await conn.execute(text(
+                            "INSERT INTO incidents (id, title, categories, timing, state, "
+                            "created_by, created_at, updated_at) VALUES (:id, 't', :c, 'LIVE', "
+                            "'preliminary', 'omar', now(), now())"), {"id": f"i{i}", "c": cats})
+            finally:
+                await engine.dispose()
+        asyncio.run(old_incidents())
+        migrate(url)
+
+        async def check():
+            engine = create_async_engine(url)
+            try:
+                async with engine.begin() as conn:
+                    rows = (await conn.execute(text(
+                        "SELECT id, severity, severity_source FROM incidents ORDER BY id"))).all()
+                assert [tuple(r) for r in rows] == [("i0", "high", "suggested"),
+                                                     ("i1", "moderate", "suggested"),
+                                                     ("i2", "low", "suggested")]
+                try:
+                    async with engine.begin() as conn:
+                        await conn.execute(text(
+                            "INSERT INTO fast_alerts (id, hazard, trigger_rule, radius_m, status, "
+                            "report_count, created_at, severity) VALUES ('g', 'flood', "
+                            "'display_only', 1000, 'active', 0, now(), 'bad')"))
+                    raise AssertionError("severity 'bad' was accepted")
+                except IntegrityError:
+                    pass
+            finally:
+                await engine.dispose()
+        asyncio.run(check())
     finally:
         drop_database(name)

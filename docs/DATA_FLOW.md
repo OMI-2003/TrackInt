@@ -64,12 +64,17 @@ low-priority noise after 6 h (decision `acknowledge` by `system`, reopenable).
 
 ## Report filter (approved 19 Nov 2026, on unless `SCREENING_ENABLED=false`)
 
-Right after categories are known (same transaction), `screening/service.py` checks every
-community report: word lists from `config/screening.yaml` after spelling clean-up (abuse,
-religion/caste/community/politics, rumour/threat phrases), nonsense (< 15 letters, gibberish), no
-hazard found, three yes/no questions to the category model, and sender history (2+ rejected in 30
-days). Any reason is added to the review task as `held_*` (priority unchanged, audit
-`event.held`); held reports never form an UNVERIFIED group and the fast-alert gate refuses them.
+Right after categories are known (same transaction, inside a savepoint), `screening/service.py`
+checks every community report: word lists from `config/screening.yaml` after spelling clean-up,
+nonsense (< 15 letters and digits, gibberish; never for a high-impact hazard), no hazard found,
+three yes/no questions to the category model, sender history (2+ rejected as fake/abusive in 30
+days, after the sender's last confirmed report), copies of held reports and copy campaigns (3+
+senders, 10 min). Two levels (20 Nov 2026): `held_*` reasons -> no UNVERIFIED group, the gate
+refuses it, never a witness; `flag_*` reasons -> shown like a clean report but never starts a
+push and never counts as a witness. Reasons carry the matched word (`held_abuse:chutiya`).
+Priority unchanged; audit `event.held`. If the filter itself fails, the report is held with
+`held_filter_error` and still reaches the queue. A moderator can release a held report
+(`/release`): its held reasons go (audited) and it joins or starts a group, no push.
 
 ## Show at once: UNVERIFIED groups (Part A, approved 19 Nov 2026, off unless `UNVERIFIED_DISPLAY_ENABLED=true`)
 

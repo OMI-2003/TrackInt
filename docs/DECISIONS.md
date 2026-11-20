@@ -291,6 +291,26 @@ rejected or blocked automatically. Switch `SCREENING_ENABLED` (default on).
   data**. Switched on only if better at both jobs on held-out test reports; the current model
   stays available to switch back.
 
+## Report filter fixes + HOLD / FLAG levels (approved by Omar 20 Nov 2026)
+
+Design: `docs/superpowers/specs/2026-11-20-filter-fixes-design.md`, after the final review of
+Part A + the filter.
+- Two levels: HOLD (not shown, never pushed, moderator decides) and FLAG (shown at once as
+  UNVERIFIED, never pushed on its own, "please check" in the queue with the matched word).
+- A1: religion / caste / community / party / election words alone only FLAG; together with a
+  blame or conflict word ("... ki wajah se", "because of", "साजिश") they HOLD; communal-violence
+  words (danga, sampradayik, love jihad...) always HOLD. Chain-message phrases ("please share",
+  "sabko bhejo") only flag; rumour phrases and threats hold.
+- B1: rejections carry a reason; only `fake` / `abusive` count toward sender history, and a
+  confirmed report from the same sender clears the earlier ones.
+- AI questions flag at one score and hold at a higher one; a report naming a high-impact hazard
+  is only flagged by the AI, never held.
+- Release action for held reports; held reports are never auto-closed (link spam still is);
+  copies of held reports and copy campaigns are held; a failing filter holds the report
+  (`held_filter_error`) instead of losing it.
+- Hindi texts of Part A approved by Omar (20 Nov). New since: incident default title
+  ("{hazard} near {place}") and the wild-animal-attack hazard name - Omar to check.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email not yet sent); IMD

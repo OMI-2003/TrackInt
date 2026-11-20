@@ -190,6 +190,8 @@ unverified:
                       hi: "CheqWorld मॉडरेटर द्वारा सत्यापित"}
     published: {en: "Published by CheqWorld moderators", hi: "CheqWorld मॉडरेटर ने प्रकाशित किया"}
     updated: {en: "Update: {text}", hi: "अपडेट: {text}"}
+    # cancelled / hidden: groups in these states answer 410 on the public page today; the texts
+    # are kept (Omar approved the Hindi) for the moderator view and a later "what happened" note.
     cancelled: {en: "Could not be confirmed", hi: "पुष्टि नहीं हो सकी"}
     hidden: {en: "No longer shown: not confirmed in time", hi: "अब नहीं दिखाया जा रहा: समय पर पुष्टि नहीं हुई"}
   gone_text: {en: "This alert is no longer shown.", hi: "यह अलर्ट अब नहीं दिखाया जा रहा है।"}
