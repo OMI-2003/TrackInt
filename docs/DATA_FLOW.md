@@ -69,7 +69,8 @@ checks every community report: word lists from `config/screening.yaml` after spe
 nonsense (< 15 letters and digits, gibberish; never for a high-impact hazard), no hazard found,
 three yes/no questions to the category model, sender history (2+ rejected as fake/abusive in 30
 days, after the sender's last confirmed report), copies of held reports and copy campaigns (3+
-senders, 10 min). Two levels (20 Nov 2026): `held_*` reasons -> no UNVERIFIED group, the gate
+senders in 10 min, only when the first report was held or flagged); a chain phrase with a
+disaster prediction is held as a rumour; dam-break reports never push on one report. Two levels (20 Nov 2026): `held_*` reasons -> no UNVERIFIED group, the gate
 refuses it, never a witness; `flag_*` reasons -> shown like a clean report but never starts a
 push and never counts as a witness. Reasons carry the matched word (`held_abuse:chutiya`).
 Priority unchanged; audit `event.held`. If the filter itself fails, the report is held with

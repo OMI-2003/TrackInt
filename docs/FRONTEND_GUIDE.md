@@ -423,8 +423,8 @@ religion / party word together with blame", `held_threat` "threat", `held_rumour
 phrase", `held_nonsense` "nonsense or too short", `held_no_hazard` "no hazard found",
 `held_model_abusive` / `held_model_violence` / `held_model_hate` "the AI is quite sure it is
 abusive / threatens violence / hateful", `held_sender_history` "2 of this sender's reports were
-rejected as fake or abusive", `held_copy` "copy of a held report", `held_campaign` "the same text
-from several people within minutes (forwarded message)", `held_filter_error` "the filter itself
+rejected as fake or abusive", `held_copy` "copy of a held report", `held_campaign` "a doubtful
+message forwarded by several people within minutes", `held_filter_error` "the filter itself
 failed - check by hand". Flagged: `flag_sensitive` "mentions a community, religion, party or
 election", `flag_chain` "chain-message words like please share", `flag_model_*` "the AI is
 unsure". `released_by_moderator` = a moderator released it from a hold.

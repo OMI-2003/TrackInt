@@ -86,7 +86,11 @@ async def copy_reasons(conn: Conn, cfg: ScreeningRules, *, raw_item_id: str,
                                              .join(rs, rs.c.raw_item_id == r.c.id))
         .where((e.c.id == duplicate_of) | (e.c.duplicate_of == duplicate_of),
                r.c.received_at >= since, r.c.id != raw_item_id))).scalars())
-    if me is not None and me not in others and len(others) + 1 >= cfg.campaign_copies:
+    # Omar 20 Nov 2026: only a forwarded message the filter already held or flagged is a
+    # campaign; copies of a clean report (real witnesses typing the same line) join quietly.
+    doubted = [x for x in root if x.startswith(("held_", "flag_"))]
+    if doubted and me is not None and me not in others \
+            and len(others) + 1 >= cfg.campaign_copies:
         out.append("held_campaign")
     return out
 

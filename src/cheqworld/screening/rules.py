@@ -144,7 +144,11 @@ def word_reasons(cfg, text: str) -> list[str]:
             why = _first_hit(cfg, "conflict", cleaned, original)
         found.append(f"held_sensitive:{who}+{why}" if why else f"flag_sensitive:{who}")
     if hit := _first_hit(cfg, "chain", cleaned, original):
-        found.append(f"flag_chain:{hit}")
+        if not any(r.startswith("held_rumour") for r in found) and \
+                (guess := _first_hit(cfg, "prediction", cleaned, original)):
+            found.append(f"held_rumour:{hit}+{guess}")   # forwarded disaster prediction
+        else:
+            found.append(f"flag_chain:{hit}")
     # Reason order: abuse, sensitive, threat, rumour, chain.
     order = ("held_abuse", "held_sensitive", "flag_sensitive", "held_threat", "held_rumour",
              "flag_chain")

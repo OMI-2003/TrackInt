@@ -308,8 +308,14 @@ Part A + the filter.
 - Release action for held reports; held reports are never auto-closed (link spam still is);
   copies of held reports and copy campaigns are held; a failing filter holds the report
   (`held_filter_error`) instead of losing it.
+- After the final review (Omar, 20 Nov): **dam break** is its own hazard type; one person's
+  dam-break report is shown as UNVERIFIED but never pushes alone (a second, separate person is
+  needed), and a chain message predicting a disaster ("sabko bhejo, kal Tehri dam tootega") is
+  held. **Copy campaigns** are held only when the first report was held or flagged; copies of a
+  clean report join its alert quietly. A community named together with a high AI hate/abuse
+  score is held even in a hazard report; blame counts only when it points at the group.
 - Hindi texts of Part A approved by Omar (20 Nov). New since: incident default title
-  ("{hazard} near {place}") and the wild-animal-attack hazard name - Omar to check.
+  ("{hazard} near {place}"), the wild-animal-attack and dam-break hazard names - Omar to check.
 
 ## Open items (need a decision or approval)
 

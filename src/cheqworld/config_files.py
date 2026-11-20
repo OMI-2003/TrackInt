@@ -207,7 +207,7 @@ class ScreeningConfigError(ValueError):
 
 
 SCREENING_LISTS = ("abuse", "always_hold", "identity", "conflict", "blame_after", "blame_before",
-                   "fillers", "threat", "rumour", "chain")
+                   "fillers", "threat", "rumour", "chain", "prediction")
 
 
 def _check_screening(data) -> None:

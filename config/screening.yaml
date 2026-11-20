@@ -112,7 +112,7 @@ lists:
     hinglish: [pakki khabar, pakka news, viral karo, sarkar chupa rahi, media nahi dikha raha,
                delete hone se pehle]
   # FLAG alone: chain-message phrases. Real warnings often end with "please share", so these
-  # only flag; a rumour phrase in the same report holds it anyway.
+  # only flag; a rumour phrase - or a `prediction` (Omar 20 Nov) - in the same report holds it.
   chain:
     en: [forward this, forward to all, forward to everyone, share this, please share,
          share maximum, spread this, share with everyone]
@@ -120,6 +120,15 @@ lists:
          शेयर करो]
     hinglish: [sabko bhejo, aage bhejo, forward karo, share karo, jyada se jyada share,
                zyada se zyada share]
+
+  # With a `chain` phrase -> HOLD (Omar 20 Nov 2026): a forwarded prediction of a disaster
+  # ("sabko bhejo, kal Tehri dam tootega") is the classic panic hoax.
+  prediction:
+    en: [is going to break, going to break, will break, may break, is going to burst, will burst,
+         will collapse, is going to collapse, will be flooded, will flood]
+    hi: [टूटेगा, टूट जाएगा, टूटने वाला, फटेगा, फट जाएगा, बह जाएगा, डूब जाएगा]
+    hinglish: [tootega, tutega, toot jayega, tut jayega, tootne wala, tutne wala, phatega, fatega,
+               phat jayega, beh jayega, bah jayega, doob jayega, dub jayega]
 
 # Hindi words that start like a listed word but are harmless (place names, everyday words).
 allow: [धर्मशाला, धर्मपुर, ठाकुरद्वारा, सालासर, सालाना, धर्मस्थल, धर्मार्थ, धर्मेंद्र]

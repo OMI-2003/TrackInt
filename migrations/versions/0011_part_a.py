@@ -63,7 +63,7 @@ def upgrade() -> None:
     op.execute(
         "UPDATE incidents SET severity_source = 'suggested', severity = CASE "
         "WHEN categories && ARRAY['landslide','flood','cloudburst','snow_avalanche','earthquake',"
-        "'fire','accident','medical_emergency','wildlife_attack'] THEN 'high' "
+        "'fire','accident','medical_emergency','wildlife_attack','dam_break'] THEN 'high' "
         "WHEN categories && ARRAY['heavy_rain','thunderstorm_lightning','road_blockage',"
         "'infrastructure_outage','crime','protest','fog'] THEN 'moderate' ELSE 'low' END "
         "WHERE severity IS NULL")

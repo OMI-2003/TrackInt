@@ -3,7 +3,7 @@
 # category's description. Each category is scored on its own (multi-label).
 # Wording matters a lot for zero-shot models; changes must be re-measured with
 # `cheqworld eval-categories` before use.
-version: 3   # 2 (19 Nov 2026): fog question (Part A); 3 (20 Nov 2026): wildlife attack
+version: 3   # 2 (19 Nov 2026): fog question (Part A); 3 (20 Nov 2026): wildlife attack, dam break
 template: "The report describes {}."
 descriptions:
   heavy_rain: heavy rain
@@ -20,5 +20,6 @@ descriptions:
   protest: a protest or strike
   infrastructure_outage: a power, water, phone or bridge failure
   medical_emergency: people injured, dead, missing or needing medical help
+  dam_break: a dam or barrage breaking or about to break   # added 20 Nov 2026; not yet re-measured
   wildlife_attack: a wild animal such as a bear, leopard or elephant attacking people   # added 20 Nov 2026; not yet re-measured
   fog: dense fog or very low visibility   # added 19 Nov 2026 (Part A); not yet re-measured

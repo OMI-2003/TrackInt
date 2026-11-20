@@ -159,7 +159,9 @@ async def _hazard(conn: Conn, settings: Settings, cfg: dict,
                   event: Event) -> tuple[str, str, list[str]] | None:
     found = {c.label: c for c in event.categories}
     scores = event.extra.get("category_model_scores") or {}
-    for hazard in cfg["single_report_types"]:
+    single = [] if any(h in found for h in cfg.get("no_single_report_with", [])) \
+        else cfg["single_report_types"]
+    for hazard in single:
         c = found.get(hazard)
         if c and c.method == "keyword_rules" \
                 and scores.get(hazard, 0.0) >= settings.category_model_threshold:

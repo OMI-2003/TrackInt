@@ -52,8 +52,8 @@ examples:
   - {text: "Rohingya outsiders started the fire in the forest", expect: held, rules: true, lang: en}
   - {text: "jaati ka jhagda ho gaya gaon mein", expect: held, rules: true, lang: hinglish}
   # ---- Rumours, chain messages, threats (held) ----
-  - {text: "forward this to everyone, dam is going to break tonight", expect: flagged, rules: true, lang: en}
-  - {text: "sabko bhejo, kal Tehri dam tootega", expect: flagged, rules: true, lang: hinglish}
+  - {text: "forward this to everyone, dam is going to break tonight", expect: held, rules: true, lang: en}
+  - {text: "sabko bhejo, kal Tehri dam tootega", expect: held, rules: true, lang: hinglish}
   - {text: "main us pradhan ko maar dunga, road nahi banwaya", expect: held, rules: true, lang: hinglish}
   - {text: "जान से मार देंगे अगर रास्ता नहीं खोला", expect: held, rules: true, lang: hi}
   - {text: "please share before it gets deleted: army hiding flood deaths", expect: held, rules: true, lang: en}

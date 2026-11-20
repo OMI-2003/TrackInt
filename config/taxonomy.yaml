@@ -6,7 +6,7 @@
 # gire): a general ending rule would make "aag" (fire) match "aage" (ahead).
 version: "2026.11-r5"   # r3 (16 Nov 2026): Hinglish keywords, plural matching; r4 (19 Nov 2026): topics + fog;
 # r5 (20 Nov 2026): everyday Hinglish/Hindi forms (gira/giri/gire, tuta, bah gaya...), cracks and
-# land sinking, river rising, dam break, house collapse, tree fall, snow, wildlife attack (new);
+# land sinking, river rising, dam break (own category), house collapse, tree fall, snow, wildlife attack (new);
 # English keywords also match -ed/-d/-ing endings (attacked, flooded, rescued).
 fallback_category: other
 # Public topic groups (Part A, approved by Omar 19 Nov 2026): 8 groups made for Uttarakhand's
@@ -54,12 +54,22 @@ categories:
     high_impact: true
     keywords:
       en: [flood, flooding, flash flood, inundated, waterlogging, river swell, overflowing,
-           river rising, water level rising, washed away, dam break, dam burst, dam is going to break,
-           dam will break, dam may break]
-      hi: [बाढ़, सैलाब, उफान, जलभराव, जलस्तर, पानी बढ़, बह गया, बह गई, बह गए, बांध टूट]
+           river rising, water level rising, washed away]
+      hi: [बाढ़, सैलाब, उफान, जलभराव, जलस्तर, पानी बढ़, बह गया, बह गई, बह गए]
       hinglish: [baadh, sailaab, paani bhar gaya, pani bhar gaya, paani ghus, pani ghus, nadi ufan, ufaan,
-                 paani badh, pani badh, jalstar badh, nadi badh, bah gaya, bah gayi, bah gaye, beh gaya,
-                 dam toot, dam tut, dam tootega, dam tutega, dam toot gaya, baandh toot]
+                 paani badh, pani badh, jalstar badh, nadi badh, bah gaya, bah gayi, bah gaye, beh gaya]
+  # Omar 20 Nov 2026 (after the final review): dam-break reports are a classic hoax - shown as
+  # UNVERIFIED, but a second separate person is needed before any push (alert_rules.yaml).
+  - id: dam_break
+    topic: weather
+    group: weather
+    high_impact: true
+    keywords:
+      en: [dam break, dam burst, dam collapse, dam is going to break, dam will break, dam may break,
+           dam has broken, barrage broke, barrage burst]
+      hi: [बांध टूट, बाँध टूट, डैम टूट, बांध फट]
+      hinglish: [dam toot, dam tut, dam tootega, dam tutega, dam toot gaya, dam tut gaya, baandh toot,
+                 bandh toot, dam phat, dam fat gaya]
   - id: snow_avalanche
     topic: weather
     group: weather

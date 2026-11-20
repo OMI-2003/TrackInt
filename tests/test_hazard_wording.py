@@ -33,7 +33,7 @@ def labels(text):
     ("BJP rally causing jam on Rajpur Road", "road_blockage"),
     ("Congress workers blocking highway near Dehradun", "road_blockage"),
     ("Sikh pilgrims stuck near Hemkund Sahib due to snow", "snow_avalanche"),
-    ("sabko bhejo, kal Tehri dam tootega", "flood"),
+    ("sabko bhejo, kal Tehri dam tootega", "dam_break"),
     ("Houses flooded after the rain", "flood"),
 ])
 def test_everyday_wording(text, label):

@@ -8,7 +8,9 @@ def test_fast_alert_rules_load(rules, taxonomy):
     fa = rules.fast_alerts
     assert rules.version == "2026.11-r4"
     assert fa["single_report_types"] == ["flood", "cloudburst", "landslide", "snow_avalanche"]
-    assert fa["two_report_types"] == ["fire", "accident", "medical_emergency", "earthquake"]
+    assert fa["two_report_types"] == ["fire", "accident", "medical_emergency", "earthquake",
+                                      "dam_break"]
+    assert fa["no_single_report_with"] == ["dam_break"]   # Omar 20 Nov: dam-break hoaxes
     assert fa["radius_m"] == {"single": 5000, "two": 10000}
     assert fa["max_gps_accuracy_m"] == 1000
     assert fa["second_report_radius_m"] == 5000
