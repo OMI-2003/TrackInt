@@ -1,8 +1,16 @@
 # CheqWorld backend – guide for the frontend team
 
-How to build the public app and the moderator console on top of the CheqWorld backend
-(Uttarakhand Safety Intelligence, MVP). Every example below is a real response captured from
-the backend on 16 Nov 2026 (long fields shortened with `…`).
+How to build the public app on top of the CheqWorld backend (Uttarakhand Safety Intelligence,
+MVP). Examples are real responses captured from the backend (16-20 Nov 2026; long fields
+shortened with `…`).
+
+**State on 20 Nov 2026:** everything in sections 3-5 works today. Section 7 lists what is coming
+next (accounts, community comments and confirmations, near-you push) and what is not in the
+MVP. The moderator and admin screens (section 4) are being built by the backend team (Part E);
+the section stays here as the API reference.
+
+**Start here (public app, in this order):** 3.3 alerts feed (map + list) → 3.3b alert page →
+3.1 send a report → 3.4 district risk → 3.5 nearby help → 3.7 route → 4.4 push sign-up.
 
 The full machine-readable reference is [`openapi.json`](openapi.json) (OpenAPI 3.1, import it
 into Postman, Insomnia or a client generator). While the backend runs, the same reference is
@@ -48,7 +56,10 @@ These come from the project's approved alert rules. They are not optional.
    "MOCK DATA - NOT A REAL ALERT." Never hide that prefix.
 7. **Credit the sources**: show `attribution` where data is displayed (e.g. "(c) OpenStreetMap
    contributors", "Source: National Disaster Management Authority (NDMA) SACHET").
-8. A report is **never** public until a moderator publishes it. After submitting, tell the user
+8. **A report can appear at once, marked UNVERIFIED** (when the backend owner has "show at once"
+   switched on, as in the demo): grouped per event, cleaned of phone numbers and links, location
+   rounded to ~1 km, no photos. Reports the filter holds (abuse, threats, rumours, community
+   blame, nonsense) appear only after a moderator decides. After submitting, tell the user
    exactly what the response `message` says.
 
 ---
@@ -153,9 +164,10 @@ see section 7).
   retracted incidents leave the feed.
 - `timing`: `PRE` (expected), `LIVE` (happening), `POST` (over).
 - `categories`: hazard types. Current list: `heavy_rain`, `thunderstorm_lightning`,
-  `cloudburst`, `flood`, `snow_avalanche`, `landslide`, `earthquake`, `fire`, `road_blockage`,
-  `accident`, `crime`, `protest`, `infrastructure_outage`, `medical_emergency`, `other`
-  (from `config/taxonomy.yaml`).
+  `cloudburst`, `flood`, `dam_break`, `snow_avalanche`, `fog`, `landslide`, `earthquake`, `fire`,
+  `road_blockage`, `accident`, `crime`, `protest`, `infrastructure_outage`, `wildlife_attack`,
+  `medical_emergency`, `other` (from `config/taxonomy.yaml`; English and Hindi names come with
+  `lang`).
 - `sources[].freshness`: `fresh`, `stale`, `unavailable` or `not_applicable`.
 
 `GET /v1/sources` returns the same `sources` list on its own (for a "data status" screen).
@@ -600,14 +612,25 @@ database is reachable and up to date, `503` otherwise). Use `/health/ready` for 
 - No public report photos in the MVP (privacy).
 - Moderator/admin screens are built by the backend team (Part E).
 
-## 7. Not available yet (MVP)
+## 7. Coming next, and not in the MVP
 
+**Coming next (backend, in this order; this guide is updated as each part lands):**
+
+| Part | What the app gets | Target |
+|---|---|---|
+| E. Moderator page | Built by the backend team (phone-first); nothing for the public app | ~24 Nov |
+| B. Accounts | Google and email login (Firebase Auth), "my reports", saved settings; reporting stays possible without login | ~25-26 Nov |
+| C. Community | Comments on an alert, "I can confirm" / "this is wrong" buttons (3 disputes send it back to the moderator); points for reporters later (Dec) | ~26-27 Nov |
+| D. Near you | Push to devices near an alert (not only per district); hazards along a route in the push | ~27 Nov |
+
+**Not in the MVP:**
 - **Push notifications** are built (section 4.4) and passed a live test (19 Nov 2026, Firebase
   project `cheqworld-dev`), but stay switched off until going online; keep polling
   `/v1/alerts` as well. Native app push needs the real app (V2).
 - **Translation** – none; text is shown as sent (Hindi/English).
-- **Video pictures** are not analysed (their sound is transcribed, see below).
-- No public map of raw reports: only published incidents and permitted official/satellite items.
+- **Video pictures** are not analysed (their sound is transcribed).
+- **Report photos are never public** in the MVP (privacy); only the cleaned words are.
+- **Uttarakhand only**: no Delhi-NCR data.
 
 Questions about the backend: contact the backend owner. When the API changes, this guide and
 `openapi.json` are updated together.
