@@ -118,6 +118,9 @@ async def run_forever(ctx: PipelineContext, *, worker_id: str | None = None,
     last_release = last_schedule = last_cleanup = float("-inf")
     log.info("Worker %s started (source polling %s)", worker_id,
              "on" if ctx.settings.scheduler_enabled else "off")
+    from cheqworld.screening.service import check_config
+    if ctx.settings.screening_enabled and (problem := check_config(ctx.settings.config_dir)):
+        log.error("Report filter config is broken - every report will be held: %s", problem)
     while not stop.is_set():
         if ctx.settings.scheduler_enabled and \
                 time.monotonic() - last_schedule >= ctx.settings.scheduler_tick_seconds:

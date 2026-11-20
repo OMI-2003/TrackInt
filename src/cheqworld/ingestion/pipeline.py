@@ -32,6 +32,7 @@ from cheqworld.ingestion.same_event import LINKABLE_SOURCES, find_possible_same_
 from cheqworld.ingestion.timing import classify_timing
 from cheqworld.schemas.common import Signal
 from cheqworld.schemas.records import Event, EventText, ProcessingInfo, RawItem, ReviewTask
+from cheqworld.screening.rules import FILTER_ERROR
 from cheqworld.screening.service import screen as screen_report
 
 log = logging.getLogger(__name__)
@@ -152,12 +153,19 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
 
     # Report filter (approved 19 Nov 2026): suspicious community reports are HELD for the
     # moderator - never shown at once, never pushed; the task keeps its priority.
+    # Fail safe (20 Nov 2026): if the filter itself fails (broken screening.yaml, a bug, a
+    # database error), the report is HELD and still reaches the moderator - never lost.
     held: list[str] = []
     if raw.source.type == SourceType.USER_REPORT:
-        held = await screen_report(
-            conn, s, load_screening(s.config_dir), raw_item_id=raw.id, text=analysis_text,
-            categories=[c.label for c in categories], fallback=ctx.taxonomy.fallback,
-            model=model)
+        try:
+            async with conn.begin_nested():   # a database error must not spoil the transaction
+                held = await screen_report(
+                    conn, s, load_screening(s.config_dir), raw_item_id=raw.id,
+                    text=analysis_text, categories=[c.label for c in categories],
+                    fallback=ctx.taxonomy.fallback, model=model)
+        except Exception:  # noqa: BLE001
+            log.exception("Report filter failed for raw item %s; report held", raw.id)
+            held = [FILTER_ERROR]
         if held:
             review.reasons = list(review.reasons) + [r for r in held if r not in review.reasons]
 

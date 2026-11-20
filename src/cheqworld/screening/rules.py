@@ -12,6 +12,7 @@ from cheqworld.classification.keywords import _en_pattern
 from cheqworld.core.text import nfc
 
 HELD_PREFIX = "held_"
+FILTER_ERROR = "held_filter_error"   # the filter itself failed: hold, never lose
 FLAG_PREFIX = "flag_"   # shown at once, but never pushed alone, never a witness (20 Nov 2026)
 LIST_REASONS = (("abuse", "held_abuse"), ("sensitive", "held_sensitive"),
                 ("rumour_threat", "held_rumour_threat"))

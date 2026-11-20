@@ -70,6 +70,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             status["revision"], app.state.expected_revision)
         except Exception as exc:  # noqa: BLE001 - start anyway; /health/ready reports the DB
             log.warning("PostgreSQL not reachable at startup: %s", exc.__class__.__name__)
+        from cheqworld.screening.service import check_config
+        if settings.screening_enabled and (problem := check_config(settings.config_dir)):
+            log.error("Report filter config is broken - every report will be held: %s", problem)
         # Source polling runs in the background worker (`cheqworld worker`), never in the API:
         # with several API processes every one would poll every provider.
         yield

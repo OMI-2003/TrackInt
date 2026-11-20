@@ -434,6 +434,21 @@ def model_checks(settings: Settings) -> list[Check]:
     ]
 
 
+def _filter_check(settings: Settings) -> Check:
+    """Report filter (approved 19 Nov 2026; config/screening.yaml). A broken word-list file is a
+    problem: every community report would be held as 'held_filter_error' (20 Nov 2026)."""
+    from cheqworld.screening.service import check_config
+
+    if not settings.screening_enabled:
+        return Check(INFO, "Report filter", "off (SCREENING_ENABLED)")
+    if problem := check_config(settings.config_dir):
+        return Check(FAIL, "Report filter",
+                     f"config/screening.yaml is broken - every report is held: {problem}")
+    return Check(INFO, "Report filter",
+                 "on - reports with abuse, sensitive topics, rumours, threats, nonsense or no "
+                 "hazard are held for the moderator")
+
+
 def settings_checks(settings: Settings) -> list[Check]:
     permitted = ", ".join(sorted(settings.permitted_source_ids)) or "none"
     out = [
@@ -447,11 +462,7 @@ def settings_checks(settings: Settings) -> list[Check]:
               "on - every usable report appears as UNVERIFIED until a moderator decides"
               if settings.unverified_display_enabled
               else "off (UNVERIFIED_DISPLAY_ENABLED)"),
-        # Report filter (approved 19 Nov 2026; config/screening.yaml).
-        Check(INFO, "Report filter",
-              "on - reports with abuse, sensitive topics, rumours, threats, nonsense or no "
-              "hazard are held for the moderator" if settings.screening_enabled
-              else "off (SCREENING_ENABLED)"),
+        _filter_check(settings),
     ]
     free_gb = shutil.disk_usage(settings.local_tools_dir if settings.local_tools_dir.exists()
                                 else PROJECT_ROOT).free / 1024**3

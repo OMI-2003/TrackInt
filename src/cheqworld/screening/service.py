@@ -8,6 +8,7 @@ yes/no questions to the same mDeBERTa model that names the hazard, and sender hi
 import asyncio
 import logging
 from datetime import timedelta
+from pathlib import Path
 
 from sqlalchemy import func, select
 
@@ -19,6 +20,18 @@ from cheqworld.db import tables as t
 from cheqworld.screening.rules import is_nonsense, word_reasons
 
 log = logging.getLogger(__name__)
+
+def check_config(config_dir: Path) -> str | None:
+    """None when config/screening.yaml loads; otherwise the problem in plain words (start-up
+    log and `demo check`). A broken file never loses reports: they are held instead."""
+    from cheqworld.config_files import load_screening
+
+    try:
+        load_screening(config_dir)
+    except Exception as exc:  # noqa: BLE001 - any problem is reported, never raised here
+        return f"{exc.__class__.__name__}: {exc}"
+    return None
+
 
 async def sender_rejections(conn: Conn, raw_item_id: str, days: int) -> int:
     """How many OTHER reports of the same (anonymous) sender were rejected in `days`."""

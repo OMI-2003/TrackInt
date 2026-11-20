@@ -196,12 +196,43 @@ class ScreeningRules:
     allow: frozenset[str] = frozenset()
 
 
+class ScreeningConfigError(ValueError):
+    """config/screening.yaml is missing something (the message names it)."""
+
+
+SCREENING_LISTS = ("abuse", "sensitive", "rumour_threat")
+
+
+def _check_screening(data) -> None:
+    if not isinstance(data, dict):
+        raise ScreeningConfigError("screening.yaml: not a mapping")
+    for key in ("version", "min_letters", "sender_history", "lists", "model_questions"):
+        if key not in data:
+            raise ScreeningConfigError(f"screening.yaml: missing '{key}'")
+    for key in ("count", "days"):
+        if key not in (data["sender_history"] or {}):
+            raise ScreeningConfigError(f"screening.yaml: missing 'sender_history.{key}'")
+    for name in SCREENING_LISTS:
+        langs = (data["lists"] or {}).get(name)
+        if not isinstance(langs, dict):
+            raise ScreeningConfigError(f"screening.yaml: missing list 'lists.{name}'")
+        for lang in ("en", "hi", "hinglish"):
+            if not isinstance(langs.get(lang), list):
+                raise ScreeningConfigError(f"screening.yaml: 'lists.{name}.{lang}' must be a list")
+    for name, q in (data["model_questions"] or {}).items():
+        if not isinstance(q, dict) or "question" not in q or "threshold" not in q:
+            raise ScreeningConfigError(
+                f"screening.yaml: 'model_questions.{name}' needs question and threshold")
+
+
 @lru_cache(maxsize=8)
 def load_screening(config_dir: Path) -> ScreeningRules:
-    """Cached: read once per process (restart the API and the worker after editing)."""
+    """Cached: read once per process (restart the API and the worker after editing). Raises
+    ScreeningConfigError naming what is missing."""
     from cheqworld.screening.rules import normalize
 
     data = load_yaml(config_dir / "screening.yaml")
+    _check_screening(data)
     lists = {
         name: {"en": tuple(normalize(w) for w in langs.get("en", [])),
                "hinglish": tuple(normalize(w) for w in langs.get("hinglish", [])),
