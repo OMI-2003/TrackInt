@@ -12,6 +12,7 @@ from cheqworld.classification.keywords import _en_pattern
 from cheqworld.core.text import nfc
 
 HELD_PREFIX = "held_"
+FLAG_PREFIX = "flag_"   # shown at once, but never pushed alone, never a witness (20 Nov 2026)
 LIST_REASONS = (("abuse", "held_abuse"), ("sensitive", "held_sensitive"),
                 ("rumour_threat", "held_rumour_threat"))
 
@@ -88,3 +89,12 @@ def is_nonsense(cfg, text: str) -> bool:
 
 def held_reasons(reasons: list[str]) -> list[str]:
     return [r for r in reasons if r.startswith(HELD_PREFIX)]
+
+
+def flag_reasons(reasons: list[str]) -> list[str]:
+    return [r for r in reasons if r.startswith(FLAG_PREFIX)]
+
+
+def filter_reasons(reasons: list[str]) -> list[str]:
+    """Every report-filter reason (held or flagged)."""
+    return [r for r in reasons if r.startswith((HELD_PREFIX, FLAG_PREFIX))]

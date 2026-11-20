@@ -89,6 +89,11 @@ fast_alerts:
     protest: {en: "Protest", hi: "धरना-प्रदर्शन"}
     other: {en: "Incident", hi: "घटना"}
   texts:
+    # Title of an incident created by a moderator who typed no title (20 Nov 2026): never the
+    # reporter's own words (they may hold phone numbers or names).
+    incident_title:
+      en: "{hazard_en} near {place}"
+      hi: "{place} के पास {hazard_hi}"
     alert_title:
       en: "UNVERIFIED: {hazard_en} reported near {place}"
       hi: "असत्यापित: {place} के पास {hazard_hi} की सूचना"

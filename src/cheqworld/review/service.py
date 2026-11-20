@@ -103,6 +103,17 @@ async def claim_task(conn: Conn, task_id: str, actor: Actor) -> ReviewTask:
     return repo.task_from(row)
 
 
+def default_title(rules: AlertRules, categories: list[str], place: str | None) -> str:
+    """System title when the moderator typed none (20 Nov 2026): hazard + place, never the
+    reporter's own words."""
+    from cheqworld.fast_alerts import messages
+
+    hazard = next((c for c in categories if c != "other"), categories[0] if categories
+                  else "other")
+    return messages.text(rules, "incident_title", "en", place=place or "Uttarakhand",
+                         **messages.hazard_names(rules, hazard))
+
+
 async def decide(
     conn: Conn,
     rules: AlertRules,
@@ -148,7 +159,8 @@ async def decide(
             # Phone-GPS reports name no place: use the nearest settlement (within 10 km).
             place_name = await nearest_place(conn, location, include_mock=event.is_mock)
         incident = Incident(
-            title=title or (event.text.cleaned[:120] or "Untitled incident"),
+            title=title or default_title(rules, final_categories,
+                                         place_name or event.location.district),
             summary=summary,
             # Part A: severity suggested by the rules unless the moderator chose one.
             severity=severity or suggest_for_report(rules, final_categories,

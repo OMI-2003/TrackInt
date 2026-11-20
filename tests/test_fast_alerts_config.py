@@ -20,7 +20,7 @@ def test_fast_alert_rules_load(rules, taxonomy):
     for label in fa["single_report_types"] + fa["two_report_types"]:
         assert taxonomy.is_high_impact(label), label
         assert set(fa["hazard_names"][label]) == {"en", "hi"}
-    assert set(fa["texts"]) == {"alert_title", "alert_body", "confirmed_title",
+    assert set(fa["texts"]) == {"incident_title", "alert_title", "alert_body", "confirmed_title",
                                 "confirmed_body", "cancelled_title", "cancelled_body",
                                 "feed_label", "feed_label_stale"}
     for key, text in fa["texts"].items():

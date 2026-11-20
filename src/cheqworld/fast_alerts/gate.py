@@ -33,7 +33,7 @@ from cheqworld.fast_alerts.places import UNKNOWN_SENDER, nearest_place, sender_k
 from cheqworld.intake import SPAM_LINKS_REASON
 from cheqworld.schemas.common import new_id
 from cheqworld.schemas.records import Event
-from cheqworld.screening.rules import held_reasons
+from cheqworld.screening.rules import flag_reasons, held_reasons
 
 log = logging.getLogger(__name__)
 
@@ -86,6 +86,8 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
         log.info("Fast alert %s: report %s joined (same event)", alert_id, event.id)
         return FastAlertResult(alert_id, False, "joined_group")
 
+    if flag_reasons(event.review.reasons):
+        return None  # flagged (20 Nov 2026): shown, may join an active alert, never starts a push
     found = await _hazard(conn, settings, cfg, event)
     if found is None:
         return None
@@ -194,7 +196,8 @@ async def district_lock(conn: Conn, district: str | None) -> None:
 
 def clean_witness(cfg: dict) -> list:
     """SQL conditions (events JOIN raw_items) for a report that may count as a witness: the
-    same checks the report itself had to pass, and not closed by the moderator."""
+    same checks the report itself had to pass, not held or flagged by the report filter, and
+    not closed by the moderator."""
     e, r = t.events, t.raw_items
     return [r.c.source_type == SourceType.USER_REPORT.value, e.c.duplicate_of.is_(None),
             e.c.timing_classification == EventTiming.LIVE.value,
@@ -202,7 +205,16 @@ def clean_witness(cfg: dict) -> list:
             e.c.location_accuracy_m <= cfg["max_gps_accuracy_m"],
             e.c.location_border_check == "inside",
             ~e.c.review_reasons.contains([SPAM_LINKS_REASON]),
-            func.coalesce(e.c.review_decision, "").notin_(["reject", "acknowledge"])]
+            func.coalesce(e.c.review_decision, "").notin_(["reject", "acknowledge"]),
+            no_filter_reason()]
+
+
+def no_filter_reason():
+    """SQL: the event has no report-filter reason (held_* or flag_*, 20 Nov 2026): such a report
+    is never a second witness. Matches reasons that START with the prefix (not e.g.
+    'fast_alert_held_back')."""
+    joined = func.concat(",", func.array_to_string(t.events.c.review_reasons, ","))
+    return ~(joined.like("%,held\\_%") | joined.like("%,flag\\_%"))
 
 
 async def people_count(conn: Conn, alert_id: str) -> int:

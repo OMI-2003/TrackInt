@@ -16,7 +16,6 @@ from cheqworld.auth import Actor
 from cheqworld.config_files import AlertRules
 from cheqworld.core import audit
 from cheqworld.core.enums import ACTIVE_STATES, EventTiming, LifecycleState, ReviewDecision
-from cheqworld.core.public_text import clean_public_text
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, repo
 from cheqworld.db import tables as t
@@ -24,6 +23,7 @@ from cheqworld.fast_alerts.followup import on_incident_published
 from cheqworld.fast_alerts.groups import public_counts
 from cheqworld.review import service
 from cheqworld.review.service import Conflict, NotFound
+from cheqworld.screening.rules import held_reasons
 
 OPEN = ("pending", "in_review", "needs_info")
 BASIS = ("saw_myself", "called_officials", "official_warning", "several_reports")
@@ -42,7 +42,8 @@ async def _members(conn: Conn, group_id: str) -> list[dict]:
     fe, e, rt, r = t.fast_alert_events, t.events, t.review_tasks, t.raw_items
     return [dict(x) for x in (await conn.execute(
         select(fe.c.event_id, fe.c.added_at, e.c.incident_id, e.c.review_decision,
-               e.c.text_cleaned, r.c.original_text, rt.c.id.label("task_id"),
+               e.c.text_cleaned, e.c.review_reasons.label("reasons"), r.c.original_text,
+               rt.c.id.label("task_id"),
                rt.c.status.label("task_status"))
         .join(e, e.c.id == fe.c.event_id).join(r, r.c.id == e.c.raw_item_id)
         .outerjoin(rt, rt.c.event_id == fe.c.event_id)
@@ -96,10 +97,14 @@ async def confirm_group(conn: Conn, rules: AlertRules, group_id: str, actor: Act
     if incident_id is None:
         if not open_members:
             raise Conflict("No open report left to confirm in this group.")
+        # Never start the incident from a held report (its words were stopped by the filter).
+        open_members.sort(key=lambda m: bool(held_reasons(m.get("reasons") or [])))
         first = open_members.pop(0)
         result = await service.decide(
             conn, rules, first["task_id"], actor, decision=ReviewDecision.CREATE_INCIDENT,
-            notes=note, incident_id=None, stance="supports", title=title,
+            notes=note, incident_id=None, stance="supports",
+            title=title or service.default_title(rules, [group["hazard"]],
+                                                 group["place_name"] or group["district"]),
             timing_override=timing, confirmed_categories=categories, location_override=None)
         incident_id = result["incident_id"]
     for m in open_members:
@@ -110,8 +115,9 @@ async def confirm_group(conn: Conn, rules: AlertRules, group_id: str, actor: Act
                              location_override=None)
 
     incident = await service.get_incident(conn, incident_id, lock=True)
-    words = summary or group["public_text"] or next(
-        (clean_public_text(m["text_cleaned"]) for m in members if m["text_cleaned"]), None)
+    # Moderator's summary first; the group's cleaned words only when not hidden; otherwise
+    # nothing (never a hidden, held or uncleaned text).
+    words = summary or (None if group["text_hidden"] else group["public_text"])
     await repo.update_incident(
         conn, incident_id, severity=severity or group["severity"] or incident.severity,
         severity_source="confirmed", summary=incident.summary or words,
