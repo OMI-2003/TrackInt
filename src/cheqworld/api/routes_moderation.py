@@ -92,6 +92,22 @@ async def event_sender(event_id: str, engine: DB, actor: Actor = AdminActor):
     return found
 
 
+@router.get("/reports/{report_id}/trace",
+            summary="Behind the scenes: what the backend did with a report (moderator)")
+async def report_trace(report_id: str, engine: DB, settings: SettingsDep, rules: Rules,
+                       actor: Actor = ModeratorActor):
+    """Each step with a result: saved, files read, language, timing, hazard type, place and
+    border check, report filter, duplicates / same event, severity, shown to the public, push.
+    `processing: true` while the report is still waiting for the background worker."""
+    from cheqworld.review.trace import build_trace
+
+    async with engine.connect() as conn:
+        found = await build_trace(conn, settings, rules, report_id)
+    if found is None:
+        raise HTTPException(404, "Report not found")
+    return found
+
+
 @router.get("/events/{event_id}/media/{index}", summary="Download original evidence (moderator)")
 async def get_media(event_id: str, index: int, engine: DB, settings: SettingsDep,
                     actor: Actor = ModeratorActor):

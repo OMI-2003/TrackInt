@@ -937,6 +937,55 @@
         }
       }
     },
+    "/v1/reports/{report_id}/trace": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Behind the scenes: what the backend did with a report (moderator)",
+        "description": "Each step with a result: saved, files read, language, timing, hazard type, place and\nborder check, report filter, duplicates / same event, severity, shown to the public, push.\n`processing: true` while the report is still waiting for the background worker.",
+        "operationId": "report_trace_v1_reports__report_id__trace_get",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Report Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/events/{event_id}/media/{index}": {
       "get": {
         "tags": [
