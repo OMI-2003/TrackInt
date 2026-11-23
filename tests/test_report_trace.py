@@ -105,3 +105,16 @@ def test_ai_agreement_wording(ug, monkeypatch):
     rid2 = report(ug, "Landslide near the bridge, debris", lat=30.9, lon=79.9, ip="10.0.0.9")
     detail = steps(ug, rid2)[0]["hazard"]["detail"]
     assert "AI not sure (0.40)" in detail and "AI agrees 0.40" not in detail
+
+
+def test_trace_speaks_plain_english(ug):
+    """Omar 23 Nov: the trace showed internal words ('script heuristic', 'timestamps: ...',
+    'group of 1 reports', UTC). It is shown to the team, so it must read plainly."""
+    rid = report(ug, "Landslide near the village, road blocked")
+    by_key, _ = steps(ug, rid)
+    assert "IST" in by_key["saved"]["detail"] and "UTC" not in by_key["saved"]["detail"]
+    assert by_key["language"]["detail"] == "English"
+    assert "the reporter chose 'happening now'" in by_key["timing"]["detail"]
+    assert "timestamps:" not in by_key["timing"]["detail"]
+    assert by_key["place"]["detail"].startswith("phone GPS")
+    assert "(1 report)" in by_key["shown"]["detail"]

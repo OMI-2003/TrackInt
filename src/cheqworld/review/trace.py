@@ -2,6 +2,7 @@
 what came out of each, built only from what is already stored (nothing is re-run or written).
 Moderators only: it shows internal details (filter words, exact place, AI scores)."""
 
+from datetime import timedelta, timezone
 from typing import Any
 
 from sqlalchemy import select
@@ -18,6 +19,28 @@ FILE_METHODS = {"ocr_tesseract": "photo text read (OCR, Hindi + English)",
                 "pdf_text": "PDF text read", "pdf_ocr": "scanned PDF read (OCR)",
                 "docx_text": "Word text read", "stt_whisper": "speech turned into text"}
 LANGUAGES = {"hi": "Hindi", "en": "English"}
+IST = timezone(timedelta(hours=5, minutes=30))
+TIMING_WORDS = {"LIVE": "happening now", "PRE": "expected", "POST": "over",
+                "UNCLEAR": "not clear"}
+PLACE_METHODS = {"submitted_gps": "phone GPS", "gazetteer": "place name in the text",
+                 "feed": "position from the source", "feed_area": "area from the source",
+                 "moderator": "set by a moderator", "none": "no place"}
+
+
+def _timing_reason(reasons: list[str]) -> str:
+    """The deciding reason in plain words (the first one is often a technical note)."""
+    for r in reasons:
+        if r.startswith("reporter selected "):
+            chosen = r.removeprefix("reporter selected ")
+            return f"the reporter chose '{TIMING_WORDS.get(chosen, chosen)}'"
+        if r.startswith("text cues only: "):
+            return "words in the text: " + r.removeprefix("text cues only: ")
+        if r.startswith("conflict"):
+            return "the reporter's choice and the dates disagree"
+    for r in reasons:
+        if not r.startswith("timestamps:"):
+            return r
+    return "dates sent with the report"
 FALLBACK = "other"
 
 
@@ -58,8 +81,8 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
         return None
     kinds = ", ".join(sorted({str(m.kind) for m in raw.media})) or str(raw.report_type)
     steps = [_step("saved", True, "Saved the original",
-                   f"{kinds}, received {raw.timestamps.received_at:%d %b %H:%M} UTC; kept "
-                   "unchanged as evidence")]
+                   f"{kinds}, received {raw.timestamps.received_at.astimezone(IST):%d %b %H:%M} "
+                   "IST; kept unchanged as evidence")]
     event_id = await repo.event_id_for_raw_item(conn, report_id)
     if event_id is None:
         return {"report_id": report_id, "event_id": None, "processing": True, "steps": steps}
@@ -69,12 +92,11 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
         steps.append(files)
     lang = ev.text.language or {}
     name = LANGUAGES.get(lang.get("code"), lang.get("code") or "unknown")
-    how = str(lang.get("method", "")).replace("_", " ")
-    steps.append(_step("language", None, "Language", f"{name} ({ev.text.script} script, {how})"))
+    steps.append(_step("language", None, "Language", name))
     timing = ev.timing
+    when = TIMING_WORDS.get(str(timing.classification), str(timing.classification))
     steps.append(_step("timing", str(timing.classification) != "UNCLEAR", "Timing",
-                       f"{timing.classification} ({timing.confidence} confidence)"
-                       + (f": {timing.reasons[0]}" if timing.reasons else "")))
+                       f"{when} - {_timing_reason(timing.reasons)}"))
 
     scores = ev.extra.get("category_model_scores") or {}
     found = [c for c in ev.categories if c.label != FALLBACK]
@@ -98,7 +120,7 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
     where = ", ".join(names + ([loc.district] if loc.district else [])) or "no place"
     steps.append(_step("place", {"inside": True, "outside": False}.get(loc.border_check),
                        "Place and border check",
-                       f"{loc.method.replace('_', ' ')}: {where}, {border}"
+                       f"{PLACE_METHODS.get(loc.method, loc.method)}: {where}, {border}"
                        + (f", GPS accuracy {loc.accuracy_m:g} m" if loc.accuracy_m else "")))
 
     held, flagged = held_reasons(ev.review.reasons), flag_reasons(ev.review.reasons)
@@ -133,7 +155,8 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
         state = {"confirmed": "confirmed by a moderator", "expired": "hidden after 6 h",
                  "cancelled": "rejected"}.get(group["status"], "on the map as UNVERIFIED")
         steps.append(_step("shown", group["status"] in ("active", "confirmed"),
-                           "Shown to the public", f"{state} (group of {reports} reports)"))
+                           "Shown to the public",
+                           f"{state} ({reports} report{'' if reports == 1 else 's'})"))
     elif held:
         steps.append(_step("shown", False, "Shown to the public",
                            "not shown: held for the moderator"))

@@ -147,3 +147,8 @@ def test_tapping_the_map_moves_one_report_marker(settings):
     """Omar 23 Nov: every tap added a new blue dot; the report place is one marker that moves."""
     text = page(settings, "/demo").text
     assert "if (pickMarker) pickMarker.remove()" in text and "pick.marker" not in text
+
+
+def test_behind_the_scenes_never_prints_null(settings):
+    """Omar 23 Nov: 'null' appeared under the steps (a null passed to replaceChildren)."""
+    assert "tr.processing ? el(" not in page(settings, "/demo").text

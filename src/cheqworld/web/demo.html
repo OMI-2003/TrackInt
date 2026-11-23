@@ -367,10 +367,11 @@ async function followTrace(reportId) {
       if (res.status === 401) { token = null; $("loginForm").hidden = false; toast("Login ended. Log in again."); return; }
       tr = await res.json();
     } catch (e) { return; }
-    $("steps").replaceChildren(...tr.steps.map((s) => el("li", null,
+    const rows = tr.steps.map((s) => el("li", null,
       el("span", { class: s.ok === true ? "yes" : s.ok === false ? "no" : "info" }, s.ok === true ? "✔" : s.ok === false ? "✖" : "•"),
-      el("span", null, el("span", { class: "t" }, s.title + ": "), s.detail))),
-      tr.processing ? el("li", null, el("span", { class: "info" }, "…"), "Still working…") : null);
+      el("span", null, el("span", { class: "t" }, s.title + ": "), s.detail)));
+    if (tr.processing) rows.push(el("li", null, el("span", { class: "info" }, "…"), "Still working…"));
+    $("steps").replaceChildren(...rows);
     if (!tr.processing) { loadAlerts(); return; }
     await new Promise((r) => setTimeout(r, 2000));
   }
