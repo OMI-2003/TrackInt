@@ -120,7 +120,7 @@ login and cannot be used to sign in.
 | Setting | Now | Meaning |
 |---|---|---|
 | `MOCK_MODE` | `true` | Sample data is shown. It must be `false` for real use, and then `load-samples` refuses to run. |
-| `SOURCES_USE_PERMITTED` | empty | Outside sources (SACHET, NASA, USGS) whose data may be **shown to the public** and counted in risk levels. They stay empty until permission is confirmed (NDMA email). Moderators still see everything. |
+| `SOURCES_USE_PERMITTED` | empty | Outside sources (SACHET, NASA, USGS) whose data may be **shown to the public** and counted in risk levels. They stay empty until permission is confirmed (NDMA email). Moderators still see everything. Exception (23 Nov 2026): Omar's demo Mac shows `nasa_firms,usgs_earthquakes,sachet` with `MOCK_MODE=false` for the internal team demo (DEMO_SCRIPT.md). |
 | `CORS_ORIGINS` | empty | Web address of the frontend app, once the frontend team gives it to us. |
 | `SCHEDULER_ENABLED` | `true` | The worker polls the outside feeds. |
 | `OCR_ENABLED`, `CATEGORY_MODEL_ENABLED`, `STT_ENABLED` | `true` | Photo reading, report type model, voice to text. |

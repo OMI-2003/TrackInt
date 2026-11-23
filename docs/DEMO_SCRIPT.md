@@ -3,6 +3,17 @@
 For Omar, showing the CheqWorld backend to the team (Part E, 26 Nov 2026). Every step uses a
 feature that is already built. Exact texts to type are in `code`.
 
+**Real data only (Omar, 23 Nov 2026).** The demo shows real NASA fires, USGS earthquakes and NDMA
+SACHET warnings, and no sample (MOCK) data. The app shows only what is happening now or expected
+(present and future); past data only helps prediction later. This Mac is set up for it in
+`Project-Code/.env` (internal demo only; public display waits for NDMA's reply to the email of
+23 Nov):
+```
+SOURCES_USE_PERMITTED=nasa_firms,usgs_earthquakes,sachet
+MOCK_MODE=false
+```
+The `.env` from before is in `Local-Tools/backups/env-before-real-data-20261123.bak`.
+
 ## Before the team arrives (5 minutes)
 
 1. **Raise the report limit for the demo.** One sender may send only 5 reports in 10 minutes
@@ -16,22 +27,51 @@ feature that is already built. Exact texts to type are in `code`.
    ```
    export UV_PROJECT_ENVIRONMENT=../Local-Tools/venv
    uv run cheqworld demo start          # database, routing, API, worker + health check
-   uv run cheqworld demo load-samples   # clearly marked MOCK reports and 2 incidents
    uv run cheqworld demo check          # every line OK; the "Pages" line has the links
    ```
+   Check two lines: "Sample (MOCK) data: none (real data only, MOCK_MODE=false)" and
+   "Outside sources shown to the public: nasa_firms, sachet, usgs_earthquakes".
+   Do **not** run `demo load-samples` (it is refused while `MOCK_MODE=false`).
 3. Open three browser tabs on **this Mac**. The backend listens only on this computer, so a phone
    cannot open it:
    - **Demo page:** http://127.0.0.1:8000/demo. Log in in the "Behind the scenes" box with your moderator login.
    - **Moderator page:** http://127.0.0.1:8000/moderator. Log in there too, in a narrow window, to show the phone layout.
    - **Health page:** http://127.0.0.1:8000/monitor
 4. Have the progress page ready: https://claude.ai/artifact/NcQ4hH8uUSHFZYffbJtDWg
+5. **Look at what is real today** (2 minutes): the public list on /demo, and the **Background**
+   tab on /moderator (newest NASA fires). Decide whether old test items should go first: e.g.
+   unpublish a test incident on its card, reject test reports with the reason "Other".
+
+## On a quiet day (likely in November)
+
+Real data is honest, so the public map may be almost empty. On 23 Nov there was **no current
+NDMA warning** (the last ones expired on 16 Nov), **no earthquake** in Uttarakhand, and 3-7
+satellite fires a day. Say it plainly: *"It is a quiet season. Nothing is invented: what you
+see is what the official feeds say right now."* Then show what the backend does with real items:
+
+- **NASA fires wait for a moderator.** A fire inside Uttarakhand is never shown as a fact by
+  itself (heat can come from a kiln or factory; decided 13 Nov). It sits in the **Background**
+  tab. Open one: "Behind the scenes" says *position from the source ..., position accuracy
+  375 m* and *not shown: waiting for a moderator*. Do not publish a fire you have not checked.
+- **Fires outside Uttarakhand** (farm fires in UP/Haryana) are kept but never shown:
+  "not shown: outside Uttarakhand".
+- **NDMA warnings** go straight to the map while they are valid, labelled "Official warning
+  issued by ... This is a warning, not confirmation of on-ground damage", and leave it when they
+  expire or are cancelled. They never need a moderator, so they are not in /moderator. Show the
+  stored ones in http://127.0.0.1:8000/docs (Authorize with your login first):
+  `GET /v1/events` with `source_id` = `sachet` lists them (Alert / Update chain, areas, expiry);
+  `GET /v1/reports/{report_id}/trace` with one item's `raw_item_id` gives *item from
+  Uttarakhand-SDMA ... over - the source's expiry time has passed* and *not shown: not current
+  or upcoming*.
+- If a real NDMA warning is current on the day, it is on the /demo map and list: open its page
+  (English and हिन्दी labels, source credit).
 
 ## The walk-through
 
 | # | Do this | What the team sees | What to say |
 |---|---|---|---|
-| 1 | Show the **progress page** | Flow chart, about 76% of the MVP (about 88% of the backend must-haves) | "This is the whole pipeline, from report to public alert." |
-| 2 | Show **/monitor** | Live feeds (NDMA, NASA, USGS, news) green, AI models on | "Real data sources, checked every few minutes, with health warnings." |
+| 1 | Show the **progress page** | Flow chart, about 80% of the MVP (about 90% of the backend must-haves) | "This is the whole pipeline, from report to public alert." |
+| 2 | Show **/monitor** | Live feeds (NDMA, NASA, USGS, news) green, AI models on | "Real data sources, checked every few minutes, with health warnings. No sample data in this demo." |
 | 3 | **/demo**: tap near Joshimath on the map, type `Landslide near Joshimath, Badrinath highway blocked`, Send | The message in English (Hindi with the हिन्दी button). Within seconds an UNVERIFIED pin appears. "Behind the scenes" ticks each step. | "Shown at once, marked UNVERIFIED, rounded to about 1 km. This is what the backend did, step by step." |
 | 4 | Tap a **different place** (e.g. near Gauchar), type `bc landslide aa gaya, road band, log fanse` | Trace: **held: abuse - 'bc'**; no pin | "Rude but real: held for the moderator, keeps its high priority, never shown or pushed." |
 | 5 | Type `Sikh pilgrims stuck near Hemkund Sahib due to snow` | Pin appears; trace: **flagged, please check - 'sikh'** | "Community words alone are shown but flagged; with blame they are held." |
@@ -42,16 +82,17 @@ feature that is already built. Exact texts to type are in `code`.
 | 10 | **/moderator**: the **Alerts** tab | One card per event, severity, people count, flags | "The moderator works from the phone: alerts first." |
 | 11 | Open the Joshimath card, then **Confirm**, choose `Seen it myself` | **/demo**: the pin turns Verified; the alert page timeline shows "Confirmed by a CheqWorld moderator" | "One tap with a reason: verified and published, fully audited." |
 | 12 | **Held** tab, report from step 4: **Release** | It appears on the map as UNVERIFIED | "The moderator decides; nothing is deleted." |
-| 13 | **Other** or **Background** tab | News and satellite items, tidied after 48 h | "Background sources are kept apart, so the queue stays clean." |
+| 13 | **Background** tab: open the newest **NASA fire** | Real fire, nearest district, "Behind the scenes": *not shown: waiting for a moderator* | "Real satellite data. A fire is never shown as fact until someone checks it; news and satellite items are kept apart and tidied after 48 h." |
 | 13b | **Confirmed** tab, Joshimath card: **Add update**, e.g. `One lane open again` | The alert page timeline on /demo shows "Update: One lane open again" | "Moderators keep the public informed after confirming." |
 | 14 | On any report: **Open** | Original words and files, machine-read text, exact map (moderators only), sender history, "Behind the scenes" | "Everything the moderator needs on one screen." |
 | 15 | **/demo**: District risk list; switch to **हिन्दी** | Risk per district with reasons; the whole page in Hindi | "Risk is explained, never 'safe'. English and Hindi everywhere." |
-| 16 | Optional, in http://127.0.0.1:8000/docs: `POST /v1/routes` with Dehradun to Rishikesh | Three routes, hazards within 2 km of each | "Route checks with hazards on the way, on free OpenStreetMap roads." |
+| 16 | Optional, in http://127.0.0.1:8000/docs: `POST /v1/routes` with Dehradun (30.3165, 78.0322) to Rishikesh (30.0869, 78.2676) | Routes with the known hazards within 2 km (often 0 on a quiet day) and the notice "No flag does NOT mean the route is safe" | "Route checks with hazards on the way, on free OpenStreetMap roads. The trip planner comes next." |
+| 17 | On a quiet day: the NDMA items in /docs (see "On a quiet day") | Real stored warnings, their chain and why they are no longer shown | "Official warnings go straight to the map while valid, and leave it when they expire." |
 
 **Notes:**
 - Reports from this laptop all come from **one sender** (the sender is recognised by internet
-  address). "Reported by 2 people" therefore cannot be shown live from one computer. Show it
-  with the sample data instead, which comes from different senders, or explain it.
+  address). "Reported by 2 people" therefore cannot be shown live from one computer, and there
+  is no sample data in this demo: explain it.
 - **Don't reject your rehearsal reports as "Fake" or "Abusive"**: two of those would hold every
   later report from this laptop (sender history). Reject them with "Other", or leave them.
 - **Don't use "Block sender"** on a report you sent yourself: it blocks this laptop for 7 days.
@@ -60,10 +101,8 @@ feature that is already built. Exact texts to type are in `code`.
 
 ## After the demo
 
-```
-uv run cheqworld demo remove-samples   # removes every MOCK record
-```
-
 Remove the two `REPORT_LIMIT_...` lines from `.env` again, then `demo stop` and `demo start`.
+The real-data lines stay (this Mac only). To go back to the old setup, copy
+`Local-Tools/backups/env-before-real-data-20261123.bak` over `.env` and restart.
 
 Reject the test reports you typed in the moderator page with the reason "other", or leave them. They are only on this Mac.

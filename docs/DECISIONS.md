@@ -330,9 +330,28 @@ lanes (a report never waits behind a poll), each poll has a 120 s limit, the AI 
 the worker starts, a database outage is logged once with growing waits, demo logs stay under
 5 MB, and news / satellite review items are closed automatically after 48 h (kept, reopenable).
 
+## Real data in the demo (Omar, 23 Nov 2026)
+
+Design: `docs/superpowers/specs/2026-11-23-real-data-demo-design.md`. The team demo shows only
+real NASA FIRMS, USGS and NDMA SACHET items: on the demo Mac `SOURCES_USE_PERMITTED=nasa_firms,
+usgs_earthquakes,sachet` and `MOCK_MODE=false`; samples removed (internal demo, not public).
+Option A: a quiet day is explained, not filled with expired warnings or samples.
+- **Present and future only.** The app shows calamities happening now (LIVE: handle and verify)
+  or expected (PRE: prediction for planning). Past data is only an input to prediction, and the
+  prediction model is used only in routing / the trip planner.
+- **A report is never verified because it matches an official or API item** (a warning is a
+  forecast, not proof). Duplicate checks, the model and the moderator decide. Step 3 will add a
+  hint ("matches an official warning for this area") that moves the report up the moderator
+  queue; automatic verification was rejected.
+- "Behind the scenes" now explains feed items too: why an official warning or satellite fire is
+  or is not public (waiting for a moderator, outside Uttarakhand, expired, replaced, not switched
+  on, sample data off), in plain words.
+- NDMA permission email sent by Omar on 23 Nov 2026 to controlroom@ndma.gov.in (public display,
+  push, terms). Follow up around 7 Dec if there is no reply.
+
 ## Open items (need a decision or approval)
 
-- Production-use and redistribution confirmation for SACHET (NDMA email not yet sent); IMD
+- Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD
   access (email request needed); USDMA, PWD, CWC have no API (skipped, no scraping); GSI
   reference data to identify.
 - Data retention periods and DPDP Act review for reporter data and media.

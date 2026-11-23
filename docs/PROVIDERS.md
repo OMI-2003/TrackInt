@@ -11,7 +11,7 @@ checked at each provider's approval gate.
 
 | Task | Source | Status in code | Needed before enabling | Cost (free-first) | Conditions |
 |---|---|---|---|---|---|
-| Official disaster warnings | **NDMA SACHET CAP** (Uttarakhand RSS feed) | Live-verified 12 Nov 2026; polled by the worker every 10 min since 16 Nov 2026; follows NDMA's integration guide (ETag / If-None-Match, 304, each CAP document downloaded once); Update/Cancel chains and warning areas handled | Written NDMA confirmation before any **public** display (email drafted, not yet sent) | No fee stated in project docs | Attribute NDMA; label as warning; client-only display for the MVP |
+| Official disaster warnings | **NDMA SACHET CAP** (Uttarakhand RSS feed) | Live-verified 12 Nov 2026; polled by the worker every 10 min since 16 Nov 2026; follows NDMA's integration guide (ETag / If-None-Match, 304, each CAP document downloaded once); Update/Cancel chains and warning areas handled | Written NDMA confirmation before any **public** display (email sent 23 Nov 2026 to controlroom@ndma.gov.in, waiting for the reply; follow up ~7 Dec) | No fee stated in project docs | Attribute NDMA; label as warning; client-only display for the MVP; shown on Omar's demo Mac only (internal team demo, 23 Nov) |
 | Weather warnings/forecasts | **IMD API** | Not implemented | Formal access request; terms, quota, permitted use | To confirm with IMD | Official source |
 | State advisories | **USDMA** | Not implemented | Approved data channel; no scraping without permission | — | Reuse terms unconfirmed |
 | Road closures | **Uttarakhand PWD** | Not implemented | Official channel and permission | — | Reuse terms unconfirmed |
