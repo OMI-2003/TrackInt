@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from cheqworld.alerts.service import feed_display_reason
 from cheqworld.alerts.severity import suggest_for_report
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules
@@ -42,6 +43,8 @@ def _timing_reason(reasons: list[str]) -> str:
             return r
     return "dates sent with the report"
 FALLBACK = "other"
+FEED_SHOWN = {"official_warning": "on the map as an official warning",
+              "satellite_detection": "on the map as a satellite detection (not ground-confirmed)"}
 
 
 def _step(key: str, ok: bool | None, title: str, detail: str) -> dict[str, Any]:
@@ -123,8 +126,13 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
                        f"{PLACE_METHODS.get(loc.method, loc.method)}: {where}, {border}"
                        + (f", GPS accuracy {loc.accuracy_m:g} m" if loc.accuracy_m else "")))
 
+    feed_kind = next((rule["kind"] for rule in rules.auto_display
+                      if rule["source_type"] == str(raw.source.type)), None)
     held, flagged = held_reasons(ev.review.reasons), flag_reasons(ev.review.reasons)
-    if not settings.screening_enabled:
+    if feed_kind is not None:
+        steps.append(_step("filter", None, "Report filter",
+                           "not used: only citizen reports are checked"))
+    elif not settings.screening_enabled:
         steps.append(_step("filter", None, "Report filter", "switched off"))
     elif held:
         steps.append(_step("filter", False, "Report filter",
@@ -146,6 +154,16 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
 
     level = suggest_for_report(rules, [c.label for c in ev.categories], ev.text.analysis_text)
     steps.append(_step("severity", None, "Severity", f"{level} (suggested by the rules)"))
+
+    if feed_kind is not None:   # official warning / satellite detection: the feed rules decide
+        reason = await feed_display_reason(conn, settings, rules, event_id)
+        steps.append(_step("shown", reason is None, "Shown to the public",
+                           FEED_SHOWN.get(feed_kind, "on the map") if reason is None
+                           else "not shown: " + reason))
+        steps.append(_step("push", False, "Push notification",
+                           "no push: only citizen-report alerts can push today"))
+        return {"report_id": report_id, "event_id": event_id, "processing": False,
+                "steps": steps}
 
     fa, fe = t.fast_alerts, t.fast_alert_events
     group = (await conn.execute(select(fa).join(fe, fe.c.fast_alert_id == fa.c.id)

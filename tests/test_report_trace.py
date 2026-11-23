@@ -5,6 +5,8 @@ import pytest
 from apiutil import MOD
 from fastapi.testclient import TestClient
 from test_fast_alert_gate import report
+from test_feed_part_a import ingest_items, official, sql
+from test_risk import satellite
 
 from cheqworld.main import create_app
 
@@ -118,3 +120,70 @@ def test_trace_speaks_plain_english(ug):
     assert "timestamps:" not in by_key["timing"]["detail"]
     assert by_key["place"]["detail"].startswith("phone GPS")
     assert "(1 report)" in by_key["shown"]["detail"]
+
+
+# ------------------------------------------------ feed items (Step 1 real data, Omar 23 Nov 2026)
+# An NDMA warning or a NASA fire is not a citizen report: the trace must say why it is or is not
+# on the public map, and must not talk about the report filter, pushes or "the reporter".
+
+@pytest.fixture
+def feeds(ug):
+    return ug.model_copy(update={"sources_use_permitted": "sachet,nasa_firms"})
+
+
+def feed_trace(s, raw):
+    ingest_items(s, [raw])
+    return steps(s, raw.id)[0]
+
+
+def test_official_warning_trace_is_shown(feeds):
+    st = feed_trace(feeds, official())
+    assert st["shown"]["ok"] is True and "official warning" in st["shown"]["detail"]
+    assert "only citizen reports" in st["filter"]["detail"]
+    assert st["push"]["detail"].startswith("no push") and "citizen" in st["push"]["detail"]
+    assert all("reporter" not in s["detail"] for s in st.values())
+
+
+def test_satellite_trace_is_shown_as_not_ground_confirmed(feeds):
+    st = feed_trace(feeds, satellite(30.5, 79.4))
+    assert st["shown"]["ok"] is True
+    assert "satellite detection (not ground-confirmed)" in st["shown"]["detail"]
+
+
+def test_feed_not_permitted_says_why(feeds):
+    off = feeds.model_copy(update={"sources_use_permitted": ""})
+    st = feed_trace(off, official())
+    assert st["shown"]["ok"] is False and "not switched on" in st["shown"]["detail"]
+
+
+def test_outside_satellite_trace_says_why(feeds):
+    st = feed_trace(feeds, satellite(28.5, 77.5))   # Meerut square: outside Uttarakhand
+    assert st["shown"]["ok"] is False
+    assert st["shown"]["detail"] == "not shown: outside Uttarakhand"
+
+
+def test_expired_warning_trace_says_why(feeds):
+    raw = official()
+    ingest_items(feeds, [raw])
+    sql(feeds, "update raw_items set expires_at = now() - interval '1 hour' where id = :i",
+        i=raw.id)
+    st = steps(feeds, raw.id)[0]
+    assert st["shown"]["ok"] is False and st["shown"]["detail"].startswith("not shown: expired")
+    assert "IST" in st["shown"]["detail"]
+
+
+def test_satellite_waiting_for_moderator_trace(feeds):
+    raw = satellite(30.5, 79.4)
+    ingest_items(feeds, [raw])
+    sql(feeds, "update events set review_required = true where raw_item_id = :i", i=raw.id)
+    st = steps(feeds, raw.id)[0]
+    assert st["shown"]["detail"] == "not shown: waiting for a moderator"
+
+
+def test_mock_feed_item_with_mock_mode_off_says_why(feeds):
+    off = feeds.model_copy(update={"mock_mode": False})
+    raw = official()
+    ingest_items(off, [raw])
+    sql(off, "update events set is_mock = true where raw_item_id = :i", i=raw.id)
+    st = steps(off, raw.id)[0]
+    assert st["shown"]["detail"] == "not shown: sample data is switched off (MOCK_MODE)"

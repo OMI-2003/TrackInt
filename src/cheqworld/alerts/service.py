@@ -13,7 +13,7 @@ from cheqworld.alerts.severity import LEVELS
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, SourceConfig, Taxonomy, load_taxonomy
 from cheqworld.core.enums import ACTIVE_STATES, EventTiming
-from cheqworld.core.timeutil import utcnow
+from cheqworld.core.timeutil import IST, utcnow
 from cheqworld.db import Conn, mock_clause, repo
 from cheqworld.db import tables as t
 from cheqworld.db.types import geog_point
@@ -49,6 +49,49 @@ def displayable_feed_filter(settings: Settings, rules: AlertRules):
             and_(r.c.expires_at.is_(None),
                  r.c.retrieved_at >= now - timedelta(hours=settings.live_window_hours))),
     )
+
+
+async def feed_display_reason(conn: Conn, settings: Settings, rules: AlertRules,
+                              event_id: str) -> str | None:
+    """Why a feed event (official warning, satellite detection) is NOT on the public map, in plain
+    words for "Behind the scenes" (Step 1, Omar 23 Nov 2026); None when it is shown.
+
+    `displayable_feed_filter` decides; this only names the first rule that failed, in a fixed
+    order, so the explanation can never disagree with what the public sees.
+    """
+    e, r, c = t.events, t.raw_items, t.cap_messages
+    shown = displayable_feed_filter(settings, rules).label("shown")
+    row = (await conn.execute(
+        select(shown, e.c.is_mock, e.c.location_quality, e.c.review_required,
+               e.c.timing_classification, e.c.duplicate_of, r.c.id.label("raw_id"), r.c.source_id,
+               r.c.expires_at, r.c.retrieved_at)
+        .select_from(e.join(r, r.c.id == e.c.raw_item_id)).where(e.c.id == event_id))).first()
+    if row is None or row.shown:
+        return None
+    if row.is_mock and not settings.mock_mode:
+        return "sample data is switched off (MOCK_MODE)"
+    if not row.is_mock and row.source_id not in settings.permitted_source_ids:
+        return "showing this source is not switched on (SOURCES_USE_PERMITTED)"
+    if row.location_quality == "outside_coverage":
+        return "outside Uttarakhand"
+    if row.review_required:
+        return "waiting for a moderator"
+    if row.timing_classification not in (EventTiming.PRE.value, EventTiming.LIVE.value):
+        return "not current or upcoming"
+    cap = (await conn.execute(select(c.c.superseded_by, c.c.withdrawn, c.c.msg_type)
+                              .where(c.c.raw_item_id == row.raw_id))).first()
+    if cap is not None and (cap.superseded_by is not None or cap.withdrawn
+                            or cap.msg_type not in ("Alert", "Update")):
+        return "replaced or cancelled by a newer official message"
+    if cap is None and row.duplicate_of is not None:
+        return "a copy of an earlier item"
+    now = utcnow()
+    if row.expires_at is not None and row.expires_at <= now:
+        return f"expired {row.expires_at.astimezone(IST):%d %b %H:%M} IST"
+    if row.expires_at is None and \
+            row.retrieved_at < now - timedelta(hours=settings.live_window_hours):
+        return f"older than {settings.live_window_hours:g} h"
+    return "not shown by the display rules"
 
 
 async def warnings_covering(conn: Conn, lat: float, lon: float) -> list[str]:
