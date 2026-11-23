@@ -187,3 +187,52 @@ def test_mock_prefix_kept_in_hindi(ug):
                                     {"topic": "space"}, {"lat": "30.1"}])
 def test_bad_parameters_refused(ug, params):
     assert get(ug, **params).status_code == 422
+
+
+# ------------------------------------- real data in the demo (Step 1, Omar 23 Nov 2026)
+# The demo Mac switches on SACHET / FIRMS / USGS display. These pin what must never reach the
+# public feed or alert page, whatever is stored: items waiting for review, expired warnings,
+# and sample data once MOCK_MODE is off.
+
+def alert_page(s, alert_id, **params):
+    with TestClient(create_app(s)) as client:
+        return client.get(f"/v1/alerts/{alert_id}", params=params)
+
+
+def shown_id(s, kind):
+    [eid] = [a["id"] for a in items(s) if a["kind"] == kind]
+    return eid
+
+
+def test_feed_item_needing_review_is_not_public(ug):
+    ingest_items(ug, [satellite(30.5, 79.4)])
+    eid = shown_id(ug, "satellite_detection")
+    sql(ug, "UPDATE events SET review_required = true WHERE id = :i", i=eid)
+    assert by_kind(items(ug), "satellite_detection") == []
+    assert alert_page(ug, eid).status_code in (404, 410)
+
+
+def test_expired_official_warning_is_not_public(ug):
+    ingest_items(ug, [official()])
+    eid = shown_id(ug, "official_warning")
+    sql(ug, "UPDATE raw_items SET expires_at = now() - interval '1 hour' "
+            "WHERE id = (SELECT raw_item_id FROM events WHERE id = :i)", i=eid)
+    assert by_kind(items(ug), "official_warning") == []
+    assert alert_page(ug, eid).status_code in (404, 410)
+
+
+def test_mock_feed_item_hidden_without_mock_mode(ug):
+    off = ug.model_copy(update={"mock_mode": False})
+    ingest_items(off, [official()])
+    eid = shown_id(off, "official_warning")
+    sql(off, "UPDATE events SET is_mock = true WHERE id = :i", i=eid)
+    assert by_kind(items(off), "official_warning") == []
+    assert alert_page(off, eid).status_code in (404, 410)
+
+
+def test_official_warning_hindi_label(ug):
+    ingest_items(ug, [official()])
+    eid = shown_id(ug, "official_warning")
+    body = alert_page(ug, eid, lang="hi").json()
+    assert "सरकारी चेतावनी" in body["label"]
+    assert "सरकारी चेतावनी" in by_kind(items(ug, lang="hi"), "official_warning")[0]["label"]
