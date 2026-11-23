@@ -210,7 +210,7 @@ $("topic").addEventListener("change", () => loadAlerts());
 // ------------------------------------------------------------------------------ map + list
 const SEV_COLOR = { critical: "#C8262D", high: "#D2691E", moderate: "#B8860B", low: "#5B6573" };
 const BAND_COLOR = { green: "#0C7A4F", yellow: "#C9A400", orange: "#D2691E", red: "#C8262D" };
-let map = null, layer = null, pick = null, openId = null;
+let map = null, layer = null, pick = null, pickMarker = null, openId = null;
 function initMap() {
   if (!window.L) { $("map").textContent = "The map could not load (no internet?). The list still works."; return; }
   map = L.map("map").setView([30.1, 79.2], 8);
@@ -222,9 +222,10 @@ function initMap() {
 function setPlace(lat, lon, acc, msg) {
   pick = { lat, lon, acc };
   $("where").textContent = lat.toFixed(4) + ", " + lon.toFixed(4) + (acc ? " (±" + Math.round(acc) + " m)" : "");
-  if (map) {
-    if (pick.marker) pick.marker.remove();
-    pick.marker = L.circleMarker([lat, lon], { radius: 7, color: "#1D5FD1", fillOpacity: .8 }).addTo(map);
+  if (map) {   // one blue dot = where the next report will be sent from; it moves on each tap
+    if (pickMarker) pickMarker.remove();
+    pickMarker = L.circleMarker([lat, lon], { radius: 7, color: "#1D5FD1", fillOpacity: .8 })
+      .bindTooltip(el("span", null, "Your report will be sent from here")).addTo(map);
   }
   if (msg) toast(msg);
 }

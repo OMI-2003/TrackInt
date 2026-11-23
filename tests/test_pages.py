@@ -141,3 +141,9 @@ def test_confirmed_groups_can_be_listed(fa):
         rows = client.get("/v1/review/unverified", params={"status": "confirmed"},
                           headers=MOD).json()
     assert [r["id"] for r in rows] == [g["id"]] and rows[0]["incident_id"]
+
+
+def test_tapping_the_map_moves_one_report_marker(settings):
+    """Omar 23 Nov: every tap added a new blue dot; the report place is one marker that moves."""
+    text = page(settings, "/demo").text
+    assert "if (pickMarker) pickMarker.remove()" in text and "pick.marker" not in text
