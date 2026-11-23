@@ -7,8 +7,8 @@ from typing import Any
 
 from sqlalchemy import select
 
-from cheqworld.alerts.service import feed_display_reason
-from cheqworld.alerts.severity import suggest_for_report
+from cheqworld.alerts.service import feed_display_reason, review_state_words
+from cheqworld.alerts.severity import for_cap, for_satellite, suggest_for_report
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules
 from cheqworld.db import Conn, repo
@@ -92,7 +92,8 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
         return None
     feed_kind = next((rule["kind"] for rule in rules.auto_display
                       if rule["source_type"] == str(raw.source.type)), None)
-    kinds = (f"item from {raw.source.name}" if feed_kind is not None else
+    is_feed = str(raw.source.type) != "user_report"   # any outside source, not only auto-display
+    kinds = (f"item from {raw.source.name}" if is_feed else
              ", ".join(sorted({str(m.kind) for m in raw.media})) or str(raw.report_type))
     steps = [_step("saved", True, "Saved the original",
                    f"{kinds}, received {raw.timestamps.received_at.astimezone(IST):%d %b %H:%M} "
@@ -110,7 +111,7 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
     timing = ev.timing
     when = TIMING_WORDS.get(str(timing.classification), str(timing.classification))
     steps.append(_step("timing", str(timing.classification) != "UNCLEAR", "Timing",
-                       f"{when} - {_timing_reason(timing.reasons, feed_kind is not None)}"))
+                       f"{when} - {_timing_reason(timing.reasons, is_feed)}"))
 
     scores = ev.extra.get("category_model_scores") or {}
     found = [c for c in ev.categories if c.label != FALLBACK]
@@ -135,11 +136,11 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
     steps.append(_step("place", {"inside": True, "outside": False}.get(loc.border_check),
                        "Place and border check",
                        f"{PLACE_METHODS.get(loc.method, loc.method)}: {where}, {border}"
-                       + (f", {'position' if feed_kind else 'GPS'} accuracy {loc.accuracy_m:g} m"
+                       + (f", {'position' if is_feed else 'GPS'} accuracy {loc.accuracy_m:g} m"
                           if loc.accuracy_m else "")))
 
     held, flagged = held_reasons(ev.review.reasons), flag_reasons(ev.review.reasons)
-    if feed_kind is not None:
+    if is_feed:
         steps.append(_step("filter", None, "Report filter",
                            "not used: only citizen reports are checked"))
     elif not settings.screening_enabled:
@@ -162,14 +163,26 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
         dup = "a new event"
     steps.append(_step("duplicate", None, "Duplicates and same event", dup))
 
-    level = suggest_for_report(rules, [c.label for c in ev.categories], ev.text.analysis_text)
+    if feed_kind == "official_warning":   # the same level the public card shows (alerts/items.py)
+        level = for_cap(rules, ev.extra.get("severity"))
+    elif feed_kind is not None:
+        level = for_satellite(rules)
+    else:
+        level = suggest_for_report(rules, [c.label for c in ev.categories], ev.text.analysis_text)
     steps.append(_step("severity", None, "Severity", f"{level} (suggested by the rules)"))
 
     if feed_kind is not None:   # official warning / satellite detection: the feed rules decide
         reason = await feed_display_reason(conn, settings, rules, event_id)
         steps.append(_step("shown", reason is None, "Shown to the public",
                            FEED_SHOWN.get(feed_kind, "on the map") if reason is None
-                           else "not shown: " + reason))
+                           else reason))
+    elif is_feed:   # earthquakes, news: public only through a moderator's published incident
+        steps.append(_step("shown", False, "Shown to the public",
+                           review_state_words(rules, ev.review.decision and str(ev.review.decision),
+                                              ev.review.decided_by)
+                           or f"not shown on its own: {raw.source.name} items reach the public "
+                              "only through a moderator's published incident"))
+    if is_feed:
         steps.append(_step("push", False, "Push notification",
                            "no push: only citizen-report alerts can push today"))
         return {"report_id": report_id, "event_id": event_id, "processing": False,

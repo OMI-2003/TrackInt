@@ -55,9 +55,13 @@ see is what the official feeds say right now."* Then show what the backend does 
   375 m* and *not shown: waiting for a moderator*. Do not publish a fire you have not checked.
 - **Fires outside Uttarakhand** (farm fires in UP/Haryana) are kept but never shown:
   "not shown: outside Uttarakhand".
+- **Earthquakes (USGS) never appear as pins by themselves.** A moderator checks each one; it
+  reaches the public only as a published incident (it does count in the district risk list).
+  Do not promise a quake pin on the map.
 - **NDMA warnings** go straight to the map while they are valid, labelled "Official warning
   issued by ... This is a warning, not confirmation of on-ground damage", and leave it when they
-  expire or are cancelled. They never need a moderator, so they are not in /moderator. Show the
+  expire or are cancelled. They normally need no moderator (only an unclear one, e.g. with no
+  usable area or time, gets a review task), so they are usually not in /moderator. Show the
   stored ones in http://127.0.0.1:8000/docs (Authorize with your login first):
   `GET /v1/events` with `source_id` = `sachet` lists them (Alert / Update chain, areas, expiry);
   `GET /v1/reports/{report_id}/trace` with one item's `raw_item_id` gives *item from

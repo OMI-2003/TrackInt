@@ -28,7 +28,7 @@ sources:
     reference: https://sachet.ndma.gov.in/CapFeed
     # Uttarakhand feed: https://sachet.ndma.gov.in/cap_public_website/rss/rss_uttarakhand.xml (RSS -> FetchXMLFile?identifier=...).
     # NDMA "CAP XML Feed Integration Guide for Agencies": ETag / If-None-Match and 304 handling are mandatory (implemented).
-    pending: Polling on since 16 Nov 2026 (client-only display). Before any public display - written NDMA confirmation of production polling, retention and redistribution (email not yet sent).
+    pending: Polling on since 16 Nov 2026 (client-only display). Before any public display - written NDMA confirmation of production polling, retention and redistribution (email sent to NDMA on 23 Nov 2026, waiting for the reply).
 
   - id: imd
     name: India Meteorological Department API

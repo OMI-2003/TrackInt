@@ -94,7 +94,8 @@ def test_source_notes_current(registry):
     """Notes the frontend shows must describe today's status (fixed 18 Nov 2026)."""
     stale = {"osm_geofabrik": "Approval to download",
              "usgs_earthquakes": "Approval for the first live fetch",
-             "nasa_firms": "until real state borders"}
+             "nasa_firms": "until real state borders",
+             "sachet": "email not yet sent"}   # sent by Omar on 23 Nov 2026
     for source_id, old in stale.items():
         assert old not in (registry[source_id].pending or ""), source_id
 

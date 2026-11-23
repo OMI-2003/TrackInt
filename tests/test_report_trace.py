@@ -6,7 +6,7 @@ from apiutil import MOD
 from fastapi.testclient import TestClient
 from test_fast_alert_gate import report
 from test_feed_part_a import ingest_items, official, sql
-from test_risk import satellite
+from test_risk import NOW, satellite, usgs_quake
 
 from cheqworld.main import create_app
 
@@ -206,3 +206,57 @@ def test_feed_trace_speaks_plain_english(feeds):
 def test_several_languages_word():
     from cheqworld.review.trace import LANGUAGES
     assert LANGUAGES["mul"] == "several languages"
+
+
+
+# ------------------------------------------------ final review fixes (23 Nov 2026)
+
+def decided_fire(s, **values):
+    raw = satellite(30.5, 79.4)
+    ingest_items(s, [raw])
+    sets = ", ".join(f"{k} = :{k}" for k in values)
+    sql(s, f"update events set review_required = true, {sets} where raw_item_id = :i",
+        i=raw.id, **values)
+    return steps(s, raw.id)[0]["shown"]
+
+
+def test_rejected_fire_is_not_waiting(feeds):
+    shown = decided_fire(feeds, review_decision="reject", review_decided_by="omar")
+    assert shown["detail"] == "not shown: rejected by a moderator"
+
+
+def test_tidied_fire_is_not_waiting(feeds):
+    shown = decided_fire(feeds, review_decision="acknowledge", review_decided_by="system")
+    assert shown["detail"] == "not shown: closed after 48 h without a decision"
+
+
+def test_moderator_acknowledged_fire(feeds):
+    shown = decided_fire(feeds, review_decision="acknowledge", review_decided_by="omar")
+    assert shown["detail"] == "not shown: a moderator marked it as seen"
+
+
+def test_fire_made_into_incident(feeds):
+    shown = decided_fire(feeds, review_decision="create_incident", review_decided_by="omar")
+    assert shown["detail"] == ("not shown on its own: a moderator made it part of an incident "
+                               "(the incident is what the public sees)")
+
+
+def test_earthquake_trace_uses_feed_words(feeds):
+    from cheqworld.connectors.usgs import parse_usgs
+    [raw] = parse_usgs({"features": [usgs_quake(4.6, 78.55, 30.5, "us9")]}, NOW, is_mock=False)
+    st = feed_trace(feeds, raw)
+    assert st["saved"]["detail"].startswith("item from ")
+    assert st["filter"]["detail"] == "not used: only citizen reports are checked"
+    assert st["shown"]["detail"].startswith("not shown on its own: ")
+    assert "published incident" in st["shown"]["detail"]
+    assert "no usable place or time" not in st["shown"]["detail"]
+    assert st["push"]["detail"] == "no push: only citizen-report alerts can push today"
+    assert "GPS" not in st["place"]["detail"]
+
+
+def test_feed_severity_matches_the_public_card(feeds):
+    from cheqworld.alerts.severity import for_satellite
+    from cheqworld.config_files import load_alert_rules
+    rules = load_alert_rules(feeds.config_dir)
+    st = feed_trace(feeds, satellite(30.5, 79.4))
+    assert st["severity"]["detail"].startswith(for_satellite(rules) + " ")

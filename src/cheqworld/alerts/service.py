@@ -51,31 +51,71 @@ def displayable_feed_filter(settings: Settings, rules: AlertRules):
     )
 
 
+INCIDENT_DECISIONS = ("create_incident", "link_to_incident")
+
+
+def review_state_words(rules: AlertRules, decision: str | None,
+                       decided_by: str | None) -> str | None:
+    """A moderator task's outcome as the end of "not shown..." in "Behind the scenes" (final
+    review 23 Nov 2026: a decided fire must not read "waiting for a moderator"). None = undecided.
+    """
+    if decision is None:
+        return None
+    if decision in INCIDENT_DECISIONS:
+        return ("not shown on its own: a moderator made it part of an incident "
+                "(the incident is what the public sees)")
+    if decision == "reject":
+        return "not shown: rejected by a moderator"
+    if decision == "acknowledge" and decided_by == "system":
+        hours = float(rules.review_queue["background_close_after_hours"])
+        return f"not shown: closed after {hours:g} h without a decision"
+    if decision == "acknowledge":
+        return "not shown: a moderator marked it as seen"
+    return f"not shown: moderator decision '{decision.replace('_', ' ')}'"
+
+
 async def feed_display_reason(conn: Conn, settings: Settings, rules: AlertRules,
                               event_id: str) -> str | None:
-    """Why a feed event (official warning, satellite detection) is NOT on the public map, in plain
-    words for "Behind the scenes" (Step 1, Omar 23 Nov 2026); None when it is shown.
+    """Why a feed event (official warning, satellite detection) is NOT on the public map, as the
+    full "not shown..." sentence for "Behind the scenes" (Step 1, Omar 23 Nov 2026); None when
+    it is shown.
 
     `displayable_feed_filter` decides; this only names the first rule that failed, in a fixed
     order, so the explanation can never disagree with what the public sees.
     """
-    e, r, c = t.events, t.raw_items, t.cap_messages
+    e, r = t.events, t.raw_items
     shown = displayable_feed_filter(settings, rules).label("shown")
     row = (await conn.execute(
         select(shown, e.c.is_mock, e.c.location_quality, e.c.review_required,
-               e.c.timing_classification, e.c.duplicate_of, r.c.id.label("raw_id"), r.c.source_id,
-               r.c.expires_at, r.c.retrieved_at)
+               e.c.review_decision, e.c.review_decided_by, e.c.timing_classification,
+               e.c.duplicate_of, r.c.id.label("raw_id"), r.c.source_id, r.c.expires_at,
+               r.c.retrieved_at)
         .select_from(e.join(r, r.c.id == e.c.raw_item_id)).where(e.c.id == event_id))).first()
     if row is None or row.shown:
         return None
+    words = _feed_reason(settings, row)
+    if words is None and row.review_required:
+        return review_state_words(rules, row.review_decision, row.review_decided_by) \
+            or "not shown: waiting for a moderator"
+    if words is None:
+        words = await _late_feed_reason(conn, settings, row)
+    return "not shown: " + words
+
+
+def _feed_reason(settings: Settings, row) -> str | None:
+    """The reasons checked before the moderator step (order fixed, see feed_display_reason)."""
     if row.is_mock and not settings.mock_mode:
         return "sample data is switched off (MOCK_MODE)"
     if not row.is_mock and row.source_id not in settings.permitted_source_ids:
         return "showing this source is not switched on (SOURCES_USE_PERMITTED)"
     if row.location_quality == "outside_coverage":
         return "outside Uttarakhand"
-    if row.review_required:
-        return "waiting for a moderator"
+    return None
+
+
+async def _late_feed_reason(conn: Conn, settings: Settings, row) -> str:
+    """The reasons checked after the moderator step: timing, CAP chain, copies, age."""
+    c = t.cap_messages
     if row.timing_classification not in (EventTiming.PRE.value, EventTiming.LIVE.value):
         return "not current or upcoming"
     cap = (await conn.execute(select(c.c.superseded_by, c.c.withdrawn, c.c.msg_type)
