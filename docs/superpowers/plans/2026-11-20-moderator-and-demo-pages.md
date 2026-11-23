@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Two built-in pages - `/moderator` (Omar's phone-first moderation screen) and `/demo` (public map, report form, alert page, Hindi/English, "Behind the scenes") - plus two small read-only endpoints, so the team can see every built backend feature on screen by Wed 25 Nov.
+**Goal:** Fix four measured problems that would spoil a live demo (Task 0, approved 23 Nov), then two built-in pages - `/moderator` (Omar's phone-first moderation screen) and `/demo` (public map, report form, alert page, Hindi/English, "Behind the scenes") - plus two small read-only endpoints, so the team can see every built backend feature on screen by Thu 26 Nov.
 
 **Architecture:** Static HTML + plain JavaScript files served by FastAPI routes, exactly like `/monitor` (`routes_monitor_page.py` + `monitoring/page.html`): login on the page, token in page memory only, data only from the existing `/v1` API. Two new endpoints read what is already stored: a report "trace" (moderator) and a sender summary (admin). No new tables, no migration.
 
@@ -29,6 +29,36 @@
 5. The sender summary never reveals the IP or the sender hash, and is admin-only. Test in Task 1.
 
 ---
+
+### Task 0: Worker, queue and demo fixes from the optimization analysis (approved 23 Nov)
+
+**Files:**
+- Modify: `src/cheqworld/jobs/queue.py` (`claim_next` kind filters), `src/cheqworld/jobs/worker.py` (two lanes, model pre-load, back-off), `src/cheqworld/jobs/scheduler.py` (poll time limit), `src/cheqworld/config.py` (`poll_time_limit_s: float = 120`, `worker_max_backoff_s: float = 60`), `src/cheqworld/demo.py` (log size cap), `src/cheqworld/fast_alerts/queue_tools.py` (`tidy_background`), `config/alert_rules.yaml` (new `review_queue` section), `src/cheqworld/api/routes_moderation.py` (`background=` filter)
+- Test: `tests/test_worker_lanes.py`, `tests/test_review_background.py`, `tests/test_demo.py`, `tests/test_mock_seed.py` (or the existing sample-data test file)
+
+**Interfaces:**
+- Produces: `queue.claim_next(conn, worker_id, *, kinds: frozenset[str] | None = None, exclude: frozenset[str] | None = None)`; `worker.run_forever` runs two lanes concurrently - `"work"` (every kind except `poll_source`; also does scheduling and housekeeping) and `"polls"` (`poll_source` only); `worker.preload_models(ctx) -> None` (category model in a thread when `category_model_enabled`; logs "Category model ready (x.x s)"; never raises); `queue_tools.tidy_background(conn, settings, rules, now) -> int`; `alert_rules.yaml`:
+  ```yaml
+  review_queue:
+    background_sources: [gdelt, nasa_firms]   # news + satellite: own tab, tidied
+    background_close_after_hours: 48
+  ```
+  `GET /v1/review/tasks?background=include|only|exclude`.
+
+- [ ] **Step 1: Failing tests:**
+  - `test_report_does_not_wait_behind_a_slow_poll`: fake handlers - `poll_source` sleeps 3 s, `process_report` records its finish time; queue the poll first, then a report; run `run_forever` until both are done -> the report finished before the poll.
+  - `test_poll_time_limit`: `poll_time_limit_s=0.3`, poll handler sleeps 2 s -> job status `failed`, error contains "took longer than", the worker keeps running and finishes a later report job.
+  - `test_claim_next_kind_filters`: `kinds={"poll_source"}` never returns a report job; `exclude={"poll_source"}` never returns a poll job.
+  - `test_model_preloaded_at_start`: monkeypatch `get_category_model` to count calls; start `run_forever` with an empty queue and stop it after one loop -> called once; with `category_model_enabled=False` -> not called; a loader that raises -> worker still runs.
+  - `test_database_down_backs_off_and_logs_once`: `run_once` raising `OSError` 10 times then succeeding (monkeypatched, with the wait patched to record durations) -> waits grow (2, 4, 8 ... capped at `worker_max_backoff_s`), exactly one log record with a traceback, a "recovered" info line at the end.
+  - `test_demo_start_caps_big_logs`: a 6 MB `worker.log` in a temp logs folder -> after the log-preparing helper runs, `worker.log` is empty or small and `worker.log.1` holds the old content; a small log is left alone.
+  - `test_background_tasks_tidied_after_48h`: pending GDELT task 49 h old -> closed (`acknowledge`, decided_by `system`, note "auto-closed: background item older than 48 h"), reopenable; GDELT 47 h -> kept; community 49 h -> kept.
+  - `test_background_filter`: `background=only` lists only GDELT/NASA tasks, `exclude` none of them, `bad` -> 422.
+  - `test_samples_fill_the_public_map`: with show-at-once on, `mock_seed.seed(..., with_incidents=True)` then draining the worker -> `/v1/alerts` (MOCK_MODE on) has at least one `unverified_report` and one `moderated_incident`.
+- [ ] **Step 2: Run** `CHEQWORLD_REQUIRE_DB=1 uv run pytest -q tests/test_worker_lanes.py tests/test_review_background.py` -> FAIL.
+- [ ] **Step 3: Implement.** Lanes: one `asyncio` task per lane sharing the stop event; each lane claims with its filter. Poll time limit: `asyncio.wait_for(handler(...), settings.poll_time_limit_s)` for `poll_source` only; on timeout mark the job failed (no extra retry: the next scheduled poll comes anyway) and log one warning. Back-off: per lane, doubling from `worker_poll_seconds` to `worker_max_backoff_s`; first failure `log.exception`, later identical failures one `log.warning` line at most every 5 minutes; `log.info("... recovered after N s")`. Log cap: `demo._prepare_log(path, max_bytes=5_000_000)` called before spawning the API and the worker. Tidy: in the existing housekeeping block. If samples do not fill the map, add GPS points to the MOCK text samples (ruling).
+- [ ] **Step 4: Run** -> PASS; full suite. Restart the demo (`demo stop`/`demo start`) and check `demo check` and the worker log ("Category model ready").
+- [ ] **Step 5: Commit** `"Part E Task 0: reports never wait behind feed polls; model pre-loaded; background tab + 48 h tidy; no log flood"`.
 
 ### Task 1: Sender summary endpoint (admin)
 
@@ -75,9 +105,9 @@
 - Consumes: Task 1 `GET /v1/events/{id}/sender`; existing `/v1/auth/*`, `/v1/review/unverified*`, `/v1/review/tasks*`, `/v1/events/{id}`, `/v1/events/{id}/media/{i}`, `/v1/incidents/{id}/updates`, `/v1/reports/{report_id}/block-sender`.
 - Produces: `routes_pages.SECURITY_HEADERS: dict[str, str]` and `page_response(name: str) -> HTMLResponse` reused by Task 4.
 
-- [ ] **Step 1: Failing tests:** `GET /moderator` -> 200, `text/html`, headers `Cache-Control: no-store`, `X-Frame-Options: DENY`, `Content-Security-Policy` containing `default-src 'self'` and `cdnjs.cloudflare.com`; page contains no data (no report text from the DB after a report is posted); page text contains `/v1/auth/login`, `/v1/review/unverified`, `held=only`, `flagged=only`, `/release`, `/v1/events/`, `/sender`, `reject_reason`; page has **no** `innerHTML`, no `localStorage`, no `sessionStorage`, no `document.cookie`; contains `status === 401` handling and `409`; not in the OpenAPI schema (`include_in_schema=False`).
+- [ ] **Step 1: Failing tests:** `GET /moderator` -> 200, `text/html`, headers `Cache-Control: no-store`, `X-Frame-Options: DENY`, `Content-Security-Policy` containing `default-src 'self'` and `cdnjs.cloudflare.com`; page contains no data (no report text from the DB after a report is posted); page text contains `/v1/auth/login`, `/v1/review/unverified`, `held=only`, `flagged=only`, `background=only`, `/release`, `/v1/events/`, `/sender`, `reject_reason`; page has **no** `innerHTML`, no `localStorage`, no `sessionStorage`, no `document.cookie`; contains `status === 401` handling and `409`; not in the OpenAPI schema (`include_in_schema=False`).
 - [ ] **Step 2: Run** -> FAIL.
-- [ ] **Step 3: Implement** the page per spec section 1: login; tabs Alerts / Held / Flagged / Other (Other = `GET /v1/review/tasks` minus tasks whose event is in a group, minus held), counts, refresh every 15 s; alert cards (severity colour, place, people count, age, pushed badge, flag note from member reasons), actions Confirm (basis chips from the 4 basis codes, optional note, severity select) / Reject (reason select) / Hide-Show text / Add update / Open; held and other cards: Release / Reject with reason / Create incident / Acknowledge / Open; detail screen: original text + media (fetch with token -> blob URL for img / audio / download), machine-read text per attachment with its extraction method, categories with "suggested by AI" for `method == "model"`, reasons in plain words with the matched word, map with exact point (Leaflet), district / place / accuracy, sender summary + Block (admin). One `api(path, opts)` helper adds the token, handles 401 (logout to login form) and shows `detail` for 4xx. Light/dark, 360 px friendly.
+- [ ] **Step 3: Implement** the page per spec section 1: login; tabs Alerts / Held / Flagged / Other / Background (Other = `GET /v1/review/tasks?background=exclude` minus tasks whose event is in a group, minus held; Background = `background=only`), counts, refresh every 15 s; alert cards (severity colour, place, people count, age, pushed badge, flag note from member reasons), actions Confirm (basis chips from the 4 basis codes, optional note, severity select) / Reject (reason select) / Hide-Show text / Add update / Open; held and other cards: Release / Reject with reason / Create incident / Acknowledge / Open; detail screen: original text + media (fetch with token -> blob URL for img / audio / download), machine-read text per attachment with its extraction method, categories with "suggested by AI" for `method == "model"`, reasons in plain words with the matched word, map with exact point (Leaflet), district / place / accuracy, sender summary + Block (admin). One `api(path, opts)` helper adds the token, handles 401 (logout to login form) and shows `detail` for 4xx. Light/dark, 360 px friendly.
 - [ ] **Step 4: Run** -> PASS; full suite. Then open `http://127.0.0.1:8000/moderator` on the running demo (restart API on the branch only after `demo check` shows migration 0011), log in, and check each tab and action on a sample report (`demo load-samples`); note anything broken in the ledger and fix it test-first where the API is involved.
 - [ ] **Step 5: Commit** `"Part E: moderator page (alerts first, held, flagged, other, detail)"`.
 

@@ -42,8 +42,9 @@ arriving and a pin on the map.
 - Login on the page (normal staff login); token kept in page memory only (as `/monitor`).
 - Tabs: **Alerts** (`GET /v1/review/unverified`, active groups, urgent / pushed first),
   **Held** (`/v1/review/tasks?held=only`), **Flagged** (`flagged=only`), **Other** (pending
-  tasks in no group and not held: unclear place or time, news, official items - Claude's call,
-  otherwise these would be invisible). Counts on each tab; refresh every 15 s.
+  community and official tasks in no group and not held: unclear place or time - Claude's call,
+  otherwise these would be invisible), **Background** (news and satellite items,
+  `background=only`, tidied after 48 h). Counts on each tab; refresh every 15 s.
 - Alert card actions: **Confirm** (reason chip + optional note, severity), **Reject** (reason:
   fake / abusive / outside area / old / duplicate / other), **Hide text / Show text**, **Add
   public update**, **Open**.
@@ -78,6 +79,23 @@ what each shows - clean landslide (shown at once), rude real emergency (held, ke
 "Sikh pilgrims stuck…" (flagged, shown), photo with Hindi text (OCR), voice note (transcript),
 dam-break hoax (held / needs 2 people), same event from a 2nd person (one pin, count 2), confirm
 on the moderator page (map turns Verified), route with hazards, district risk, `/monitor`.
+
+### 5. Fixes found by the optimization analysis (Omar approved 23 Nov 2026; demo moves to Thu 26)
+Measured on the running demo on 20 Nov:
+- **Reports never wait behind feed checks**: the worker runs two lanes at once - one for reports
+  and push sending, one for feed polls - and every feed poll gets a time limit (120 s). Measured
+  before: a news poll took 11.5 s typically, 179 s for 1 in 10, 24 min at worst, and a citizen
+  report waited behind it.
+- **AI model loaded when the worker starts** (was: on the first report, +3.6 s).
+- **Tidy queue for the demo**: news (GDELT) and satellite (NASA FIRMS) review items get their own
+  "Background" tab and are closed automatically after 48 h (kept, reopenable; was 110 of 112
+  waiting items). `demo load-samples` must fill the public map (UNVERIFIED and verified items).
+- **No log flood when the database is down**: the worker waits longer between retries (up to
+  60 s), writes the full error once and then one short line every 5 minutes, and says when it
+  recovered; `demo start` keeps logs under 5 MB (older part kept as `.1`). Measured before:
+  1,445 error reports, 12 MB in one night.
+- December: housekeeping (delete old job rows after 30 days, index on `events.duplicate_of`) and
+  accuracy (Part F).
 
 ## Constraints / safety
 - Every reporter text is inserted as text, never as HTML (no script injection).
