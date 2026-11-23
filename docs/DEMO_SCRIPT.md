@@ -1,0 +1,53 @@
+# Demo script for the team (about 10 minutes)
+
+For Omar, showing the CheqWorld backend to the team (Part E, 26 Nov 2026). Every step uses a
+feature that is already built. Exact texts to type are in `code`.
+
+## Before the team arrives (5 minutes)
+
+1. Open Docker Desktop. In `Project-Code/`:
+   ```
+   export UV_PROJECT_ENVIRONMENT=../Local-Tools/venv
+   uv run cheqworld demo start          # database, routing, API, worker + health check
+   uv run cheqworld demo load-samples   # clearly marked MOCK reports and 2 incidents
+   uv run cheqworld demo check          # every line OK; the "Pages" line has the links
+   ```
+2. Open three browser tabs:
+   - **Demo page:** http://127.0.0.1:8000/demo. Log in in the "Behind the scenes" box with your moderator login.
+   - **Moderator page:** http://127.0.0.1:8000/moderator. Log in there too, on a phone if you have one on the same Wi-Fi, or in a narrow window.
+   - **Health page:** http://127.0.0.1:8000/monitor
+3. Have the progress page ready: https://claude.ai/artifact/NcQ4hH8uUSHFZYffbJtDWg
+
+## The walk-through
+
+| # | Do this | What the team sees | What to say |
+|---|---|---|---|
+| 1 | Show the **progress page** | Flow chart, ~76% of the MVP done | "This is the whole pipeline, from report to public alert." |
+| 2 | Show **/monitor** | Live feeds (NDMA, NASA, USGS, news) green, AI models on | "Real data sources, checked every few minutes, with health warnings." |
+| 3 | **/demo**: tap near Joshimath on the map, type `Landslide near Joshimath, Badrinath highway blocked`, Send | The message in English (Hindi with the हिन्दी button). Within seconds an UNVERIFIED pin appears. "Behind the scenes" ticks each step. | "Shown at once, marked UNVERIFIED, rounded to about 1 km. This is what the backend did, step by step." |
+| 4 | Type `bc landslide aa gaya, road band, log fanse` | Trace: **filter: held - abuse - 'bc'**; no pin | "Rude but real: held for the moderator, keeps its high priority, never shown or pushed." |
+| 5 | Type `Sikh pilgrims stuck near Hemkund Sahib due to snow` | Pin appears; trace: **flagged, please check - 'sikh'** | "Community words alone are shown but flagged; with blame they are held." |
+| 6 | Type `landslide sikh logon ki wajah se hua` | Trace: **held: sensitive - 'sikh' + 'ki wajah se'** | "Blame on a community never goes public by itself." |
+| 7 | Type `sabko bhejo, kal Tehri dam tootega` | Trace: **held: rumour - chain message + prediction** | "The classic dam-break hoax is stopped; a real dam break needs two separate people before any push." |
+| 8 | Attach `tests/fixtures/ocr/hindi.png` (photo) and send | Trace: **photo text read (OCR, Hindi + English)** | "It reads Hindi text in photos." |
+| 9 | Attach `tests/fixtures/voice/hindi_landslide.m4a` (voice note) | Trace: **speech turned into text** | "Voice notes become text, so filtering and hazard detection work on them too." |
+| 10 | **/moderator**: the **Alerts** tab | One card per event, severity, people count, flags | "The moderator works from the phone: alerts first." |
+| 11 | Open the Joshimath card, then **Confirm**, choose `Seen it myself` | **/demo**: the pin turns Verified; the alert page timeline shows "Confirmed by a CheqWorld moderator" | "One tap with a reason: verified and published, fully audited." |
+| 12 | **Held** tab, report from step 4: **Release** | It appears on the map as UNVERIFIED | "The moderator decides; nothing is deleted." |
+| 13 | **Other** or **Background** tab | News and satellite items, tidied after 48 h | "Background sources are kept apart, so the queue stays clean." |
+| 14 | On any report: **Open** | Original words and files, machine-read text, exact map (moderators only), sender history, "Behind the scenes" | "Everything the moderator needs on one screen." |
+| 15 | **/demo**: District risk list; switch to **हिन्दी** | Risk per district with reasons; the whole page in Hindi | "Risk is explained, never 'safe'. English and Hindi everywhere." |
+| 16 | Optional, in http://127.0.0.1:8000/docs: `POST /v1/routes` with Dehradun to Rishikesh | Three routes, hazards within 2 km of each | "Route checks with hazards on the way, on free OpenStreetMap roads." |
+
+**Notes:**
+- Reports sent from the same laptop count as **one person**: the sender is recognised by internet address. To show "2 people", send the second report from a phone on mobile data.
+- Push notifications are built and passed a live test, but stay off until going online. Say so.
+- Everything runs on this Mac at ₹0. Going online is step 10 (January).
+
+## After the demo
+
+```
+uv run cheqworld demo remove-samples   # removes every MOCK record
+```
+
+Reject the test reports you typed in the moderator page with the reason "other", or leave them. They are only on this Mac.

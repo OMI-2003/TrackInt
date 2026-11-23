@@ -51,6 +51,14 @@ The same numbers are available to the frontend admin screen at `GET /v1/admin/mo
 `[WARN]` on a feed line usually means an outside source (USGS, GDELT ...) has not sent new data
 for a while. The demo still works.
 
+## Pages (Part E, 23 Nov 2026)
+
+- Moderator page: http://127.0.0.1:8000/moderator (log in; alerts first; held, flagged, other and
+  background tabs; detail screen).
+- Demo page: http://127.0.0.1:8000/demo (public map and list, send a report, alert page, Hindi /
+  English, "Behind the scenes" after a moderator login).
+- The step-by-step walk-through for the team: [DEMO_SCRIPT.md](DEMO_SCRIPT.md).
+
 ## What to show (about 10 minutes)
 
 | # | Open in /docs | What you see |

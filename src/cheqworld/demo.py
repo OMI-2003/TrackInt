@@ -461,6 +461,9 @@ def _filter_check(settings: Settings) -> Check:
 def settings_checks(settings: Settings) -> list[Check]:
     permitted = ", ".join(sorted(settings.permitted_source_ids)) or "none"
     out = [
+        # Part E (Omar 20 Nov 2026): the built-in pages.
+        Check(INFO, "Pages", f"moderator http://{API_HOST}:{API_PORT}/moderator · demo "
+              f"http://{API_HOST}:{API_PORT}/demo · health http://{API_HOST}:{API_PORT}/monitor"),
         Check(INFO, "Sample data shown", "yes (MOCK_MODE=true)" if settings.mock_mode
               else "no (MOCK_MODE=false)"),
         Check(INFO, "Outside sources shown to the public", permitted

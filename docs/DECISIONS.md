@@ -317,6 +317,19 @@ Part A + the filter.
 - Hindi texts of Part A approved by Omar (20 Nov). New since: incident default title
   ("{hazard} near {place}"), the wild-animal-attack and dam-break hazard names - Omar to check.
 
+## Part E: moderator page + demo page (approved by Omar 20 and 23 Nov 2026)
+
+Design: `docs/superpowers/specs/2026-11-20-moderator-and-demo-pages-design.md`. The backend
+serves `/moderator` (alerts first; held / flagged / other / background tabs; detail screen with
+original files, machine-read text, exact map, sender history, "Behind the scenes") and `/demo`
+(public map and list, report form, alert page, Hindi / English, "Behind the scenes" after a
+moderator login). For the team demo, which is a comparison of three backends: only built
+features are shown. Local-moderator accounts move to December; only Omar moderates in the MVP
+demo. From the optimization analysis (23 Nov): the worker runs reports and feed polls in two
+lanes (a report never waits behind a poll), each poll has a 120 s limit, the AI model loads when
+the worker starts, a database outage is logged once with growing waits, demo logs stay under
+5 MB, and news / satellite review items are closed automatically after 48 h (kept, reopenable).
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email not yet sent); IMD

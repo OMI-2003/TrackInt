@@ -237,7 +237,8 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
                     if any(removed.values()):
                         log.info("Intake cleanup: %s", removed)
                     if closed:
-                        log.info("Closed %s low-priority task(s) automatically", closed)
+                        log.info("Closed %s task(s) automatically (low-priority noise, or news / "
+                             "satellite items older than 48 h)", closed)
                     if hidden:
                         log.info("Hid %s unverified group(s) after 6 h without a decision", hidden)
                 except Exception:  # noqa: BLE001 - keep the worker alive

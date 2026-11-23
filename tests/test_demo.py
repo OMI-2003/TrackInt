@@ -329,3 +329,13 @@ def test_samples_fill_the_public_map(mock_settings):
         kinds = [a["kind"] for a in client.get("/v1/alerts").json()["alerts"]]
     assert kinds.count("unverified_report") >= 3, kinds
     assert "moderated_incident" in kinds
+
+
+def test_demo_check_lists_the_pages(settings):
+    """Part E (Omar 20 Nov 2026): demo check shows where the moderator and demo pages are."""
+    from cheqworld.demo import settings_checks
+
+    line = next(c for c in settings_checks(settings) if c.name == "Pages")
+    for url in ("http://127.0.0.1:8000/moderator", "http://127.0.0.1:8000/demo",
+                "http://127.0.0.1:8000/monitor"):
+        assert url in line.detail

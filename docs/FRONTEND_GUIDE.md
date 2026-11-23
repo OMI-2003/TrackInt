@@ -408,6 +408,12 @@ review queue ──► event detail (+ original file) ──► claim ──► 
           acknowledge / reject / needs_info                     verify (needs a written basis)
 ```
 
+**Built-in moderator page (23 Nov 2026):** the backend serves its own phone-first moderator
+screen at `/moderator` (and a demo window at `/demo`), so this section is the API reference
+behind it. New since: `background=only|exclude` on the queue (news and satellite items, closed
+automatically after 48 h), `GET /v1/reports/{report_id}/trace` ("Behind the scenes", moderator)
+and `GET /v1/events/{event_id}/sender` (sender history, admin).
+
 **1. Queue** – `GET /v1/review/tasks?status=pending&limit=50`. `status`: `pending` (default),
 `in_review`, `needs_info`, `done`. Sorted: `urgent` first (a fast alert already went out and
 needs confirming or cancelling), then `high`, `normal`, `low`; then oldest.

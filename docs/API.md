@@ -73,7 +73,9 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 | GET | `/v1/events?timing=&review_required=&source_id=&category=` | Normalised events |
 | GET | `/v1/events/{id}` | Event + untouched original raw item |
 | GET | `/v1/events/{id}/media/{index}` | Download original evidence file |
-| GET | `/v1/review/tasks?status=pending&held=&flagged=` | Review queue (urgent first, then flagged, then by priority); `held=only\|exclude` for reports held by the report filter (`held_*` reasons), `flagged=only\|exclude` for flagged ones (`flag_*`, shown but please check) |
+| GET | `/v1/review/tasks?status=pending&held=&flagged=&background=` | Review queue (urgent first, then flagged, then by priority); `held=only\|exclude` for reports held by the report filter (`held_*` reasons), `flagged=only\|exclude` for flagged ones (`flag_*`, shown but please check), `background=only\|exclude` for news and satellite items (closed automatically after 48 h) |
+| GET | `/v1/reports/{report_id}/trace` | "Behind the scenes" (moderator): each step the backend took with the report and its result; `processing: true` while waiting for the worker |
+| GET | `/v1/events/{event_id}/sender` | Sender history (admin): reports in 30 days, rejected by reason, confirmed, held now, blocked; never the address |
 | POST | `/v1/review/tasks/{id}/release` | Release a held report: shown as UNVERIFIED (no confirmation, no push); 409 if not held |
 | POST | `/v1/review/tasks/{id}/claim` | Claim a task |
 | POST | `/v1/review/tasks/{id}/decision` | `create_incident` / `link_to_incident` / `acknowledge` / `reject` / `needs_info` (+ `timing_override`, `confirmed_categories`, `location_lat/lon`, `title`, `notes`, `stance`; Part A: `severity`, `summary`; 20 Nov: `reject_reason` = fake / abusive / outside_area / old / duplicate / other, reject only) |
