@@ -80,14 +80,9 @@ async def run_once(ctx: PipelineContext, worker_id: str,
         if handler is None:
             raise PermanentJobError(f"No handler for job kind '{job['kind']}'.")
         if job["kind"] == POLL_KIND:
-            await asyncio.wait_for(handler(ctx, job), timeout=ctx.settings.poll_time_limit_s)
+            await _poll_with_limit(ctx, job, handler)
         else:
             await handler(ctx, job)
-    except TimeoutError:
-        limit = ctx.settings.poll_time_limit_s
-        error, retryable = (f"Poll took longer than {limit:g} s and was stopped; it is tried "
-                            "again at its regular interval."), False
-        log.warning("Job %s (%s) stopped after %g s", job["id"], job["kind"], limit)
     except PermanentJobError as exc:
         error, retryable = str(exc), False
     except RetryLater as exc:
@@ -105,6 +100,18 @@ async def run_once(ctx: PipelineContext, worker_id: str,
     async with ctx.engine.begin() as conn:
         status = await queue.fail(conn, job, error, retryable=retryable)
     return {**job, "status": status or "claim_lost", "last_error": error}
+
+
+async def _poll_with_limit(ctx: PipelineContext, job: Job, handler: Handler) -> None:
+    """Only a feed poll has a time limit; the poll records the stop on its source (runner), so
+    the scheduler waits for the regular interval (review 23 Nov 2026)."""
+    limit = ctx.settings.poll_time_limit_s
+    try:
+        await asyncio.wait_for(handler(ctx, job), timeout=limit)
+    except TimeoutError as exc:
+        log.warning("Job %s (%s) stopped after %g s", job["id"], job["kind"], limit)
+        raise PermanentJobError(f"Poll took longer than {limit:g} s and was stopped; it is "
+                                "tried again at its regular interval.") from exc
 
 
 async def drain(ctx: PipelineContext, *, worker_id: str | None = None,
@@ -137,12 +144,13 @@ class _Outage:
     def __init__(self) -> None:
         self.failures, self.since, self.last_line = 0, 0.0, float("-inf")
 
-    def failed(self, exc: BaseException, settings) -> float:
+    def failed(self, exc: BaseException, settings,
+               what: str = "Worker loop error") -> float:
         self.failures += 1
         now = time.monotonic()
         if self.failures == 1:
             self.since = self.last_line = now
-            log.exception("Worker loop error; trying again, waiting longer each time")
+            log.exception("%s; trying again, waiting longer each time", what)
         elif now - self.last_line >= STILL_FAILING_EVERY_S:
             self.last_line = now
             log.warning("Worker loop still failing (%s attempts): %s: %s", self.failures,
@@ -203,14 +211,16 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
     lease = timedelta(minutes=ctx.settings.worker_lease_minutes)
     last_release = last_schedule = last_cleanup = float("-inf")
     while not stop.is_set():
-        if housekeeping:
+        # While the loop keeps failing (e.g. database down) housekeeping waits too, and its
+        # errors go through the same "log once" state (review 23 Nov 2026).
+        if housekeeping and not outage.failures:
             if ctx.settings.scheduler_enabled and \
                     time.monotonic() - last_schedule >= ctx.settings.scheduler_tick_seconds:
                 last_schedule = time.monotonic()
                 try:
                     await _schedule_polls(ctx)
-                except Exception:  # noqa: BLE001 - keep the worker alive
-                    log.exception("Scheduling source polls failed")
+                except Exception as exc:  # noqa: BLE001 - keep the worker alive
+                    outage.failed(exc, ctx.settings, "Scheduling source polls failed")
             if time.monotonic() - last_cleanup >= CLEANUP_EVERY_S:
                 last_cleanup = time.monotonic()
                 try:
@@ -241,8 +251,8 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
                              "satellite items older than 48 h)", closed)
                     if hidden:
                         log.info("Hid %s unverified group(s) after 6 h without a decision", hidden)
-                except Exception:  # noqa: BLE001 - keep the worker alive
-                    log.exception("Intake cleanup failed")
+                except Exception as exc:  # noqa: BLE001 - keep the worker alive
+                    outage.failed(exc, ctx.settings, "Housekeeping failed")
             if time.monotonic() - last_release >= RELEASE_EVERY_S:
                 last_release = time.monotonic()
                 try:
@@ -250,8 +260,8 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
                         released = await queue.release_stale(conn, lease)
                     if released:
                         log.warning("Released %s abandoned job(s)", released)
-                except Exception:  # noqa: BLE001 - keep the worker alive (e.g. database restarting)
-                    log.exception("Releasing abandoned jobs failed")
+                except Exception as exc:  # noqa: BLE001 - keep the worker alive
+                    outage.failed(exc, ctx.settings, "Releasing abandoned jobs failed")
         try:
             job = await run_once(ctx, worker_id, handlers, kinds=kinds, exclude=exclude)
         except Exception as exc:  # noqa: BLE001 - e.g. database unreachable; try again later

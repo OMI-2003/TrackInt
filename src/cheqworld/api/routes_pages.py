@@ -24,7 +24,8 @@ CSP = ("default-src 'self'; "
        "media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
        "form-action 'self'")
 SECURITY_HEADERS = {"Cache-Control": "no-store", "X-Frame-Options": "DENY",
-                    "Content-Security-Policy": CSP, "Referrer-Policy": "no-referrer",
+                    "Content-Security-Policy": CSP,
+                    "Referrer-Policy": "strict-origin-when-cross-origin",
                     "X-Content-Type-Options": "nosniff"}
 
 

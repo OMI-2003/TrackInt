@@ -366,7 +366,7 @@ Level = Literal["low", "moderate", "high", "critical"]
 
 @router.get("/review/unverified", summary="Unverified groups with their reports (moderator)")
 async def list_unverified(engine: DB, actor: Actor = ModeratorActor,
-                          status: Literal["active", "expired", "all"] = "active"):
+                          status: Literal["active", "confirmed", "expired", "all"] = "active"):
     async with engine.connect() as conn:
         return await unverified.list_groups(conn, status)
 

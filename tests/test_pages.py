@@ -94,3 +94,50 @@ def test_demo_page_asks_for_login_before_behind_the_scenes(settings):
 def test_demo_page_holds_no_data(fa):
     report(fa, "Landslide near Secretvillage, road blocked")
     assert "Secretvillage" not in page(fa, "/demo").text
+
+
+# ---- Final review fixes (23 Nov 2026) ----
+
+def test_map_tooltips_never_take_text_as_html(settings):
+    """Review I1: Leaflet turns a string tooltip into HTML; pass an element instead."""
+    text = page(settings, "/demo").text
+    assert "bindTooltip(" in text and "bindTooltip(a." not in text and "bindTooltip(el(" in text
+
+
+def test_map_tiles_get_a_referrer(settings):
+    """Review I8: OpenStreetMap tile servers expect a referrer from web pages."""
+    res = page(settings, "/demo")
+    assert res.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+
+
+def test_refresh_never_wipes_an_open_form(settings):
+    """Review I5: the 15 s refresh waits while the moderator is filling in a form."""
+    text = page(settings, "/moderator").text
+    assert "if (!force && formOpen()) return" in text and "refresh(true)" in text
+
+
+def test_decisions_do_not_leave_tasks_claimed(settings):
+    """Review I6: a failed decision must not hide the task in 'in review'; timing is asked
+    when it is unclear."""
+    text = page(settings, "/moderator").text
+    assert "/claim" not in text and 'timing === "UNCLEAR"' in text
+
+
+def test_confirmed_alerts_can_get_public_updates(settings):
+    """Review I7: confirmed alerts stay reachable for 'Add update'."""
+    text = page(settings, "/moderator").text
+    assert "/v1/review/unverified?status=confirmed" in text and 'data-tab="confirmed"' in text
+
+
+def test_confirmed_groups_can_be_listed(fa):
+    from test_fast_alert_gate import alerts
+    from test_unverified_moderation import post
+    s = fa.model_copy(update={"unverified_display_enabled": True, "fast_alerts_enabled": False})
+    report(s, "Landslide near the village, road blocked")
+    [g] = alerts(s)
+    assert post(s, f"/v1/review/unverified/{g['id']}/confirm",
+                {"basis": "saw_myself"}).status_code == 200
+    with TestClient(create_app(s)) as client:
+        rows = client.get("/v1/review/unverified", params={"status": "confirmed"},
+                          headers=MOD).json()
+    assert [r["id"] for r in rows] == [g["id"]] and rows[0]["incident_id"]

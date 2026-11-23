@@ -157,3 +157,85 @@ async def test_database_down_backs_off_and_logs_once(ctx, monkeypatch, caplog):
     tracebacks = [r for r in caplog.records if r.exc_info]
     assert len(tracebacks) == 1
     assert any("recovered" in r.getMessage() for r in caplog.records)
+
+
+# ---- Final review fixes (23 Nov 2026) ----
+
+async def test_timeout_inside_a_report_job_is_retried_not_called_a_poll(ctx):
+    """Review I2: only a feed poll can hit the poll time limit; any other TimeoutError is an
+    ordinary error and the job is tried again."""
+    stop = asyncio.Event()
+
+    async def report(_ctx, job):
+        stop.set()
+        raise TimeoutError("socket read timed out")
+
+    job_id = await add(ctx, REPORT)
+    await asyncio.wait_for(run_forever(ctx, handlers={REPORT: report}, stop=stop), timeout=10)
+    row = await status_of(ctx, job_id)
+    assert row.status == "queued" and "Poll took longer" not in (row.last_error or "")
+
+
+async def test_poll_stopped_by_time_limit_is_recorded_for_the_scheduler(ctx, monkeypatch):
+    """Review I3: a poll stopped by the time limit records an error on the source, so the
+    scheduler waits for the regular interval instead of polling again within a minute."""
+    from sqlalchemy import select
+
+    from cheqworld.config_files import load_sources
+    from cheqworld.db import repo
+    from cheqworld.db import tables as t
+    from cheqworld.jobs import runner
+    from cheqworld.jobs.scheduler import _is_due
+
+    class Slow:
+        uses_fetch_state = False
+
+        async def fetch_live(self, client, settings, now):
+            await asyncio.sleep(5)
+            return []
+
+    from cheqworld.core.enums import ConnectorState
+    monkeypatch.setitem(runner.CONNECTORS, "usgs_earthquakes", Slow())
+    monkeypatch.setattr(runner, "connector_state", lambda *a: ConnectorState.LIVE_VERIFIED)
+    registry = load_sources(ctx.settings.config_dir)
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(runner.run_connector(ctx, registry, "usgs_earthquakes", mock=False,
+                                                    triggered_by="test"), timeout=0.3)
+    async with ctx.engine.connect() as conn:
+        runtime = await repo.source_runtime(conn, "usgs_earthquakes")
+        job = (await conn.execute(select(t.jobs.c.status, t.jobs.c.error)
+                                  .where(t.jobs.c.name == "connector:usgs_earthquakes"))).first()
+    assert runtime["last_error_at"] is not None and "time limit" in runtime["last_error"]
+    assert job.status == "failed" and "time limit" in job.error
+    assert _is_due(registry["usgs_earthquakes"], runtime) is False
+
+
+async def test_database_down_housekeeping_does_not_flood_the_log(ctx, monkeypatch, caplog):
+    """Review I4: scheduling and releasing jobs fail too while the database is down; the whole
+    outage still writes one traceback."""
+    ctx.settings = ctx.settings.model_copy(update={"scheduler_enabled": True,
+                                                   "scheduler_tick_seconds": 0})
+    stop, failures = asyncio.Event(), {"n": 0}
+
+    async def down(*_a, **_kw):          # the database is down for everything until it is back
+        if failures["n"] < 8:
+            raise OSError("Connect call failed ('127.0.0.1', 5432)")
+        return 0
+
+    async def flaky(_ctx, _wid, _handlers=None, **_kw):
+        if failures["n"] < 8:
+            failures["n"] += 1
+            raise OSError("Connect call failed ('127.0.0.1', 5432)")
+        stop.set()
+        return None
+
+    async def pause(_stop, seconds):
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(worker, "run_once", flaky)
+    monkeypatch.setattr(worker, "_schedule_polls", down)
+    monkeypatch.setattr(worker.queue, "release_stale", down)
+    monkeypatch.setattr(worker, "_pause", pause)
+    with caplog.at_level(logging.INFO, logger="cheqworld.jobs.worker"):
+        await asyncio.wait_for(run_forever(ctx, handlers={}, stop=stop), timeout=10)
+    assert len([r for r in caplog.records if r.exc_info]) == 1

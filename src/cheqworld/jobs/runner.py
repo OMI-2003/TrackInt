@@ -1,6 +1,7 @@
 """Run a connector once: fetch -> (store original + pipeline, one transaction per item).
 Each run is recorded in the `jobs` table; source freshness is updated in `sources`."""
 
+import asyncio
 import logging
 from typing import Any
 
@@ -118,6 +119,19 @@ async def run_connector(
             summary["new"] += 1
             summary["review_required"] += int(event.review.required)
         await state.save()  # every item is stored: now the provider's ETags may be kept
+    except asyncio.CancelledError:
+        # Stopped by the worker's poll time limit (review 23 Nov 2026): record it like a failed
+        # poll, so the scheduler waits for the regular interval and /monitor shows it.
+        message = "Stopped by the poll time limit; tried again at its regular interval"
+        async with ctx.engine.begin() as conn:
+            await conn.execute(update(t.jobs).where(t.jobs.c.id == job.id).values(
+                status=JobStatus.FAILED.value, finished_at=utcnow(), error=message,
+                summary=summary))
+            if not mock:
+                await repo.upsert_source_runtime(conn, source_id, last_error_at=utcnow(),
+                                                 last_error=message)
+        log.warning("Connector %s: %s", source_id, message)
+        raise
     except (ConnectorError, httpx.HTTPError, ValueError) as exc:
         message = f"{exc.__class__.__name__}: {exc}"[:500]
         async with ctx.engine.begin() as conn:

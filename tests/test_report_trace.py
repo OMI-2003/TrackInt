@@ -93,3 +93,15 @@ def test_needs_login_and_known_id(ug):
     rid = report(ug, "Landslide near the village, road blocked")
     assert trace(ug, rid, headers={}).status_code == 401
     assert trace(ug, "nope").status_code == 404
+
+
+def test_ai_agreement_wording(ug, monkeypatch):
+    """Review (re-graded): a low AI score was shown as 'AI agrees 0.4'."""
+    from conftest import AgreeingModel
+    rid = report(ug, "Landslide near the village, road blocked")
+    assert "AI agrees 0.95" in steps(ug, rid)[0]["hazard"]["detail"]
+    monkeypatch.setattr("cheqworld.ingestion.pipeline.get_category_model",
+                        lambda _s: AgreeingModel(score=0.4))
+    rid2 = report(ug, "Landslide near the bridge, debris", lat=30.9, lon=79.9, ip="10.0.0.9")
+    detail = steps(ug, rid2)[0]["hazard"]["detail"]
+    assert "AI not sure (0.40)" in detail and "AI agrees 0.40" not in detail

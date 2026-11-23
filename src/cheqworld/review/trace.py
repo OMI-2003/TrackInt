@@ -79,10 +79,14 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
     scores = ev.extra.get("category_model_scores") or {}
     found = [c for c in ev.categories if c.label != FALLBACK]
     if found:
-        hazard = "; ".join(
-            f"{c.label} ({c.method.replace('_', ' ')})"
-            + (f" - AI agrees {scores[c.label]:.2f}" if c.label in scores else "")
-            for c in found)
+        def ai(label: str) -> str:
+            if label not in scores:
+                return ""
+            score = scores[label]
+            return (f" - AI agrees {score:.2f}" if score >= settings.category_model_threshold
+                    else f" - AI not sure ({score:.2f})")
+        hazard = "; ".join(f"{c.label} ({c.method.replace('_', ' ')}){ai(c.label)}"
+                           for c in found)
     else:
         hazard = "no hazard found"
     steps.append(_step("hazard", bool(found), "Hazard type", hazard))
