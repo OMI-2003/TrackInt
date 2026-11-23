@@ -19,7 +19,7 @@ from cheqworld.screening.rules import flag_reasons, held_reasons
 FILE_METHODS = {"ocr_tesseract": "photo text read (OCR, Hindi + English)",
                 "pdf_text": "PDF text read", "pdf_ocr": "scanned PDF read (OCR)",
                 "docx_text": "Word text read", "stt_whisper": "speech turned into text"}
-LANGUAGES = {"hi": "Hindi", "en": "English"}
+LANGUAGES = {"hi": "Hindi", "en": "English", "mul": "several languages"}
 IST = timezone(timedelta(hours=5, minutes=30))
 TIMING_WORDS = {"LIVE": "happening now", "PRE": "expected", "POST": "over",
                 "UNCLEAR": "not clear"}
@@ -28,7 +28,12 @@ PLACE_METHODS = {"submitted_gps": "phone GPS", "gazetteer": "place name in the t
                  "moderator": "set by a moderator", "none": "no place"}
 
 
-def _timing_reason(reasons: list[str]) -> str:
+SOURCE_TIMES = {"provider expiry time has passed": "the source's expiry time has passed",
+                "provider onset time is in the future": "the source says it starts later",
+                "within provider validity window": "inside the source's valid time"}
+
+
+def _timing_reason(reasons: list[str], feed: bool = False) -> str:
     """The deciding reason in plain words (the first one is often a technical note)."""
     for r in reasons:
         if r.startswith("reporter selected "):
@@ -39,9 +44,12 @@ def _timing_reason(reasons: list[str]) -> str:
         if r.startswith("conflict"):
             return "the reporter's choice and the dates disagree"
     for r in reasons:
-        if not r.startswith("timestamps:"):
+        if r.removeprefix("timestamps: ") in SOURCE_TIMES:
+            return SOURCE_TIMES[r.removeprefix("timestamps: ")]
+    for r in reasons:
+        if not r.startswith(("timestamps:", "note:")):
             return r
-    return "dates sent with the report"
+    return "time sent by the source" if feed else "dates sent with the report"
 FALLBACK = "other"
 FEED_SHOWN = {"official_warning": "on the map as an official warning",
               "satellite_detection": "on the map as a satellite detection (not ground-confirmed)"}
@@ -82,7 +90,10 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
     raw = await repo.get_raw_item(conn, report_id)
     if raw is None:
         return None
-    kinds = ", ".join(sorted({str(m.kind) for m in raw.media})) or str(raw.report_type)
+    feed_kind = next((rule["kind"] for rule in rules.auto_display
+                      if rule["source_type"] == str(raw.source.type)), None)
+    kinds = (f"item from {raw.source.name}" if feed_kind is not None else
+             ", ".join(sorted({str(m.kind) for m in raw.media})) or str(raw.report_type))
     steps = [_step("saved", True, "Saved the original",
                    f"{kinds}, received {raw.timestamps.received_at.astimezone(IST):%d %b %H:%M} "
                    "IST; kept unchanged as evidence")]
@@ -99,7 +110,7 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
     timing = ev.timing
     when = TIMING_WORDS.get(str(timing.classification), str(timing.classification))
     steps.append(_step("timing", str(timing.classification) != "UNCLEAR", "Timing",
-                       f"{when} - {_timing_reason(timing.reasons)}"))
+                       f"{when} - {_timing_reason(timing.reasons, feed_kind is not None)}"))
 
     scores = ev.extra.get("category_model_scores") or {}
     found = [c for c in ev.categories if c.label != FALLBACK]
@@ -124,10 +135,9 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
     steps.append(_step("place", {"inside": True, "outside": False}.get(loc.border_check),
                        "Place and border check",
                        f"{PLACE_METHODS.get(loc.method, loc.method)}: {where}, {border}"
-                       + (f", GPS accuracy {loc.accuracy_m:g} m" if loc.accuracy_m else "")))
+                       + (f", {'position' if feed_kind else 'GPS'} accuracy {loc.accuracy_m:g} m"
+                          if loc.accuracy_m else "")))
 
-    feed_kind = next((rule["kind"] for rule in rules.auto_display
-                      if rule["source_type"] == str(raw.source.type)), None)
     held, flagged = held_reasons(ev.review.reasons), flag_reasons(ev.review.reasons)
     if feed_kind is not None:
         steps.append(_step("filter", None, "Report filter",

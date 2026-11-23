@@ -339,3 +339,14 @@ def test_demo_check_lists_the_pages(settings):
     for url in ("http://127.0.0.1:8000/moderator", "http://127.0.0.1:8000/demo",
                 "http://127.0.0.1:8000/monitor"):
         assert url in line.detail
+
+
+def test_sample_line_with_mock_mode_off_does_not_offer_load_samples(settings, monkeypatch):
+    """Step 1 (23 Nov 2026): with MOCK_MODE=false, `load-samples` is refused, so the check must
+    not suggest it; it says the demo runs on real data only."""
+    monkeypatch.setattr(demo, "docker_running", lambda: True)
+    monkeypatch.setattr(demo, "_get", lambda url, timeout=5: None)
+    monkeypatch.setattr(demo, "find_processes", lambda match: [])
+    real = settings.model_copy(update={"mock_mode": False})
+    line = next(c for c in demo.run_checks(real) if c.name == "Sample (MOCK) data")
+    assert line.detail == "none (real data only, MOCK_MODE=false)"

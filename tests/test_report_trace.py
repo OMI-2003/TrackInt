@@ -187,3 +187,22 @@ def test_mock_feed_item_with_mock_mode_off_says_why(feeds):
     sql(off, "update events set is_mock = true where raw_item_id = :i", i=raw.id)
     st = steps(off, raw.id)[0]
     assert st["shown"]["detail"] == "not shown: sample data is switched off (MOCK_MODE)"
+
+
+def test_feed_trace_speaks_plain_english(feeds):
+    """Live check 23 Nov (real data): the panel said 'feed_item', 'GPS accuracy' for a satellite
+    pixel, 'Language: mul' and 'note: text wording suggests ['PRE']'."""
+    fire = feed_trace(feeds, satellite(30.5, 79.4))
+    assert "feed_item" not in fire["saved"]["detail"]
+    assert fire["saved"]["detail"].startswith("item from NASA FIRMS")
+    assert "GPS" not in fire["place"]["detail"]
+    assert "position accuracy 375 m" in fire["place"]["detail"]
+    warning = feed_trace(feeds, official())
+    assert "note:" not in warning["timing"]["detail"]
+    assert "timestamps" not in warning["timing"]["detail"]
+    assert "the source's valid time" in warning["timing"]["detail"]
+
+
+def test_several_languages_word():
+    from cheqworld.review.trace import LANGUAGES
+    assert LANGUAGES["mul"] == "several languages"

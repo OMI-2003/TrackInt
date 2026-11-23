@@ -340,7 +340,8 @@ async def _database_checks(settings: Settings) -> list[Check]:
         out.append(Check(INFO, "Sample (MOCK) data",
                          f"{mock['raw_items']} reports, {mock['incidents']} incidents"
                          if mock["raw_items"] else
-                         "none loaded (`cheqworld demo load-samples`)"))
+                         "none loaded (`cheqworld demo load-samples`)" if settings.mock_mode else
+                         "none (real data only, MOCK_MODE=false)"))
         return out
     finally:
         await engine.dispose()
