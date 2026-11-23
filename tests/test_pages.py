@@ -20,7 +20,7 @@ def page(s, path):
         return client.get(path)
 
 
-@pytest.mark.parametrize("path", ["/moderator"])
+@pytest.mark.parametrize("path", ["/moderator", "/demo"])
 def test_page_served_with_security_headers(settings, path):
     res = page(settings, path)
     assert res.status_code == 200 and res.headers["content-type"].startswith("text/html")
@@ -31,14 +31,14 @@ def test_page_served_with_security_headers(settings, path):
     assert "frame-ancestors 'none'" in csp and "connect-src 'self'" in csp
 
 
-@pytest.mark.parametrize("path", ["/moderator"])
+@pytest.mark.parametrize("path", ["/moderator", "/demo"])
 def test_page_never_builds_html_from_data_or_stores_the_token(settings, path):
     text = page(settings, path).text
     for word in FORBIDDEN:
         assert word not in text, word
 
 
-@pytest.mark.parametrize("path", ["/moderator"])
+@pytest.mark.parametrize("path", ["/moderator", "/demo"])
 def test_outside_files_are_pinned_with_integrity(settings, path):
     text = page(settings, path).text
     for tag in re.findall(r"<(?:script|link)[^>]+cdnjs[^>]*>", text):
@@ -74,3 +74,23 @@ def test_moderator_api_still_needs_login(settings):
     with TestClient(create_app(settings)) as client:
         assert client.get("/v1/review/unverified").status_code == 401
         assert client.get("/v1/review/unverified", headers=MOD).status_code == 200
+
+
+def test_demo_page_uses_public_api_and_pinned_map(settings):
+    res = page(settings, "/demo")
+    text = res.text
+    assert "https://*.tile.openstreetmap.org" in res.headers["content-security-policy"]
+    for part in ("/v1/alerts", "lang=", "/v1/reports", "/trace", "message_hi", "/v1/risk/districts",
+                 "OpenStreetMap contributors", "leaflet/1.9.4/leaflet.min.js"):
+        assert part in text, part
+
+
+def test_demo_page_asks_for_login_before_behind_the_scenes(settings):
+    text = page(settings, "/demo").text
+    assert 'id="loginForm"' in text
+    assert "if (!token)" in text          # the trace is fetched only after a moderator login
+
+
+def test_demo_page_holds_no_data(fa):
+    report(fa, "Landslide near Secretvillage, road blocked")
+    assert "Secretvillage" not in page(fa, "/demo").text

@@ -40,3 +40,8 @@ def page_response(name: str) -> HTMLResponse:
 @router.get("/moderator", response_class=HTMLResponse)
 async def moderator_page() -> HTMLResponse:
     return page_response("moderator.html")
+
+
+@router.get("/demo", response_class=HTMLResponse)
+async def demo_page() -> HTMLResponse:
+    return page_response("demo.html")

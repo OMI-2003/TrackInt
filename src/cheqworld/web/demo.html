@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Travex Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<style>
+/* Public demo page (Part E): a demo window on the CheqWorld backend, not the real app (the
+   frontend team builds that). Map + list, report form, alert page, Hindi / English, and a
+   "Behind the scenes" panel for a logged-in moderator. Travex look, phone-first. */
+:root {
+  --bg: #E8ECF1; --card: rgba(255,255,255,.74); --card2: rgba(11,14,19,.04);
+  --fg: #0E1116; --muted: #5B6573; --line: rgba(11,14,19,.10); --field: rgba(255,255,255,.85);
+  --accent: #1D5FD1; --on-accent: #FFFFFF; --crit: #C8262D; --high: #D2691E; --mod: #B8860B;
+  --low: #5B6573; --ok: #0C7A4F; --unv: #7A4FD1;
+  --f-body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-head: "Inter Tight", Inter, system-ui, sans-serif; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #0A0C10; --card: rgba(24,28,34,.74); --card2: rgba(255,255,255,.06); --fg: #E9EDF2;
+  --muted: #9AA4B2; --line: rgba(255,255,255,.11); --field: rgba(0,0,0,.28); --accent: #6EA8FF;
+  --on-accent: #0A0C10; --crit: #FF6B70; --high: #F29A4A; --mod: #E6C14A; --low: #9AA4B2;
+  --ok: #46D392; --unv: #B79BFF; color-scheme: dark; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--f-body); }
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 12px;
+        padding: 12px max(14px, env(safe-area-inset-right)) 48px max(14px, env(safe-area-inset-left)); }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+h1 { font: 600 20px/1.2 var(--f-head); margin: 0; }
+h2 { font: 600 16px/1.3 var(--f-head); margin: 0 0 6px; }
+.muted { color: var(--muted); font-size: 13px; }
+.grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+        backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); display: grid; gap: 8px; min-width: 0;
+        align-content: start; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.between { justify-content: space-between; }
+button, input, select, textarea { font: inherit; color: var(--fg); }
+button { border: 1px solid var(--line); background: var(--card2); border-radius: 10px; padding: 7px 12px; cursor: pointer; min-height: 36px; }
+button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+button:disabled { opacity: .55; cursor: wait; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input, select, textarea { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; width: 100%; }
+textarea { min-height: 72px; resize: vertical; }
+label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+#map { height: 440px; border-radius: 14px; border: 1px solid var(--line); }
+@media (max-width: 600px) { #map { height: 320px; } }
+.list { display: flex; flex-direction: column; gap: 8px; max-height: 560px; overflow-y: auto; }
+.list > * { flex: none; }
+.item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.item { cursor: pointer; display: grid; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.label { font-size: 12.5px; font-weight: 600; }
+.label.unv { color: var(--unv); } .label.ver { color: var(--ok); } .label.off { color: var(--accent); }
+.sev { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.sev::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.sev.critical { color: var(--crit); } .sev.high { color: var(--high); } .sev.moderate { color: var(--mod); } .sev.low { color: var(--low); }
+.bar { height: 8px; border-radius: 999px; background: var(--card2); border: 1px solid var(--line); overflow: hidden; }
+.bar span { display: block; height: 100%; }
+.reasons { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.quote { background: var(--card2); border-radius: 10px; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.steps li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; font-size: 14px; }
+.steps .yes { color: var(--ok); } .steps .no { color: var(--crit); } .steps .info { color: var(--muted); }
+.steps .t { font-weight: 600; }
+.notice { font-size: 12.5px; color: var(--muted); border-left: 3px solid var(--high); padding-left: 10px; }
+.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.timeline li { border-left: 2px solid var(--line); padding-left: 10px; }
+.chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card2); }
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(92vw, 520px); padding: 10px 14px;
+         border-radius: 12px; background: var(--fg); color: var(--bg); font-size: 14px; z-index: 1000; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="t-title">Travex · Uttarakhand safety map</h1>
+      <div class="muted" id="t-sub">Demo window on the CheqWorld backend (not the real app). Data refreshes every 5 seconds.</div>
+    </div>
+    <div class="row" role="group" aria-label="Language">
+      <button id="lang-en" aria-pressed="true">English</button>
+      <button id="lang-hi" aria-pressed="false">हिन्दी</button>
+      <a href="/moderator" target="_blank" rel="noopener" id="t-mod">Moderator page</a>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <div id="map" role="application" aria-label="Map of Uttarakhand with alerts"></div>
+      <div class="row between">
+        <label style="min-width:180px"><span id="t-topic">Topic</span>
+          <select id="topic"></select></label>
+        <span class="muted" id="count"></span>
+      </div>
+      <div class="notice" id="notice"></div>
+    </section>
+
+    <section class="card">
+      <h2 id="t-alerts">Alerts</h2>
+      <div class="list" id="list"></div>
+    </section>
+
+    <section class="card" id="alertPage" hidden></section>
+
+    <section class="card">
+      <h2 id="t-send">Send a report</h2>
+      <form id="reportForm" class="card" style="padding:0;border:0;background:none;backdrop-filter:none">
+        <label><span id="t-what">What is happening?</span>
+          <textarea id="text" maxlength="10000" placeholder="e.g. Landslide near Joshimath, road blocked"></textarea></label>
+        <label><span id="t-file">Photo, voice note or document (optional)</span>
+          <input id="file" type="file" accept="image/*,audio/*,video/*,.pdf,.docx,.txt"></label>
+        <div class="row">
+          <button type="button" id="gps"><span id="t-gps">Use my location</span></button>
+          <span class="muted" id="where">or tap the map</span>
+        </div>
+        <label><span id="t-when">When?</span>
+          <select id="timing">
+            <option value="LIVE">Happening now</option><option value="PRE">Expected</option>
+            <option value="POST">Over</option><option value="">Not sure</option>
+          </select></label>
+        <button class="primary" type="submit" id="sendBtn"><span id="t-sendbtn">Send report</span></button>
+      </form>
+      <div id="reply" class="quote" hidden></div>
+    </section>
+
+    <section class="card">
+      <h2 id="t-behind">Behind the scenes</h2>
+      <div class="muted" id="t-behind-help">What the backend did with the report you just sent. Needs a moderator login (it shows internal details).</div>
+      <form id="loginForm" class="row">
+        <input id="username" placeholder="Username" autocomplete="username" style="flex:1 1 120px" required>
+        <input id="password" type="password" placeholder="Password" autocomplete="current-password" style="flex:1 1 120px" required>
+        <button type="submit">Log in</button>
+      </form>
+      <ul class="steps" id="steps"></ul>
+    </section>
+
+    <section class="card">
+      <h2 id="t-risk">District risk</h2>
+      <div class="list" id="risk" style="max-height:none"></div>
+    </section>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) {
+    if (k === null || k === undefined || k === false) continue;
+    n.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+  return n;
+}
+let toastTimer = null;
+function toast(text) {
+  const t = $("toast"); t.textContent = text; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
+}
+
+// ------------------------------------------------------------------------- language texts
+let lang = "en";
+const UI = {
+  en: { "t-title": "Travex · Uttarakhand safety map", "t-sub": "Demo window on the CheqWorld backend (not the real app). Data refreshes every 5 seconds.",
+        "t-mod": "Moderator page", "t-topic": "Topic", "t-alerts": "Alerts", "t-send": "Send a report", "t-what": "What is happening?",
+        "t-file": "Photo, voice note or document (optional)", "t-gps": "Use my location", "t-when": "When?", "t-sendbtn": "Send report",
+        "t-behind": "Behind the scenes", "t-behind-help": "What the backend did with the report you just sent. Needs a moderator login (it shows internal details).",
+        "t-risk": "District risk", all: "All topics", none: "No known alerts. This does NOT mean the area is safe.", items: " alerts",
+        open: "Close", tapped: "Report place set on the map", nopl: "Add a place: use your location or tap the map." },
+  hi: { "t-title": "ट्रैवेक्स · उत्तराखंड सुरक्षा नक्शा", "t-sub": "CheqWorld बैकएंड का डेमो (असली ऐप नहीं)। जानकारी हर 5 सेकंड में अपडेट होती है।",
+        "t-mod": "मॉडरेटर पेज", "t-topic": "विषय", "t-alerts": "अलर्ट", "t-send": "सूचना भेजें", "t-what": "क्या हो रहा है?",
+        "t-file": "फोटो, वॉयस नोट या दस्तावेज़ (वैकल्पिक)", "t-gps": "मेरी जगह इस्तेमाल करें", "t-when": "कब?", "t-sendbtn": "सूचना भेजें",
+        "t-behind": "पर्दे के पीछे", "t-behind-help": "आपकी भेजी सूचना के साथ बैकएंड ने क्या किया। इसके लिए मॉडरेटर लॉगिन चाहिए।",
+        "t-risk": "ज़िले का जोखिम", all: "सभी विषय", none: "कोई ज्ञात अलर्ट नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।", items: " अलर्ट",
+        open: "बंद करें", tapped: "सूचना की जगह नक्शे पर चुनी गई", nopl: "जगह जोड़ें: अपनी जगह इस्तेमाल करें या नक्शे पर टैप करें।" },
+};
+const TOPICS = [["", "all"], ["weather", "Weather", "मौसम"], ["land", "Landslide & earthquake", "भूस्खलन और भूकंप"], ["fire", "Fire", "आग"],
+                ["traffic", "Traffic", "यातायात"], ["infrastructure", "Infrastructure", "बिजली, पुल और नेटवर्क"],
+                ["health", "Health & rescue", "स्वास्थ्य और बचाव"], ["security", "Security & unrest", "सुरक्षा और अशांति"], ["other", "Other", "अन्य"]];
+function setLang(l) {
+  lang = l;
+  document.documentElement.lang = l;
+  $("lang-en").setAttribute("aria-pressed", String(l === "en"));
+  $("lang-hi").setAttribute("aria-pressed", String(l === "hi"));
+  for (const [id, text] of Object.entries(UI[l])) if ($(id)) $(id).textContent = text;
+  const keep = $("topic").value;
+  $("topic").replaceChildren(...TOPICS.map(([v, en, hi]) => el("option", { value: v }, v ? (l === "hi" ? hi : en) : UI[l].all)));
+  $("topic").value = keep;
+  loadAlerts(); loadRisk();
+  if (openId) openAlert(openId);
+}
+$("lang-en").addEventListener("click", () => setLang("en"));
+$("lang-hi").addEventListener("click", () => setLang("hi"));
+$("topic").addEventListener("change", () => loadAlerts());
+
+// ------------------------------------------------------------------------------ map + list
+const SEV_COLOR = { critical: "#C8262D", high: "#D2691E", moderate: "#B8860B", low: "#5B6573" };
+const BAND_COLOR = { green: "#0C7A4F", yellow: "#C9A400", orange: "#D2691E", red: "#C8262D" };
+let map = null, layer = null, pick = null, openId = null;
+function initMap() {
+  if (!window.L) { $("map").textContent = "The map could not load (no internet?). The list still works."; return; }
+  map = L.map("map").setView([30.1, 79.2], 8);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    { maxZoom: 18, attribution: "© OpenStreetMap contributors" }).addTo(map);
+  layer = L.layerGroup().addTo(map);
+  map.on("click", (e) => setPlace(e.latlng.lat, e.latlng.lng, 50, UI[lang].tapped));
+}
+function setPlace(lat, lon, acc, msg) {
+  pick = { lat, lon, acc };
+  $("where").textContent = lat.toFixed(4) + ", " + lon.toFixed(4) + (acc ? " (±" + Math.round(acc) + " m)" : "");
+  if (map) {
+    if (pick.marker) pick.marker.remove();
+    pick.marker = L.circleMarker([lat, lon], { radius: 7, color: "#1D5FD1", fillOpacity: .8 }).addTo(map);
+  }
+  if (msg) toast(msg);
+}
+function labelClass(a) {
+  return a.kind === "unverified_report" ? "label unv" : a.kind === "moderated_incident" ? "label ver" : "label off";
+}
+function riskBar(r) {
+  if (!r) return null;
+  return el("div", null,
+    el("div", { class: "row between" }, el("span", { class: "muted" }, r.band_name || "Risk"), el("strong", null, String(r.score))),
+    el("div", { class: "bar", role: "img", "aria-label": "Risk " + r.score + " of 100" },
+      el("span", { style: "width:" + Math.max(3, r.score) + "%;background:" + (BAND_COLOR[r.band] || "#5B6573") })),
+    r.reasons && r.reasons.length ? el("ul", { class: "reasons" }, r.reasons.map((x) => el("li", null, x.text + " (" + (x.points > 0 ? "+" : "") + x.points + ")"))) : null);
+}
+async function getJSON(path) {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
+async function loadAlerts() {
+  const topic = $("topic").value;
+  let d;
+  try { d = await getJSON("/v1/alerts?lang=" + lang + (topic ? "&topic=" + encodeURIComponent(topic) : "")); }
+  catch (e) { $("count").textContent = "Cannot reach the backend."; return; }
+  $("notice").textContent = d.notice;
+  $("count").textContent = d.alerts.length + UI[lang].items;
+  const list = d.alerts.map((a) => {
+    const sev = (a.severity && a.severity.level) || "low";
+    return el("div", { class: "item", role: "button", tabindex: "0", onclick: () => openAlert(a.id),
+                       onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openAlert(a.id); } } },
+      el("div", { class: "row between" }, el("span", { class: "sev " + sev }, sev), a.is_mock ? el("span", { class: "chip" }, "MOCK") : null),
+      el("div", { class: labelClass(a) }, a.label),
+      el("strong", null, a.title),
+      a.text ? el("div", { class: "muted" }, a.text) : null,
+      riskBar(a.risk));
+  });
+  $("list").replaceChildren(...(list.length ? list : [el("div", { class: "muted" }, UI[lang].none)]));
+  if (!layer) return;
+  layer.clearLayers();
+  for (const a of d.alerts) {
+    const g = a.location || a.geometry;
+    if (!g || g.type !== "Point") continue;
+    const [lon, lat] = g.coordinates;
+    const color = SEV_COLOR[(a.severity && a.severity.level) || "low"];
+    if (a.kind === "unverified_report" && a.radius_m) L.circle([lat, lon], { radius: a.radius_m, color, weight: 1, dashArray: "5 5", fillOpacity: .06 }).addTo(layer);
+    L.circleMarker([lat, lon], { radius: a.kind === "moderated_incident" ? 10 : 8, color, fillOpacity: a.kind === "unverified_report" ? .35 : .85, weight: 2 })
+      .on("click", () => openAlert(a.id)).bindTooltip(a.title).addTo(layer);
+  }
+}
+async function openAlert(id) {
+  openId = id;
+  let a;
+  try { a = await getJSON("/v1/alerts/" + encodeURIComponent(id) + "?lang=" + lang); }
+  catch (e) { $("alertPage").hidden = true; openId = null; return; }
+  const sev = (a.severity && a.severity.level) || "low";
+  $("alertPage").replaceChildren(
+    el("div", { class: "row between" }, el("span", { class: "sev " + sev }, sev),
+      el("button", { onclick: () => { $("alertPage").hidden = true; openId = null; } }, UI[lang].open)),
+    el("div", { class: labelClass(a) }, a.label),
+    el("h2", null, a.title),
+    a.description ? el("div", { class: "quote" }, a.description) : null,
+    riskBar(a.risk),
+    a.timeline && a.timeline.length ? el("ul", { class: "timeline" }, a.timeline.map((x) =>
+      el("li", null, el("div", { class: "muted" }, new Date(x.at).toLocaleString()), x.text))) : null,
+    el("div", { class: "notice" }, a.notice || ""));
+  $("alertPage").hidden = false;
+  $("alertPage").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+async function loadRisk() {
+  let d;
+  try { d = await getJSON("/v1/risk/districts?lang=" + lang); } catch (e) { return; }
+  const order = { high: 0, medium: 1, low: 2 };
+  d.districts.sort((x, y) => order[x.level] - order[y.level]);
+  $("risk").replaceChildren(...d.districts.map((x) => el("div", { class: "row between" },
+    el("span", null, x.district), el("span", { class: "chip" }, x.summary))));
+}
+
+// --------------------------------------------------------------------------- send a report
+$("gps").addEventListener("click", () => {
+  if (!navigator.geolocation) { toast("Location is not available in this browser."); return; }
+  navigator.geolocation.getCurrentPosition(
+    (p) => setPlace(p.coords.latitude, p.coords.longitude, p.coords.accuracy, null),
+    () => toast("Location was not allowed. Tap the map instead."), { enableHighAccuracy: true, timeout: 10000 });
+});
+let lastReport = null;
+$("reportForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const file = $("file").files[0];
+  const text = $("text").value.trim();
+  if (!text && !file) { toast("Write what is happening or attach a file."); return; }
+  if (!pick) { toast(UI[lang].nopl); return; }
+  const form = new FormData();
+  const type = !file ? "text" : file.type.startsWith("image/") ? "photo" : file.type.startsWith("audio/") ? "voice"
+    : file.type.startsWith("video/") ? "video" : "document";
+  form.append("report_type", type);
+  if (text) form.append("text", text);
+  if (file) form.append("file", file);
+  form.append("lat", String(pick.lat)); form.append("lon", String(pick.lon));
+  if (pick.acc) form.append("accuracy_m", String(Math.round(pick.acc)));
+  if ($("timing").value) form.append("timing_hint", $("timing").value);
+  $("sendBtn").disabled = true;
+  try {
+    const res = await fetch("/v1/reports", { method: "POST", body: form });
+    const d = await res.json().catch(() => ({}));
+    $("reply").hidden = false;
+    if (!res.ok) { $("reply").textContent = typeof d.detail === "string" ? d.detail : "Not sent (" + res.status + ")"; return; }
+    $("reply").textContent = lang === "hi" && d.message_hi ? d.message_hi : d.message;
+    lastReport = d.report_id;
+    $("text").value = ""; $("file").value = "";
+    followTrace(lastReport);
+  } catch (e) { toast("Cannot reach the backend."); }
+  finally { $("sendBtn").disabled = false; }
+});
+
+// ------------------------------------------------------------------------ behind the scenes
+let token = null;          // moderator login: kept in memory only, never stored
+$("loginForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try {
+    const res = await fetch("/v1/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: $("username").value, password: $("password").value }) });
+    const d = await res.json().catch(() => ({}));
+    $("password").value = "";
+    if (!res.ok) { toast(typeof d.detail === "string" ? d.detail : "Login failed"); return; }
+    token = d.token; $("loginForm").hidden = true; toast("Logged in: Behind the scenes is on");
+    if (lastReport) followTrace(lastReport);
+  } catch (e) { toast("Cannot reach the backend."); }
+});
+async function followTrace(reportId) {
+  if (!token) {
+    $("steps").replaceChildren(el("li", null, el("span", { class: "info" }, "•"), "Log in above to see what the backend does with this report."));
+    return;
+  }
+  const started = Date.now();
+  while (Date.now() - started < 60000 && reportId === lastReport) {
+    let tr;
+    try {
+      const res = await fetch("/v1/reports/" + reportId + "/trace", { headers: { Authorization: "Bearer " + token } });
+      if (res.status === 401) { token = null; $("loginForm").hidden = false; toast("Login ended. Log in again."); return; }
+      tr = await res.json();
+    } catch (e) { return; }
+    $("steps").replaceChildren(...tr.steps.map((s) => el("li", null,
+      el("span", { class: s.ok === true ? "yes" : s.ok === false ? "no" : "info" }, s.ok === true ? "✔" : s.ok === false ? "✖" : "•"),
+      el("span", null, el("span", { class: "t" }, s.title + ": "), s.detail))),
+      tr.processing ? el("li", null, el("span", { class: "info" }, "…"), "Still working…") : null);
+    if (!tr.processing) { loadAlerts(); return; }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
+// --------------------------------------------------------------------------------- start
+initMap();
+setLang("en");
+setInterval(loadAlerts, 5000);
+setInterval(loadRisk, 60000);
+</script>
+</body>
+</html>
