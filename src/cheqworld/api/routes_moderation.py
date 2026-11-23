@@ -99,7 +99,8 @@ async def get_media(event_id: str, index: int, engine: DB, settings: SettingsDep
 # ---------- Review queue ----------
 
 @router.get("/review/tasks", summary="Review queue (moderator)")
-async def list_tasks(engine: DB, settings: SettingsDep, actor: Actor = ModeratorActor,
+async def list_tasks(engine: DB, settings: SettingsDep, rules: Rules,
+                     actor: Actor = ModeratorActor,
                      status: ReviewStatus | None = ReviewStatus.PENDING,
                      limit: int = Query(50, le=500),
                      grouped: bool = Query(False, description="One card per bundle of reports "
@@ -112,7 +113,10 @@ async def list_tasks(engine: DB, settings: SettingsDep, actor: Actor = Moderator
                          "only | exclude"),
                      flagged: Literal["include", "only", "exclude"] = Query(
                          "include", description="Reports FLAGGED by the report filter (shown, "
-                         "please check): include | only | exclude")):
+                         "please check): include | only | exclude"),
+                     background: Literal["include", "only", "exclude"] = Query(
+                         "include", description="News and satellite items (config "
+                         "review_queue.background_sources): include | only | exclude")):
     rt = t.review_tasks
     is_flagged = queue_tools.starts_with_reason(rt.c.reasons, "flag_")
     # Urgent first, then flagged reports (shown but please check), then by priority.
@@ -131,6 +135,9 @@ async def list_tasks(engine: DB, settings: SettingsDep, actor: Actor = Moderator
         q = q.where(is_held if held == "only" else ~is_held)
     if flagged != "include":
         q = q.where(is_flagged if flagged == "only" else ~is_flagged)
+    if background != "include":
+        in_background = queue_tools.background_clause(rules)
+        q = q.where(in_background if background == "only" else ~in_background)
     q = q.order_by(priority_order, rt.c.created_at)
     async with engine.connect() as conn:
         if not grouped:

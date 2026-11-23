@@ -317,3 +317,15 @@ def test_report_filter_line(settings):
     assert "flagged (shown, please check)" in line(settings).detail
     off = line(settings.model_copy(update={"screening_enabled": False}))
     assert off.detail == "off (SCREENING_ENABLED)"
+
+
+def test_samples_fill_the_public_map(mock_settings):
+    """Part E Task 0 (23 Nov 2026): after `demo load-samples` with "show at once" on, the public
+    map has UNVERIFIED reports and a verified incident (on 20 Nov the feed was empty)."""
+    s = mock_settings.model_copy(update={"unverified_display_enabled": True})
+    run(s, lambda ctx: mock_seed.seed(ctx, with_incidents=True))
+    drain_worker(s)
+    with TestClient(create_app(s)) as client:
+        kinds = [a["kind"] for a in client.get("/v1/alerts").json()["alerts"]]
+    assert kinds.count("unverified_report") >= 3, kinds
+    assert "moderated_incident" in kinds

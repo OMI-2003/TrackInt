@@ -55,10 +55,18 @@ async def enqueue(
     return (await conn.execute(stmt)).scalar_one_or_none()
 
 
-async def claim_next(conn: Conn, worker_id: str) -> dict[str, Any] | None:
-    """Take the oldest ready job and mark it running for `worker_id` (None if nothing is ready)."""
+async def claim_next(conn: Conn, worker_id: str, *, kinds: frozenset[str] | None = None,
+                     exclude: frozenset[str] | None = None) -> dict[str, Any] | None:
+    """Take the oldest ready job and mark it running for `worker_id` (None if nothing is ready).
+    `kinds` / `exclude` limit which kinds this worker lane takes (23 Nov 2026: reports never wait
+    behind feed polls)."""
+    where = [q.c.status == "queued", q.c.run_after <= func.now()]
+    if kinds is not None:
+        where.append(q.c.kind.in_(sorted(kinds)))
+    if exclude:
+        where.append(q.c.kind.notin_(sorted(exclude)))
     pick = (select(q.c.id)
-            .where(q.c.status == "queued", q.c.run_after <= func.now())
+            .where(*where)
             .order_by(q.c.run_after, q.c.created_at)
             .limit(1)
             .with_for_update(skip_locked=True)

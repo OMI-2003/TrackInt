@@ -79,6 +79,10 @@ class Settings(BaseSettings):
     scheduler_tick_seconds: int = 60
 
     worker_poll_seconds: float = 2
+    # Part E Task 0 (23 Nov 2026): a feed poll is stopped after this long (it is tried again at
+    # its next interval), and a failing worker waits at most this long between attempts.
+    poll_time_limit_s: float = 120
+    worker_max_backoff_s: float = 60
     worker_lease_minutes: float = 10
 
     sources_enabled: str = ""

@@ -27,6 +27,7 @@ def starts_with_reason(column, prefix: str):
     return func.concat(",", func.array_to_string(column, ",")).like(
         "%," + prefix.replace("_", "\\_") + "%")
 AUTO_CLOSE_NOTE = "auto-closed: low priority"
+BACKGROUND_NOTE = "auto-closed: background item older than {hours:g} h"
 # Always to a person (design): unclear place or time, and sensitive types - unless it is spam.
 UNCLEAR_REASONS = ("timing_unclear", "location_ambiguous", "location_missing")
 SENSITIVE_LABELS = ("crime", "protest", "medical_emergency", "accident")
@@ -135,3 +136,32 @@ async def auto_close_noise(conn: Conn, settings: Settings, rules: AlertRules,
         await on_event_closed(conn, rules, event_id, SYSTEM_ACTOR)  # group may end (no push)
     return len(ids)
 
+
+
+def background_clause(rules: AlertRules):
+    """SQL: the review task's report came from a background source (news, satellite)."""
+    rt, e, r = t.review_tasks, t.events, t.raw_items
+    return rt.c.event_id.in_(select(e.c.id).join(r, r.c.id == e.c.raw_item_id).where(
+        r.c.source_id.in_(rules.review_queue["background_sources"])))
+
+
+async def tidy_background(conn: Conn, settings: Settings, rules: AlertRules,
+                          now: datetime) -> int:
+    """Close news and satellite review items older than `background_close_after_hours` (Omar
+    23 Nov 2026): decision "acknowledge" by the system, kept and reopenable."""
+    rt, e = t.review_tasks, t.events
+    hours = float(rules.review_queue["background_close_after_hours"])
+    note = BACKGROUND_NOTE.format(hours=hours)
+    ids = list((await conn.execute(
+        select(rt.c.id).where(rt.c.status == "pending", rt.c.created_at <= now - timedelta(
+            hours=hours), background_clause(rules)))).scalars())
+    for task_id in ids:
+        event_id = (await conn.execute(update(rt).where(rt.c.id == task_id).values(
+            status="done", decision="acknowledge", decision_notes=note,
+            decided_by=SYSTEM_ACTOR.id, decided_at=now).returning(rt.c.event_id))).scalar_one()
+        await conn.execute(update(e).where(e.c.id == event_id).values(
+            review_decision="acknowledge", review_decided_by=SYSTEM_ACTOR.id,
+            review_decided_at=now))
+        await audit.record(conn, SYSTEM_ACTOR, "review.auto_closed", "review_task", task_id,
+                           rule=note)
+    return len(ids)

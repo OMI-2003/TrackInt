@@ -143,8 +143,16 @@ def _say(msg: str) -> None:
 
 # ------------------------------------------------------------------------------------- start
 
+def _prepare_log(log_path: Path, max_bytes: int = 5_000_000) -> None:
+    """Keep a log under `max_bytes`: a bigger one is moved to `<name>.1` (replacing an older
+    one) before a fresh start (23 Nov 2026: one night with the database off wrote 12 MB)."""
+    if log_path.exists() and log_path.stat().st_size > max_bytes:
+        log_path.replace(log_path.with_name(log_path.name + ".1"))
+
+
 def _spawn(cmd: list[str], log_path: Path) -> int:
     log_path.parent.mkdir(parents=True, exist_ok=True)
+    _prepare_log(log_path)
     with log_path.open("a", encoding="utf-8") as log:
         log.write(f"\n===== started {time.strftime('%Y-%m-%d %H:%M:%S')} =====\n")
         log.flush()

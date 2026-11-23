@@ -138,6 +138,10 @@ class AlertRules:
         return self.raw["unverified"]
 
     @property
+    def review_queue(self) -> dict[str, Any]:
+        return self.raw["review_queue"]
+
+    @property
     def basis_chips(self) -> dict[str, dict[str, str]]:
         return self.raw["basis_chips"]
 

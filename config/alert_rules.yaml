@@ -208,6 +208,14 @@ basis_chips:
   official_warning: {en: "Matches an official warning", hi: "सरकारी चेतावनी से मेल"}
   several_reports: {en: "Several independent reports", hi: "कई अलग-अलग लोगों की सूचना"}
 
+# Part E Task 0 (Omar 23 Nov 2026): news (GDELT) and satellite (NASA FIRMS) review items have
+# their own "Background" view on the moderator page and are closed automatically by the system
+# after this long (decision "acknowledge", kept, reopenable). On 20 Nov they were 110 of 112
+# waiting items.
+review_queue:
+  background_sources: [gdelt, nasa_firms]
+  background_close_after_hours: 48
+
 # Hindi versions of the older fixed texts above (Part A, `lang=hi`). Omar checks the Hindi.
 hindi:
   coverage_notice: >-

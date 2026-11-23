@@ -1,0 +1,159 @@
+"""Part E Task 0 (Omar approved 23 Nov 2026, from the optimization analysis): a citizen report
+never waits behind a slow feed poll (two lanes), every feed poll has a time limit, the AI model
+is loaded when the worker starts, and a database outage does not flood the log."""
+
+import asyncio
+import logging
+import time
+
+import pytest
+from dbutil import truncate_all
+
+from cheqworld.config import Settings
+from cheqworld.db import create_engine
+from cheqworld.ingestion.pipeline import PipelineContext
+from cheqworld.jobs import queue, worker
+from cheqworld.jobs.worker import run_forever
+
+pytestmark = pytest.mark.anyio
+
+POLL, REPORT = "poll_source", "process_report"
+
+
+@pytest.fixture
+async def ctx(pg_url, taxonomy):
+    await truncate_all(pg_url)
+    settings = Settings(_env_file=None, database_url=pg_url, worker_poll_seconds=0.05,
+                        scheduler_enabled=False, category_model_enabled=False)
+    engine = create_engine(settings)
+    yield PipelineContext(engine=engine, settings=settings, taxonomy=taxonomy)
+    await engine.dispose()
+
+
+async def add(ctx, kind, **kw):
+    async with ctx.engine.begin() as conn:
+        return await queue.enqueue(conn, kind, **kw)
+
+
+async def status_of(ctx, job_id):
+    from sqlalchemy import select
+
+    from cheqworld.db import tables as t
+    async with ctx.engine.connect() as conn:
+        return (await conn.execute(select(t.work_queue.c.status, t.work_queue.c.last_error)
+                                   .where(t.work_queue.c.id == job_id))).first()
+
+
+async def test_claim_next_kind_filters(ctx):
+    await add(ctx, POLL, payload={"source_id": "usgs"})
+    await add(ctx, REPORT)
+    async with ctx.engine.begin() as conn:
+        polls = await queue.claim_next(conn, "w", kinds=frozenset({POLL}))
+        none_left = await queue.claim_next(conn, "w", kinds=frozenset({POLL}))
+        other = await queue.claim_next(conn, "w", exclude=frozenset({POLL}))
+    assert polls["kind"] == POLL and none_left is None and other["kind"] == REPORT
+
+
+async def test_report_does_not_wait_behind_a_slow_poll(ctx):
+    stop, finished = asyncio.Event(), {}
+
+    async def slow_poll(_ctx, job):
+        await asyncio.sleep(2)
+        finished["poll"] = time.monotonic()
+        if "report" in finished:
+            stop.set()
+
+    async def report(_ctx, job):
+        finished["report"] = time.monotonic()
+        if "poll" in finished:
+            stop.set()
+
+    await add(ctx, POLL, payload={"source_id": "gdelt"})
+    await asyncio.sleep(0.05)
+    await add(ctx, REPORT)
+    await asyncio.wait_for(run_forever(ctx, handlers={POLL: slow_poll, REPORT: report},
+                                       stop=stop), timeout=15)
+    assert finished["report"] < finished["poll"]
+
+
+async def test_poll_time_limit(ctx):
+    ctx.settings = ctx.settings.model_copy(update={"poll_time_limit_s": 0.3})
+    stop, done = asyncio.Event(), []
+
+    async def hanging_poll(_ctx, job):
+        await asyncio.sleep(5)
+
+    async def report(_ctx, job):
+        done.append(job["id"])
+
+    poll_id = await add(ctx, POLL, payload={"source_id": "gdelt"})
+
+    async def stop_when_failed():
+        while True:
+            row = await status_of(ctx, poll_id)
+            if row.status == "failed" and done:
+                stop.set()
+                return
+            await asyncio.sleep(0.1)
+
+    await add(ctx, REPORT)
+    await asyncio.wait_for(asyncio.gather(
+        run_forever(ctx, handlers={POLL: hanging_poll, REPORT: report}, stop=stop),
+        stop_when_failed()), timeout=15)
+    row = await status_of(ctx, poll_id)
+    assert row.status == "failed" and "took longer than" in row.last_error and done
+
+
+async def test_model_preloaded_at_start(ctx, monkeypatch):
+    calls = []
+    monkeypatch.setattr("cheqworld.jobs.worker.get_category_model",
+                        lambda s: calls.append(1) or object())
+    ctx.settings = ctx.settings.model_copy(update={"category_model_enabled": True})
+    stop = asyncio.Event()
+    asyncio.get_running_loop().call_later(0.5, stop.set)
+    await asyncio.wait_for(run_forever(ctx, handlers={}, stop=stop), timeout=10)
+    assert calls == [1]
+
+
+async def test_model_preload_off_or_failing_never_stops_the_worker(ctx, monkeypatch):
+    calls = []
+    monkeypatch.setattr("cheqworld.jobs.worker.get_category_model",
+                        lambda s: calls.append(1))
+    stop = asyncio.Event()
+    asyncio.get_running_loop().call_later(0.3, stop.set)
+    await asyncio.wait_for(run_forever(ctx, handlers={}, stop=stop), timeout=10)
+    assert calls == []                                     # switched off: not loaded
+
+    def broken(_s):
+        raise RuntimeError("model files missing")
+    monkeypatch.setattr("cheqworld.jobs.worker.get_category_model", broken)
+    ctx.settings = ctx.settings.model_copy(update={"category_model_enabled": True})
+    stop = asyncio.Event()
+    asyncio.get_running_loop().call_later(0.3, stop.set)
+    await asyncio.wait_for(run_forever(ctx, handlers={}, stop=stop), timeout=10)
+
+
+async def test_database_down_backs_off_and_logs_once(ctx, monkeypatch, caplog):
+    ctx.settings = ctx.settings.model_copy(update={"worker_poll_seconds": 2,
+                                                   "worker_max_backoff_s": 60})
+    stop, waits, failures = asyncio.Event(), [], {"n": 0}
+
+    async def flaky(_ctx, _wid, _handlers=None, **_kw):
+        if failures["n"] < 10:
+            failures["n"] += 1
+            raise OSError("Connect call failed ('127.0.0.1', 5432)")
+        stop.set()
+        return None
+
+    async def pause(_stop, seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(worker, "run_once", flaky)
+    monkeypatch.setattr(worker, "_pause", pause)
+    with caplog.at_level(logging.INFO, logger="cheqworld.jobs.worker"):
+        await asyncio.wait_for(run_forever(ctx, handlers={}, stop=stop), timeout=10)
+    work = [w for w in waits if w > 0.06]
+    assert work[:4] == [4, 8, 16, 32] and max(work) == 60
+    tracebacks = [r for r in caplog.records if r.exc_info]
+    assert len(tracebacks) == 1
+    assert any("recovered" in r.getMessage() for r in caplog.records)

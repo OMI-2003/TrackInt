@@ -1069,6 +1069,23 @@
               "title": "Flagged"
             },
             "description": "Reports FLAGGED by the report filter (shown, please check): include | only | exclude"
+          },
+          {
+            "name": "background",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "include",
+                "only",
+                "exclude"
+              ],
+              "type": "string",
+              "description": "News and satellite items (config review_queue.background_sources): include | only | exclude",
+              "default": "include",
+              "title": "Background"
+            },
+            "description": "News and satellite items (config review_queue.background_sources): include | only | exclude"
           }
         ],
         "responses": {
