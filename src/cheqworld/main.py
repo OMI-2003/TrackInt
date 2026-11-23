@@ -12,6 +12,7 @@ from cheqworld.api import (
     routes_health,
     routes_moderation,
     routes_monitor_page,
+    routes_pages,
     routes_public,
     routes_push,
     routes_reports,
@@ -100,7 +101,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.expected_revision = migration_head()
 
     for module in (routes_health, routes_reports, routes_public, routes_moderation, routes_admin,
-                   routes_auth, routes_push, routes_monitor_page):
+                   routes_auth, routes_push, routes_monitor_page, routes_pages):
         app.include_router(module.router)
     return app
 

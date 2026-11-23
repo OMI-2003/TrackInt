@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Travex Moderator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g==" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+<style>
+/* Moderator page (Part E): phone-first, Travex B2B look. Alerts first; held / flagged / other /
+   background in their own tabs; a detail screen per report. All data from the /v1 API. */
+:root {
+  --bg: #E8ECF1; --card: rgba(255,255,255,.72); --card2: rgba(11,14,19,.04);
+  --fg: #0E1116; --muted: #5B6573; --line: rgba(11,14,19,.10); --field: rgba(255,255,255,.85);
+  --accent: #1D5FD1; --on-accent: #FFFFFF;
+  --crit: #C8262D; --crit-bg: rgba(200,38,45,.10); --high: #D2691E; --mod: #B8860B;
+  --low: #5B6573; --ok: #0C7A4F; --ok-bg: rgba(12,122,79,.10); --warn-bg: rgba(210,105,30,.12);
+  --f-body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-head: "Inter Tight", Inter, system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #0A0C10; --card: rgba(24,28,34,.72); --card2: rgba(255,255,255,.06);
+  --fg: #E9EDF2; --muted: #9AA4B2; --line: rgba(255,255,255,.11); --field: rgba(0,0,0,.28);
+  --accent: #6EA8FF; --on-accent: #0A0C10; --crit: #FF6B70; --crit-bg: rgba(255,107,112,.16);
+  --high: #F29A4A; --mod: #E6C14A; --low: #9AA4B2; --ok: #46D392; --ok-bg: rgba(70,211,146,.14);
+  --warn-bg: rgba(242,154,74,.16); color-scheme: dark; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--f-body); }
+.wrap { max-width: 760px; margin: 0 auto; display: grid; gap: 12px;
+        padding: 12px max(14px, env(safe-area-inset-right)) 48px max(14px, env(safe-area-inset-left)); }
+header { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+         position: sticky; top: 0; z-index: 5; padding: 10px 0; background: var(--bg); }
+h1 { font: 600 19px/1.2 var(--f-head); margin: 0; }
+h2 { font: 600 16px/1.3 var(--f-head); margin: 0 0 6px; }
+h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
+     margin: 14px 0 6px; font-weight: 600; }
+.muted { color: var(--muted); font-size: 13px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+        backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); display: grid; gap: 6px; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.between { justify-content: space-between; }
+button, input, select, textarea { font: inherit; color: var(--fg); }
+button { border: 1px solid var(--line); background: var(--card2); border-radius: 10px; padding: 7px 12px;
+         cursor: pointer; min-height: 36px; }
+button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+button.danger { color: var(--crit); border-color: var(--crit); background: transparent; }
+button.small { padding: 4px 9px; min-height: 30px; font-size: 13px; }
+button:disabled { opacity: .55; cursor: wait; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; }
+input, select, textarea { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; width: 100%; }
+label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+a { color: var(--accent); }
+.tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.tabs button { white-space: nowrap; }
+.tabs button[aria-selected="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.count { font-variant-numeric: tabular-nums; opacity: .75; margin-left: 4px; }
+.sev { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.sev::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.sev.critical { color: var(--crit); } .sev.high { color: var(--high); }
+.sev.moderate { color: var(--mod); } .sev.low { color: var(--low); }
+.chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card2); }
+.chip.crit { color: var(--crit); border-color: var(--crit); background: var(--crit-bg); }
+.chip.warn { color: var(--high); border-color: var(--high); background: var(--warn-bg); }
+.chip.ok { color: var(--ok); border-color: var(--ok); background: var(--ok-bg); }
+.quote { background: var(--card2); border-radius: 10px; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.quote.machine { border-left: 3px solid var(--accent); }
+.form { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips label { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); border: 1px solid var(--line);
+               border-radius: 999px; padding: 4px 10px; background: var(--card2); font-size: 13px; }
+.chips input { width: auto; }
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(92vw, 520px);
+         padding: 10px 14px; border-radius: 12px; background: var(--fg); color: var(--bg); font-size: 14px; z-index: 50; }
+#toast.crit { background: var(--crit); color: #fff; }
+.map { height: 220px; border-radius: 12px; border: 1px solid var(--line); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.steps li { display: grid; grid-template-columns: 20px 1fr; gap: 6px; font-size: 14px; }
+.steps .t { font-weight: 600; }
+.media img, .media video { max-width: 100%; border-radius: 10px; }
+.media audio { width: 100%; }
+.empty { text-align: center; padding: 28px 12px; }
+dl.kv { display: grid; grid-template-columns: minmax(110px, 34%) 1fr; gap: 4px 10px; margin: 0; font-size: 14px; }
+dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Travex Moderator</h1><div class="muted" id="who">Not logged in</div></div>
+    <div class="row">
+      <a href="/demo" target="_blank" rel="noopener">Demo</a>
+      <a href="/monitor" target="_blank" rel="noopener" id="monitorLink" hidden>Health</a>
+      <button class="small" id="logoutBtn" hidden>Log out</button>
+    </div>
+  </header>
+
+  <section class="card" id="loginBox">
+    <h2>Log in</h2>
+    <form id="loginForm" class="form" autocomplete="on">
+      <label>Username <input id="username" name="username" autocomplete="username" required></label>
+      <label>Password <input id="password" name="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit" id="loginBtn">Log in</button>
+      <div class="muted">Your login stays in this page only; closing the tab logs you out.</div>
+    </form>
+  </section>
+
+  <section id="app" hidden>
+    <nav class="tabs" role="tablist" aria-label="Queues">
+      <button role="tab" data-tab="alerts" aria-selected="true">Alerts<span class="count" id="c-alerts"></span></button>
+      <button role="tab" data-tab="held" aria-selected="false">Held<span class="count" id="c-held"></span></button>
+      <button role="tab" data-tab="flagged" aria-selected="false">Flagged<span class="count" id="c-flagged"></span></button>
+      <button role="tab" data-tab="other" aria-selected="false">Other<span class="count" id="c-other"></span></button>
+      <button role="tab" data-tab="background" aria-selected="false">Background<span class="count" id="c-background"></span></button>
+    </nav>
+    <div class="row between"><span class="muted" id="tabHelp"></span><span class="muted" id="updated"></span></div>
+    <div id="list" class="wrap" style="padding:0"></div>
+  </section>
+
+  <section id="detail" hidden></section>
+</div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------------------- small helpers
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) {
+    if (k === null || k === undefined || k === false) continue;
+    n.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+  return n;
+}
+function ago(iso) {
+  if (!iso) return "";
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 90) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " d ago";
+}
+let toastTimer = null;
+function toast(text, kind) {
+  const t = $("toast");
+  t.textContent = text; t.className = kind || ""; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
+}
+
+// ------------------------------------------------------------------- login and the API helper
+let token = null;          // kept in memory only: never stored, never in the address bar
+let me = null;
+let timer = null;
+
+async function api(path, opts) {
+  opts = opts || {};
+  const headers = {};
+  if (token) headers.Authorization = "Bearer " + token;
+  let body;
+  if (opts.json !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(opts.json); }
+  let res;
+  try {
+    res = await fetch(path, { method: opts.method || "GET", headers, body });
+  } catch (e) {
+    toast("Cannot reach the server. Is the demo running?", "crit");
+    throw e;
+  }
+  if (res.status === 401) { logout(true); throw new Error("login"); }
+  if (res.status === 409) {
+    const d = await res.json().catch(() => ({}));
+    toast(typeof d.detail === "string" ? d.detail : "Already decided by someone else.", "crit");
+    refresh();
+    throw new Error("conflict");
+  }
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    toast(typeof d.detail === "string" ? d.detail : "Request failed (" + res.status + ")", "crit");
+    throw new Error(String(res.status));
+  }
+  if (opts.raw) return res;
+  return res.status === 204 ? null : res.json();
+}
+
+$("loginForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("loginBtn").disabled = true;
+  try {
+    const res = await fetch("/v1/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: $("username").value, password: $("password").value }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { toast(typeof d.detail === "string" ? d.detail : "Login failed", "crit"); return; }
+    token = d.token; me = d.user;
+    $("password").value = "";
+    $("who").textContent = me.display_name + " (" + me.role + ")";
+    $("loginBox").hidden = true; $("app").hidden = false; $("logoutBtn").hidden = false;
+    $("monitorLink").hidden = me.role !== "admin";
+    await refresh();
+    timer = setInterval(refresh, 15000);
+  } catch (e) {
+    toast("Cannot reach the server.", "crit");
+  } finally { $("loginBtn").disabled = false; }
+});
+
+function logout(expired) {
+  const old = token;
+  token = null; me = null; clearInterval(timer);
+  if (old && !expired) fetch("/v1/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + old } }).catch(() => {});
+  $("app").hidden = true; $("detail").hidden = true; $("loginBox").hidden = false; $("logoutBtn").hidden = true;
+  $("monitorLink").hidden = true; $("who").textContent = "Not logged in";
+  if (expired) toast("Your login ended. Please log in again.", "crit");
+}
+$("logoutBtn").addEventListener("click", () => logout(false));
+
+// ------------------------------------------------------------------------ words for codes
+const REASONS = {
+  community_report_requires_review: "Community report", high_impact_category: "High-impact hazard",
+  timing_unclear: "Time of the event is unclear", location_ambiguous: "Place name is ambiguous",
+  location_missing: "No place given", outside_coverage: "Outside Uttarakhand",
+  possible_spam_links: "Many links, possible spam", fast_alert_sent: "UNVERIFIED alert already went out",
+  fast_alert_unconfirmed_3h: "Alert still unconfirmed after 3 h", fast_alert_held_back: "Fast alert held back by a safety limit",
+  matches_confirmed_incident: "Matches a confirmed incident", released_by_moderator: "Released by a moderator",
+};
+const FILTER = {
+  held_abuse: "Abusive words", held_sensitive: "Communal violence or blame on a community",
+  held_threat: "Threat", held_rumour: "Rumour", held_nonsense: "Nonsense or too short",
+  held_no_hazard: "No hazard found", held_sender_history: "Sender's reports rejected before",
+  held_copy: "Copy of a held report", held_campaign: "Doubtful message forwarded by several people",
+  held_filter_error: "The filter failed - check by hand", held_model_abusive: "AI: abusive",
+  held_model_violence: "AI: threatens violence", held_model_hate: "AI: hateful",
+  flag_sensitive: "Mentions a community, religion, party or election", flag_chain: "Chain message (please share)",
+  flag_model_abusive: "AI unsure: abusive?", flag_model_violence: "AI unsure: violence?", flag_model_hate: "AI unsure: hateful?",
+};
+function reasonChip(r) {
+  const [code, word] = r.split(":");
+  const text = FILTER[code] || REASONS[code] || code.replaceAll("_", " ");
+  const kind = code.startsWith("held_") ? "chip crit" : code.startsWith("flag_") ? "chip warn" : "chip";
+  return el("span", { class: kind }, text + (word ? " - '" + word.split("+").join("' + '") + "'" : ""));
+}
+const BASIS = [["saw_myself", "Seen it myself"], ["called_officials", "Checked with police or officials"],
+               ["official_warning", "Matches an official warning"], ["several_reports", "Several independent reports"]];
+const REJECT = [["fake", "Fake"], ["abusive", "Abusive"], ["outside_area", "Outside the area"],
+                ["old", "Old"], ["duplicate", "Duplicate"], ["other", "Other"]];
+const LEVELS = ["critical", "high", "moderate", "low"];
+
+// --------------------------------------------------------------------------------- the data
+let tab = "alerts";
+let data = { alerts: [], held: [], flagged: [], other: [], background: [] };
+const eventCache = new Map();
+const HELP = {
+  alerts: "One card per event, shown to the public as UNVERIFIED until you decide.",
+  held: "Stopped by the report filter: not public until you release it.",
+  flagged: "Shown to the public, but the filter asks you to check it.",
+  other: "Reports without a usable place or time, and official items: not public until you decide.",
+  background: "News and satellite items; closed automatically after 48 h (kept, reopenable).",
+};
+
+async function refresh() {
+  if (!token) return;
+  try {
+    const [groups, held, flagged, rest, background] = await Promise.all([
+      api("/v1/review/unverified"),
+      api("/v1/review/tasks?held=only&limit=200"),
+      api("/v1/review/tasks?flagged=only&held=exclude&limit=200"),
+      api("/v1/review/tasks?background=exclude&held=exclude&flagged=exclude&limit=200"),
+      api("/v1/review/tasks?background=only&limit=200"),
+    ]);
+    const inGroup = new Set(groups.flatMap((g) => g.reports.map((r) => r.event_id)));
+    const sev = (g) => LEVELS.indexOf(g.severity || "low");
+    groups.sort((a, b) => (b.pushed - a.pushed) || (sev(a) - sev(b)) ||
+      (new Date(b.last_report_at || b.created_at) - new Date(a.last_report_at || a.created_at)));
+    data = { alerts: groups, held, flagged, other: rest.filter((t) => !inGroup.has(t.event_id)), background };
+    for (const k of Object.keys(data)) $("c-" + k).textContent = data[k].length;
+    $("updated").textContent = "Updated " + new Date().toLocaleTimeString();
+    render();
+  } catch (e) { /* the api() helper already told the user */ }
+}
+
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+  render();
+}));
+
+function render() {
+  $("tabHelp").textContent = HELP[tab];
+  const list = $("list");
+  const items = data[tab];
+  if (!items.length) { list.replaceChildren(el("div", { class: "card empty muted" }, "Nothing waiting here.")); return; }
+  list.replaceChildren(...items.map((it) => tab === "alerts" ? groupCard(it) : taskCard(it)));
+}
+
+async function eventOf(id) {
+  if (!eventCache.has(id)) eventCache.set(id, api("/v1/events/" + id));
+  return eventCache.get(id);
+}
+
+// --------------------------------------------------------------------------- alert (group) card
+function groupCard(g) {
+  const flaggedIds = new Map(data.flagged.map((t) => [t.event_id, t]));
+  const flags = g.reports.map((r) => flaggedIds.get(r.event_id)).filter(Boolean)
+    .flatMap((t) => t.reasons.filter((x) => x.startsWith("flag_")));
+  const place = g.place_name || g.district || "Uttarakhand";
+  const card = el("article", { class: "card" },
+    el("div", { class: "row between" },
+      el("span", { class: "sev " + (g.severity || "low") }, g.severity || "low"),
+      el("span", { class: "muted" }, ago(g.last_report_at || g.created_at))),
+    el("h2", null, (g.hazard || "report").replaceAll("_", " ") + " · " + place),
+    el("div", { class: "row" },
+      el("span", { class: "chip" }, g.people_count + " people · " + g.report_count + " reports"),
+      g.pushed ? el("span", { class: "chip crit" }, "UNVERIFIED push sent") : el("span", { class: "chip" }, "Shown, not pushed"),
+      g.text_hidden ? el("span", { class: "chip warn" }, "Text hidden") : null,
+      g.incident_id ? el("span", { class: "chip ok" }, "Confirmed") : null),
+    g.public_text && !g.text_hidden ? el("div", { class: "quote" }, g.public_text) : null,
+    flags.length ? el("div", { class: "row" }, el("span", { class: "muted" }, "Please check:"), flags.map(reasonChip)) : null);
+  const slot = el("div");
+  const actions = el("div", { class: "row" },
+    el("button", { class: "primary small", onclick: () => slot.replaceChildren(confirmForm(g)) }, "Confirm"),
+    el("button", { class: "danger small", onclick: () => slot.replaceChildren(rejectGroupForm(g)) }, "Reject"),
+    el("button", { class: "small", onclick: () => act("/v1/review/unverified/" + g.id + (g.text_hidden ? "/show-text" : "/hide-text"), {},
+      g.text_hidden ? "Text shown again" : "Reporter's words hidden") }, g.text_hidden ? "Show text" : "Hide text"),
+    g.incident_id ? el("button", { class: "small", onclick: () => slot.replaceChildren(updateForm(g.incident_id)) }, "Add update") : null,
+    el("button", { class: "small", onclick: () => openGroup(g) }, "Open"));
+  card.append(actions, slot);
+  return card;
+}
+
+function confirmForm(g) {
+  const name = "basis-" + g.id;
+  const note = el("input", { placeholder: "Private note (optional)", maxlength: "2000" });
+  const sevSel = el("select", null, LEVELS.map((l) => el("option", { value: l, selected: l === (g.severity || "high") }, l)));
+  return el("form", { class: "form", onsubmit: (ev) => {
+      ev.preventDefault();
+      const basis = new FormData(ev.target).get(name);
+      if (!basis) { toast("Choose why you are sure.", "crit"); return; }
+      act("/v1/review/unverified/" + g.id + "/confirm", { basis, note: note.value || null, severity: sevSel.value },
+          "Confirmed: now Verified and published");
+    } },
+    el("div", { class: "muted" }, "Why are you sure?"),
+    el("div", { class: "chips" }, BASIS.map(([v, t]) => el("label", null, el("input", { type: "radio", name, value: v }), t))),
+    el("label", null, "Severity", sevSel), note,
+    el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Confirm and publish")));
+}
+
+function rejectGroupForm(g) {
+  const reason = el("input", { placeholder: "Why? (e.g. fake, called police: nothing there)", minlength: "3", required: true });
+  return el("form", { class: "form", onsubmit: (ev) => {
+      ev.preventDefault();
+      act("/v1/review/unverified/" + g.id + "/reject", { reason: reason.value }, "Rejected: removed from the map");
+    } }, reason, el("div", { class: "row" }, el("button", { class: "danger", type: "submit" }, "Reject every report")));
+}
+
+function updateForm(incidentId) {
+  const text = el("input", { placeholder: "Public update, e.g. One lane open again", minlength: "3", maxlength: "500", required: true });
+  const textHi = el("input", { placeholder: "Hindi (optional)", maxlength: "500" });
+  return el("form", { class: "form", onsubmit: (ev) => {
+      ev.preventDefault();
+      act("/v1/incidents/" + incidentId + "/updates", { text: text.value, text_hi: textHi.value || null }, "Update published");
+    } }, text, textHi, el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Publish update")));
+}
+
+async function act(path, json, done) {
+  try {
+    await api(path, { method: "POST", json });
+    toast(done);
+    eventCache.clear();
+    await refresh();
+  } catch (e) { /* already shown */ }
+}
+
+// ------------------------------------------------------------------------------- task card
+function taskCard(t) {
+  const card = el("article", { class: "card" },
+    el("div", { class: "row between" },
+      el("span", { class: "sev " + ({ urgent: "critical", high: "high", normal: "moderate", low: "low" }[t.priority] || "low") }, t.priority),
+      el("span", { class: "muted" }, ago(t.created_at))),
+    el("div", { class: "row" }, t.reasons.map(reasonChip)));
+  const textSlot = el("div", { class: "quote muted" }, "Loading…");
+  card.append(textSlot);
+  eventOf(t.event_id).then((d) => {
+    const words = (d.raw_item && d.raw_item.original_text) || (d.event && d.event.text && d.event.text.cleaned) || "(no words: file only)";
+    textSlot.className = "quote"; textSlot.textContent = words;
+  }).catch(() => { textSlot.textContent = "(could not load)"; });
+  const slot = el("div");
+  const held = t.reasons.some((r) => r.startsWith("held_"));
+  card.append(el("div", { class: "row" },
+    held ? el("button", { class: "primary small", onclick: () => act("/v1/review/tasks/" + t.id + "/release", {},
+      "Released: shown on the map as UNVERIFIED") }, "Release") : null,
+    !held && tab !== "background" ? el("button", { class: "primary small", onclick: () => slot.replaceChildren(createForm(t)) }, "Create incident") : null,
+    el("button", { class: "small", onclick: () => decide(t, { decision: "acknowledge", notes: "Reviewed, no incident needed" }, "Closed") }, "Acknowledge"),
+    el("button", { class: "danger small", onclick: () => slot.replaceChildren(rejectTaskForm(t)) }, "Reject"),
+    el("button", { class: "small", onclick: () => openEvent(t.event_id) }, "Open")), slot);
+  return card;
+}
+
+async function decide(t, body, done) {
+  try {
+    await api("/v1/review/tasks/" + t.id + "/claim", { method: "POST" }).catch(() => {});
+    await api("/v1/review/tasks/" + t.id + "/decision", { method: "POST", json: body });
+    toast(done); eventCache.clear(); await refresh();
+  } catch (e) { /* already shown */ }
+}
+
+function rejectTaskForm(t) {
+  const sel = el("select", null, REJECT.map(([v, l]) => el("option", { value: v }, l)));
+  const notes = el("input", { placeholder: "Note (optional)", maxlength: "2000" });
+  return el("form", { class: "form", onsubmit: (ev) => {
+      ev.preventDefault();
+      decide(t, { decision: "reject", reject_reason: sel.value, notes: notes.value || null }, "Rejected");
+    } }, el("label", null, "Reason (only Fake and Abusive count against the sender)", sel), notes,
+    el("div", { class: "row" }, el("button", { class: "danger", type: "submit" }, "Reject")));
+}
+
+function createForm(t) {
+  const title = el("input", { placeholder: "Title (optional: the system writes one)", maxlength: "200" });
+  const timing = el("select", null, [["", "Timing as detected"], ["LIVE", "Happening now"], ["PRE", "Expected"], ["POST", "Over"]]
+    .map(([v, l]) => el("option", { value: v }, l)));
+  return el("form", { class: "form", onsubmit: async (ev) => {
+      ev.preventDefault();
+      const d = await eventOf(t.event_id).catch(() => null);
+      const cats = d ? d.event.categories.map((c) => c.label).filter((c) => c !== "other") : [];
+      decide(t, { decision: "create_incident", title: title.value || null, timing_override: timing.value || null,
+                  confirmed_categories: cats.length ? cats : ["other"] }, "Incident created");
+    } }, title, el("label", null, "Timing", timing),
+    el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Create incident")));
+}
+
+// ---------------------------------------------------------------------------- detail screen
+function showDetail(...nodes) {
+  const box = $("detail");
+  box.replaceChildren(el("div", { class: "row" },
+    el("button", { class: "small", onclick: () => { box.hidden = true; $("app").hidden = false; } }, "← Back")), ...nodes);
+  $("app").hidden = true; box.hidden = false; window.scrollTo(0, 0);
+}
+
+function openGroup(g) {
+  showDetail(el("section", { class: "card" },
+    el("h2", null, "Reports in this alert"),
+    g.reports.map((r) => el("div", { class: "card" },
+      el("div", { class: "quote" }, r.original_text || "(file only)"),
+      el("div", { class: "row" }, r.decision ? el("span", { class: "chip" }, r.decision) : null,
+        el("button", { class: "small", onclick: () => openEvent(r.event_id) }, "Open report"))))));
+}
+
+async function openEvent(eventId) {
+  let d;
+  try { d = await api("/v1/events/" + eventId); } catch (e) { return; }
+  const ev = d.event, raw = d.raw_item;
+  const sections = [];
+  sections.push(el("section", { class: "card" }, el("h2", null, "What was sent"),
+    el("div", { class: "quote" }, raw.original_text || "(no words)"),
+    el("div", { class: "muted" }, "Received " + new Date(raw.timestamps.received_at).toLocaleString())));
+  if (raw.media && raw.media.length) {
+    const box = el("section", { class: "card media" }, el("h2", null, "Files"));
+    raw.media.forEach((m, i) => {
+      const slot = el("div", null, el("span", { class: "muted" }, m.kind + " · " + Math.round(m.size_bytes / 1024) + " KB"));
+      box.append(slot);
+      api("/v1/events/" + eventId + "/media/" + i, { raw: true }).then((res) => res.blob()).then((blob) => {
+        const url = URL.createObjectURL(blob);
+        const type = blob.type || "";
+        if (type.startsWith("image/")) slot.append(el("img", { src: url, alt: "Photo sent with the report" }));
+        else if (type.startsWith("audio/")) slot.append(el("audio", { src: url, controls: true }));
+        else if (type.startsWith("video/")) slot.append(el("video", { src: url, controls: true }));
+        else slot.append(el("a", { href: url, download: m.original_filename || "file" }, "Download the original file"));
+      }).catch(() => {});
+      const ex = (ev.media[i] || {}).extraction;
+      if (ex && ex.text) box.append(el("div", { class: "muted" }, "Machine-read text (" + (ex.method || "?") + ", " + ex.status + "):"),
+        el("div", { class: "quote machine" }, ex.text));
+    });
+    sections.push(box);
+  }
+  const loc = ev.location || {};
+  sections.push(el("section", { class: "card" }, el("h2", null, "Why it is here"),
+    el("div", { class: "row" }, ev.review.reasons.length ? ev.review.reasons.map(reasonChip) : el("span", { class: "muted" }, "No review reasons")),
+    el("dl", { class: "kv" },
+      el("dt", null, "Hazard"), el("dd", null, ev.categories.map((c) => c.label + (c.method === "model" ? " (suggested by AI)" : "") +
+        " " + Math.round(c.score * 100) + "%").join(", ") || "none"),
+      el("dt", null, "Timing"), el("dd", null, ev.timing.classification + " (" + ev.timing.confidence + ")"),
+      el("dt", null, "Language"), el("dd", null, (ev.text.language && ev.text.language.code) || "?"),
+      el("dt", null, "Place"), el("dd", null, [loc.district, loc.border_check, loc.method].filter(Boolean).join(" · ") || "none"),
+      el("dt", null, "GPS accuracy"), el("dd", null, loc.accuracy_m ? Math.round(loc.accuracy_m) + " m" : "not given"))));
+  if (loc.point && loc.point.coordinates) {
+    const mapBox = el("div", { class: "map", role: "img", "aria-label": "Exact place of the report (moderators only)" });
+    sections.push(el("section", { class: "card" }, el("h2", null, "Exact place (moderators only)"), mapBox));
+    setTimeout(() => {
+      if (!window.L) { mapBox.textContent = "Map could not load."; return; }
+      const [lon, lat] = loc.point.coordinates;
+      const map = L.map(mapBox, { attributionControl: true }).setView([lat, lon], 12);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        { maxZoom: 18, attribution: "© OpenStreetMap contributors" }).addTo(map);
+      L.circleMarker([lat, lon], { radius: 8, color: "#C8262D" }).addTo(map);
+      if (loc.accuracy_m) L.circle([lat, lon], { radius: loc.accuracy_m, weight: 1 }).addTo(map);
+    }, 50);
+  }
+  const traceBox = el("section", { class: "card" }, el("h2", null, "Behind the scenes"), el("div", { class: "muted" }, "Loading…"));
+  sections.push(traceBox);
+  api("/v1/reports/" + raw.id + "/trace").then((tr) => {
+    traceBox.replaceChildren(el("h2", null, "Behind the scenes"), el("ul", { class: "steps" },
+      tr.steps.map((s) => el("li", null, el("span", null, s.ok === true ? "✔" : s.ok === false ? "✖" : "•"),
+        el("span", null, el("span", { class: "t" }, s.title + ": "), s.detail)))));
+  }).catch(() => {});
+  if (me && me.role === "admin" && raw.source && raw.source.id === "community") {
+    const senderBox = el("section", { class: "card" }, el("h2", null, "Sender (anonymous)"), el("div", { class: "muted" }, "Loading…"));
+    sections.push(senderBox);
+    api("/v1/events/" + eventId + "/sender").then((s) => {
+      const rejected = Object.entries(s.rejected).filter(([, n]) => n).map(([k, n]) => n + " " + k.replaceAll("_", " ")).join(", ") || "none";
+      senderBox.replaceChildren(el("h2", null, "Sender (anonymous)"), el("dl", { class: "kv" },
+        el("dt", null, "Reports (" + s.days + " days)"), el("dd", null, String(s.reports)),
+        el("dt", null, "Rejected"), el("dd", null, rejected),
+        el("dt", null, "Confirmed"), el("dd", null, String(s.confirmed)),
+        el("dt", null, "Held now"), el("dd", null, String(s.held_now)),
+        el("dt", null, "Blocked"), el("dd", null, s.blocked_until ? "until " + new Date(s.blocked_until).toLocaleString() : "no")),
+        s.blocked_until ? null : el("div", { class: "row" }, el("button", { class: "danger small", onclick: async () => {
+          const reason = prompt("Why block this sender for 7 days?");
+          if (!reason || reason.length < 3) return;
+          try { await api("/v1/reports/" + raw.id + "/block-sender", { method: "POST", json: { reason, days: 7 } }); toast("Sender blocked for 7 days"); openEvent(eventId); } catch (e) {}
+        } }, "Block sender (7 days)")));
+    }).catch(() => {});
+  }
+  showDetail(...sections);
+}
+</script>
+</body>
+</html>
