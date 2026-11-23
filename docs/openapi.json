@@ -888,6 +888,55 @@
         }
       }
     },
+    "/v1/events/{event_id}/sender": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "This anonymous sender's recent reports and decisions (admin)",
+        "description": "Reports from the same sender in the last 30 days: how many, rejected (by reason),\nconfirmed, held now, and whether blocked. Never the address or its hash.",
+        "operationId": "event_sender_v1_events__event_id__sender_get",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/events/{event_id}/media/{index}": {
       "get": {
         "tags": [

@@ -78,6 +78,20 @@ async def get_event(event_id: str, engine: DB, actor: Actor = ModeratorActor):
     return {"event": ev, "raw_item": raw}
 
 
+@router.get("/events/{event_id}/sender",
+            summary="This anonymous sender's recent reports and decisions (admin)")
+async def event_sender(event_id: str, engine: DB, actor: Actor = AdminActor):
+    """Reports from the same sender in the last 30 days: how many, rejected (by reason),
+    confirmed, held now, and whether blocked. Never the address or its hash."""
+    from cheqworld.review.senders import sender_summary
+
+    async with engine.connect() as conn:
+        found = await sender_summary(conn, event_id)
+    if found is None:
+        raise HTTPException(404, "No community sender for this event.")
+    return found
+
+
 @router.get("/events/{event_id}/media/{index}", summary="Download original evidence (moderator)")
 async def get_media(event_id: str, index: int, engine: DB, settings: SettingsDep,
                     actor: Actor = ModeratorActor):
