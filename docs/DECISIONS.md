@@ -346,6 +346,11 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
 - "Behind the scenes" now explains feed items too: why an official warning or satellite fire is
   or is not public (waiting for a moderator, outside Uttarakhand, expired, replaced, not switched
   on, sample data off), in plain words.
+- **District risk counts only checked fires** (Omar 25 Nov 2026, final review I3, option a):
+  a satellite fire raises a district to MEDIUM only when the public may see it: no review
+  needed, or a moderator checked it and kept it. Fires waiting for a moderator, rejected or
+  closed automatically don't count; a fire made part of an incident counts through that
+  incident. The risk list now matches the map. Earthquakes are unchanged (instrument data).
 - NDMA permission email sent by Omar on 23 Nov 2026 to controlroom@ndma.gov.in (public display,
   push, terms). Follow up around 7 Dec if there is no reply.
 

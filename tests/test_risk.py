@@ -9,13 +9,14 @@ import pytest
 from apiutil import MOD, drain_worker, event_id_for
 from apiutil import run_db as _run
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from test_boundaries import AS_OF, FEATURES, write_seq
 
 from cheqworld.connectors.sachet import cap_to_raw_item, parse_cap
 from cheqworld.connectors.usgs import parse_usgs
 from cheqworld.core.enums import ReportType, SourceType
 from cheqworld.db import create_engine
-from cheqworld.geo.boundaries import import_boundaries
+from cheqworld.geo.boundaries import BORDER_REASON, import_boundaries
 from cheqworld.ingestion.pipeline import PipelineContext, ingest
 from cheqworld.main import create_app
 from cheqworld.schemas.common import GeoPoint, SourceRef, Timestamps
@@ -62,6 +63,12 @@ def satellite(lat: float, lon: float) -> RawItem:
                    timestamps=Timestamps(received_at=NOW, retrieved_at=NOW,
                                          event_time=NOW - timedelta(hours=1)),
                    content_hash=f"sat-{lat}-{lon}")
+
+
+def firms_fire(lat: float, lon: float) -> RawItem:
+    """A fire as the FIRMS connector sends it: with the border-check request, which inside
+    Uttarakhand becomes 'a moderator confirms the fire' (SATELLITE_INSIDE_REVIEW)."""
+    return satellite(lat, lon).model_copy(update={"extra": {"review_reasons": [BORDER_REASON]}})
 
 
 def seed(settings, tmp_path, items) -> None:
@@ -131,12 +138,57 @@ def test_earthquake_near_districts(permitted, tmp_path, mag, expected):
             assert "reported by USGS, not verified" in reason["text"]
 
 
-def test_satellite_fire_inside_a_district_is_medium(permitted, tmp_path):
-    seed(permitted, tmp_path, [satellite(30.5, 79.5)])
+def decide_fires(settings, **values) -> None:
+    """Set the moderator outcome on every seeded fire (as the review step stores it)."""
+    sets = ", ".join(f"{k} = :{k}" for k in values)
+
+    async def go(conn):
+        await conn.execute(text(f"update events set {sets} where raw_item_id in "
+                                "(select id from raw_items where source_id = 'nasa_firms')"),
+                           values)
+    asyncio.run(_run(settings, go))
+
+
+def chamoli(client) -> dict:
+    body = client.get("/v1/risk/districts").json()
+    return next(d for d in body["districts"] if d["district"] == "Chamoli")
+
+
+def test_fire_waiting_for_a_moderator_is_not_counted(permitted, tmp_path):
+    # I3 (Omar 25 Nov 2026, option a): the public risk list matches the map - a fire inside
+    # Uttarakhand that nobody has checked yet does not raise the district.
+    seed(permitted, tmp_path, [firms_fire(30.5, 79.5)])
     with TestClient(create_app(permitted)) as client:
-        body = client.get("/v1/risk/districts").json()
-    chamoli = next(d for d in body["districts"] if d["district"] == "Chamoli")
-    assert chamoli["level"] == "medium" and "not ground-confirmed" in chamoli["summary"]
+        assert chamoli(client)["level"] == "low"
+
+
+def test_fire_checked_by_a_moderator_is_medium(permitted, tmp_path):
+    seed(permitted, tmp_path, [firms_fire(30.5, 79.5)])
+    decide_fires(permitted, review_decision="acknowledge", review_decided_by="omar")
+    with TestClient(create_app(permitted)) as client:
+        d = chamoli(client)
+    assert d["level"] == "medium" and "not ground-confirmed" in d["summary"]
+
+
+@pytest.mark.parametrize("decision, by", [
+    ("reject", "omar"),                 # the moderator said it is not a fire
+    ("acknowledge", "system"),          # closed automatically, nobody checked it
+    ("create_incident", "omar"),        # the incident counts on its own (no double count)
+    ("link_to_incident", "omar"),
+])
+def test_rejected_closed_or_merged_fires_are_not_counted(permitted, tmp_path, decision, by):
+    seed(permitted, tmp_path, [firms_fire(30.5, 79.5)])
+    decide_fires(permitted, review_decision=decision, review_decided_by=by)
+    with TestClient(create_app(permitted)) as client:
+        assert chamoli(client)["level"] == "low"
+
+
+def test_fire_needing_no_review_counts_at_once(permitted, tmp_path):
+    # SATELLITE_INSIDE_REVIEW=false: the fire is on the map at once, so it counts at once.
+    s = permitted.model_copy(update={"satellite_inside_review": False})
+    seed(s, tmp_path, [firms_fire(30.5, 79.5)])
+    with TestClient(create_app(s)) as client:
+        assert chamoli(client)["level"] == "medium"
 
 
 def test_preliminary_then_verified_incident(settings, tmp_path):

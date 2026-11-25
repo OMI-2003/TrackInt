@@ -274,7 +274,8 @@ A rule-based level for each of the 13 Uttarakhand districts, for a coloured dist
 - `reasons[].kind`: `official_warning` (with `until`), `incident` (published by a moderator),
   `satellite_fire`, `earthquake`. Rules: HIGH = Extreme/Severe official warning, a verified
   serious incident in the last 24 h, or an earthquake M5+ within 100 km; MEDIUM = Moderate
-  warning, a preliminary or lighter incident, a satellite fire in the district, or an
+  warning, a preliminary or lighter incident, a satellite fire in the district that a
+  moderator has checked (fires still waiting for a moderator, or rejected, don't count), or an
   earthquake M4–4.9 within 100 km.
 
 ### 3.5 Nearby help – `GET /v1/facilities/nearby`

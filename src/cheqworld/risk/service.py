@@ -9,7 +9,8 @@ HIGH   - active official warning (CAP via SACHET) for the district with severity
        - earthquake >= earthquake_high_magnitude within earthquake_radius_km of the district
 MEDIUM - active official warning with severity Moderate
        - preliminary published incident, or a verified one of a lighter category, in the window
-       - satellite fire detection inside the district in the window
+       - satellite fire detection inside the district in the window that the public may see
+         (needs no review, or a moderator checked it and did not reject it; Omar 25 Nov 2026)
        - earthquake >= earthquake_medium_magnitude within the radius
 LOW    - none of the above; never means safe
 
@@ -23,6 +24,7 @@ from typing import Any
 
 from sqlalchemy import and_, func, or_, select
 
+from cheqworld.auth import SYSTEM_ACTOR
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, SourceConfig
 from cheqworld.core.enums import LifecycleState
@@ -131,15 +133,21 @@ async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
             at=row.updated_at, is_mock=row.is_mock)
 
     e, r = t.events, t.raw_items
-    # 3. Satellite fire detections inside a district (labelled: not ground-confirmed)
+    # 3. Satellite fire detections inside a district (labelled: not ground-confirmed).
+    # I3 (Omar 25 Nov 2026, option a): only fires the public may see - no review needed, or a
+    # moderator checked it and kept it as seen. Waiting, rejected or auto-closed fires don't
+    # count; a fire made part of an incident counts through that incident (rule 2).
     sat = _permitted(settings, {"nasa_firms"})
+    checked = or_(e.c.review_required.is_(False),
+                  and_(e.c.review_decision == "acknowledge",
+                       e.c.review_decided_by != SYSTEM_ACTOR.id))
     if sat:
         rows = await conn.execute(
             select(e.c.location_district, func.count().label("n"),
                    func.max(func.coalesce(r.c.event_time, r.c.received_at)).label("last"))
             .join(r, r.c.id == e.c.raw_item_id)
             .where(r.c.source_id.in_(sat), e.c.location_border_check == "inside",
-                   e.c.location_district.isnot(None), e.c.duplicate_of.is_(None),
+                   e.c.location_district.isnot(None), e.c.duplicate_of.is_(None), checked,
                    func.coalesce(r.c.event_time, r.c.received_at) >= since,
                    mock_clause(e.c.is_mock, settings.mock_mode))
             .group_by(e.c.location_district))
