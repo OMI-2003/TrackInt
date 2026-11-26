@@ -169,3 +169,14 @@ def test_confirm_form_offers_no_past_timing(settings):
     form = text[text.index("function confirmTaskForm"):]
     form = form[:form.index("\n}\n")]
     assert '"POST"' not in form
+
+
+def test_cards_show_hint_chips_safely(settings):
+    """Moderator hints (Omar 26 Nov 2026): chips on task cards, group cards and the detail
+    screen, built from text only."""
+    text = page(settings, "/moderator").text
+    assert "function hintChips(" in text
+    assert text.count("hintChips(") >= 4          # definition + task card + group card + detail
+    chips = text[text.index("function hintChips("):]
+    chips = chips[:chips.index("\n}\n")]
+    assert "innerHTML" not in chips

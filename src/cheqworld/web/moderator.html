@@ -68,6 +68,7 @@ a { color: var(--accent); }
 .chip.crit { color: var(--crit); border-color: var(--crit); background: var(--crit-bg); }
 .chip.warn { color: var(--high); border-color: var(--high); background: var(--warn-bg); }
 .chip.ok { color: var(--ok); border-color: var(--ok); background: var(--ok-bg); }
+.chip.hint { color: var(--accent); border-color: var(--accent); }
 .quote { background: var(--card2); border-radius: 10px; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .quote.machine { border-left: 3px solid var(--accent); }
 .form { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
@@ -249,6 +250,13 @@ function reasonChip(r) {
   const kind = code.startsWith("held_") ? "chip crit" : code.startsWith("flag_") ? "chip warn" : "chip";
   return el("span", { class: kind }, text + (word ? " - '" + word.split("+").join("' + '") + "'" : ""));
 }
+// Moderator hints (Omar 26 Nov 2026): what else the backend knows. Help only, never a decision.
+function hintChips(hints) {
+  if (!hints || !hints.length) return null;
+  return el("div", { class: "row" }, hints.map((h) => el("span", {
+    class: "chip hint", title: [h.text_hi, ...(h.items || []).map((i) => "• " + i.title +
+      (i.distance_km ? " (" + i.distance_km + " km)" : ""))].join("\n") }, "⚑ " + h.text)));
+}
 const BASIS = [["saw_myself", "Seen it myself"], ["called_officials", "Checked with police or officials"],
                ["official_warning", "Matches an official warning"], ["several_reports", "Several independent reports"]];
 const REJECT = [["fake", "Fake"], ["abusive", "Abusive"], ["outside_area", "Outside the area"],
@@ -333,7 +341,8 @@ function groupCard(g) {
       g.text_hidden ? el("span", { class: "chip warn" }, "Text hidden") : null,
       g.incident_id ? el("span", { class: "chip ok" }, "Confirmed") : null),
     g.public_text && !g.text_hidden ? el("div", { class: "quote" }, g.public_text) : null,
-    flags.length ? el("div", { class: "row" }, el("span", { class: "muted" }, "Please check:"), flags.map(reasonChip)) : null);
+    flags.length ? el("div", { class: "row" }, el("span", { class: "muted" }, "Please check:"), flags.map(reasonChip)) : null,
+    hintChips(g.hints));
   const slot = el("div");
   const open = g.status !== "confirmed";
   const actions = el("div", { class: "row" },
@@ -396,7 +405,8 @@ function taskCard(t) {
     el("div", { class: "row between" },
       el("span", { class: "sev " + ({ urgent: "critical", high: "high", normal: "moderate", low: "low" }[t.priority] || "low") }, t.priority),
       el("span", { class: "muted" }, ago(t.created_at))),
-    el("div", { class: "row" }, t.reasons.map(reasonChip)));
+    el("div", { class: "row" }, t.reasons.map(reasonChip)),
+    hintChips(t.hints));
   const textSlot = el("div", { class: "quote muted" }, "Loading…");
   card.append(textSlot);
   eventOf(t.event_id).then((d) => {
@@ -491,6 +501,14 @@ async function openEvent(eventId) {
   sections.push(el("section", { class: "card" }, el("h2", null, "What was sent"),
     el("div", { class: "quote" }, raw.original_text || "(no words)"),
     el("div", { class: "muted" }, "Received " + new Date(raw.timestamps.received_at).toLocaleString())));
+  if (d.hints && d.hints.length) {
+    sections.push(el("section", { class: "card" }, el("h2", null, "Hints (help only, never a verification)"),
+      hintChips(d.hints),
+      d.hints.flatMap((h) => (h.items || []).map((i) => el("div", { class: "row" },
+        el("span", { class: "muted" }, h.text.replace(/ \(\d+\)$/, "") + ":"),
+        el("button", { class: "small", onclick: () => openEvent(i.event_id) },
+          i.title + (i.distance_km ? " · " + i.distance_km + " km" : "")))))));
+  }
   if (raw.media && raw.media.length) {
     const box = el("section", { class: "card media" }, el("h2", null, "Files"));
     raw.media.forEach((m, i) => {

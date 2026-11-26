@@ -173,3 +173,40 @@ def test_sample_data_never_matches_real_reports(s):
     feed(s.model_copy(update={"mock_mode": True}), mock_fire)
     rid = report(s, FIRE)
     assert "satellite_fire_nearby" not in codes(s, rid)
+
+
+# ------------------------------------------------------------------- Task 2: API + page
+
+def api(s, path, **params):
+    from apiutil import MOD
+    from fastapi.testclient import TestClient
+
+    from cheqworld.main import create_app
+    with TestClient(create_app(s)) as client:
+        res = client.get(path, params=params, headers=MOD)
+        assert res.status_code == 200, res.text
+        return res.json()
+
+
+def test_queue_cards_carry_hints(s):
+    feed(s, warning(), news("Landslide blocks road near Joshimath", 30.55, 79.55))
+    rid = report(s, LANDSLIDE)
+    eid = event_id_for(s, rid)
+    tasks = api(s, "/v1/review/tasks", limit=50)
+    [mine] = [t for t in tasks if t["event_id"] == eid]
+    assert {"official_warning", "in_the_news"} <= {h["code"] for h in mine["hints"]}
+    assert all("hints" in t for t in tasks)
+    assert all(t["hints"] == [] for t in tasks if t["event_id"] != eid)   # feed items
+    grouped = api(s, "/v1/review/tasks", grouped=True, limit=50)
+    [card] = [t for t in grouped if t["event_id"] == eid]
+    assert "official_warning" in {h["code"] for h in card["hints"]}
+
+
+def test_event_detail_and_alert_groups_carry_hints(s):
+    shown = s.model_copy(update={"unverified_display_enabled": True})
+    feed(shown, warning())
+    rid = report(shown, LANDSLIDE)
+    detail = api(shown, f"/v1/events/{event_id_for(shown, rid)}")
+    assert "official_warning" in {h["code"] for h in detail["hints"]}
+    [group] = api(shown, "/v1/review/unverified")
+    assert "official_warning" in {h["code"] for h in group["hints"]}

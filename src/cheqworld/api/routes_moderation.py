@@ -7,13 +7,14 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import case, exists, select, true
 
-from cheqworld.api.deps import DB, Ctx, Rules, SettingsDep
+from cheqworld.api.deps import DB, Ctx, Registry, Rules, SettingsDep
 from cheqworld.auth import Actor, AdminActor, ModeratorActor
 from cheqworld.core.enums import EventTiming, LifecycleState, ReviewDecision, ReviewStatus
 from cheqworld.db import mock_clause, repo
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts import queue_tools
 from cheqworld.review import service, unverified
+from cheqworld.review.hints import hints_for_events
 from cheqworld.schemas.common import GeoPoint
 from cheqworld.storage.local import UploadRejected, resolve_media_path
 
@@ -69,13 +70,16 @@ async def list_events(
 
 
 @router.get("/events/{event_id}", summary="Event detail with original raw item (moderator)")
-async def get_event(event_id: str, engine: DB, actor: Actor = ModeratorActor):
+async def get_event(event_id: str, engine: DB, rules: Rules, registry: Registry,
+                    actor: Actor = ModeratorActor):
+    """`hints`: what else the backend knows about a community report (help only)."""
     async with engine.connect() as conn:
         ev = await repo.get_event(conn, event_id)
         if not ev:
             raise HTTPException(404, "Event not found")
         raw = await repo.get_raw_item(conn, ev.raw_item_id)
-    return {"event": ev, "raw_item": raw}
+        hints = (await hints_for_events(conn, rules, registry, [event_id])).get(event_id, [])
+    return {"event": ev, "raw_item": raw, "hints": hints}
 
 
 @router.get("/events/{event_id}/sender",
@@ -129,7 +133,7 @@ async def get_media(event_id: str, index: int, engine: DB, settings: SettingsDep
 # ---------- Review queue ----------
 
 @router.get("/review/tasks", summary="Review queue (moderator)")
-async def list_tasks(engine: DB, settings: SettingsDep, rules: Rules,
+async def list_tasks(engine: DB, settings: SettingsDep, rules: Rules, registry: Registry,
                      actor: Actor = ModeratorActor,
                      status: ReviewStatus | None = ReviewStatus.PENDING,
                      limit: int = Query(50, le=500),
@@ -169,14 +173,20 @@ async def list_tasks(engine: DB, settings: SettingsDep, rules: Rules,
         in_background = queue_tools.background_clause(rules)
         q = q.where(in_background if background == "only" else ~in_background)
     q = q.order_by(priority_order, rt.c.created_at)
+    # Every card carries `hints` (help only, never decides; feed items get none).
     async with engine.connect() as conn:
         if not grouped:
-            return [repo.task_from(r) for r in (await conn.execute(q.limit(limit))).mappings()]
+            tasks = [repo.task_from(r) for r in (await conn.execute(q.limit(limit))).mappings()]
+            hints = await hints_for_events(conn, rules, registry, [x.event_id for x in tasks])
+            return [{**x.model_dump(mode="json"), "hints": hints.get(x.event_id, [])}
+                    for x in tasks]
         rows = [dict(r) for r in (await conn.execute(q.limit(5000))).mappings()]
-        cards = await queue_tools.grouped_cards(conn, rows)
+        cards = (await queue_tools.grouped_cards(conn, rows))[:limit]
+        hints = await hints_for_events(conn, rules, registry, [c["event_id"] for c in cards])
     return [{**repo.task_from(c).model_dump(mode="json"),
-             "related_task_ids": c["related_task_ids"], "report_count": c["report_count"]}
-            for c in cards[:limit]]
+             "related_task_ids": c["related_task_ids"], "report_count": c["report_count"],
+             "hints": hints.get(c["event_id"], [])}
+            for c in cards]
 
 
 @router.post("/review/tasks/{task_id}/claim", summary="Claim a review task")
@@ -365,10 +375,15 @@ Level = Literal["low", "moderate", "high", "critical"]
 
 
 @router.get("/review/unverified", summary="Unverified groups with their reports (moderator)")
-async def list_unverified(engine: DB, actor: Actor = ModeratorActor,
+async def list_unverified(engine: DB, rules: Rules, registry: Registry,
+                          actor: Actor = ModeratorActor,
                           status: Literal["active", "confirmed", "expired", "all"] = "active"):
+    """Each group carries `hints` from its first report (help only)."""
     async with engine.connect() as conn:
-        return await unverified.list_groups(conn, status)
+        groups = await unverified.list_groups(conn, status)
+        firsts = {g["id"]: g["reports"][0]["event_id"] for g in groups if g["reports"]}
+        hints = await hints_for_events(conn, rules, registry, list(firsts.values()))
+    return [{**g, "hints": hints.get(firsts.get(g["id"], ""), [])} for g in groups]
 
 
 class ConfirmIn(BaseModel):
