@@ -349,22 +349,23 @@ function bulkCloseForm() {
   const box = el("form", { class: "form", onsubmit: (ev) => ev.preventDefault() }, el("div", { class: "muted" }, "Loading…"));
   (bulkOptions ? Promise.resolve(bulkOptions) : api("/v1/review/background/options")).then((o) => {
     bulkOptions = o;
+    const answer = el("div");   // cleared whenever a choice changes: confirm = what was counted
     const kinds = [...o.kinds.map((k) => [k.id, k.label]), ["*", "Both"]];
     const kindRow = el("div", { class: "chips" }, kinds.map(([v, l], i) =>
-      el("label", null, el("input", { type: "radio", name: "bulk-kind", value: v, checked: i === kinds.length - 1 }), l)));
+      el("label", null, el("input", { type: "radio", name: "bulk-kind", value: v, checked: i === 0, onchange: () => answer.replaceChildren() }), l)));
     const hourRow = el("div", { class: "chips" }, o.hours.map((h, i) =>
-      el("label", null, el("input", { type: "radio", name: "bulk-hours", value: String(h), checked: i === 1 }), "older than " + h + " h")));
-    const answer = el("div");
+      el("label", null, el("input", { type: "radio", name: "bulk-hours", value: String(h), checked: i === Math.min(1, o.hours.length - 1), onchange: () => answer.replaceChildren() }), "older than " + h + " h")));
     const body = () => {
       const f = new FormData(box), k = f.get("bulk-kind");
       return { kinds: k === "*" ? o.kinds.map((x) => x.id) : [k], older_than_hours: Number(f.get("bulk-hours")) };
     };
     const count = el("button", { class: "small", type: "button", onclick: async () => {
       try {
-        const res = await api("/v1/review/background/close", { method: "POST", json: { ...body(), dry_run: true } });
+        const chosen = body();
+        const res = await api("/v1/review/background/close", { method: "POST", json: { ...chosen, dry_run: true } });
         answer.replaceChildren(res.count ? el("div", { class: "row" }, "Close " + res.count + " item(s)? They can be reopened.",
           el("button", { class: "danger small", type: "button", onclick: () =>
-            act("/v1/review/background/close", body(), "Closed " + res.count + " old item(s)") }, "Yes, close them"))
+            act("/v1/review/background/close", chosen, "Old items closed") }, "Yes, close them"))
           : el("div", { class: "muted" }, "Nothing that old."));
       } catch (e) { /* already shown */ }
     } }, "Count");

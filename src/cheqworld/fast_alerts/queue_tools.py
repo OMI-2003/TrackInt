@@ -14,7 +14,7 @@ from cheqworld.auth import SYSTEM_ACTOR
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules
 from cheqworld.core import audit
-from cheqworld.db import Conn
+from cheqworld.db import Conn, mock_clause
 from cheqworld.db import tables as t
 
 OPEN = ("pending", "in_review", "needs_info")
@@ -149,27 +149,39 @@ def background_clause(rules: AlertRules):
 BULK_NOTE = "closed in bulk by a moderator (older than {hours} h)"
 
 
-async def bulk_close_background(conn: Conn, rules: AlertRules, source_ids: list[str],
-                                actor, hours: int, now: datetime, *, dry_run: bool) -> int:
+async def bulk_close_background(conn: Conn, settings: Settings, rules: AlertRules,
+                                source_ids: list[str], actor, hours: int, now: datetime, *,
+                                dry_run: bool) -> int:
     """Close PENDING Background tasks of these sources older than `hours` (Omar 26 Nov 2026):
-    decision "acknowledge" by the moderator, audited, reopenable. Never touches anything else."""
+    decision "acknowledge" by the moderator, audited, reopenable. Never touches anything else:
+    no held or flagged item, no sample item the queue hides, and never an item someone decided
+    in the meantime. Like tidy_background it records no evaluation example (not a real review
+    label) and runs no fast-alert follow-up (fast alerts come only from community reports)."""
     rt, e, r = t.review_tasks, t.events, t.raw_items
     ids = list((await conn.execute(
         select(rt.c.id).join(e, e.c.id == rt.c.event_id).join(r, r.c.id == e.c.raw_item_id)
         .where(rt.c.status == "pending", rt.c.created_at <= now - timedelta(hours=hours),
-               background_clause(rules), r.c.source_id.in_(source_ids)))).scalars())
+               background_clause(rules), r.c.source_id.in_(source_ids),
+               mock_clause(rt.c.is_mock, settings.mock_mode),
+               ~starts_with_reason(rt.c.reasons, "held_"),
+               ~starts_with_reason(rt.c.reasons, "flag_")))).scalars())
     if dry_run:
         return len(ids)
     note = BULK_NOTE.format(hours=hours)
+    closed = 0
     for task_id in ids:
-        event_id = (await conn.execute(update(rt).where(rt.c.id == task_id).values(
+        event_id = (await conn.execute(update(rt).where(
+            rt.c.id == task_id, rt.c.status == "pending").values(   # decided meanwhile: skip
             status="done", decision="acknowledge", decision_notes=note,
-            decided_by=actor.id, decided_at=now).returning(rt.c.event_id))).scalar_one()
+            decided_by=actor.id, decided_at=now).returning(rt.c.event_id))).scalar_one_or_none()
+        if event_id is None:
+            continue
         await conn.execute(update(e).where(e.c.id == event_id).values(
             review_decision="acknowledge", review_decided_by=actor.id, review_decided_at=now))
         await audit.record(conn, actor, "review.bulk_closed", "review_task", task_id,
                            older_than_hours=hours)
-    return len(ids)
+        closed += 1
+    return closed
 
 
 async def tidy_background(conn: Conn, settings: Settings, rules: AlertRules,
@@ -183,9 +195,13 @@ async def tidy_background(conn: Conn, settings: Settings, rules: AlertRules,
         select(rt.c.id).where(rt.c.status == "pending", rt.c.created_at <= now - timedelta(
             hours=hours), background_clause(rules)))).scalars())
     for task_id in ids:
-        event_id = (await conn.execute(update(rt).where(rt.c.id == task_id).values(
+        event_id = (await conn.execute(update(rt).where(
+            rt.c.id == task_id, rt.c.status == "pending").values(   # decided meanwhile: skip
             status="done", decision="acknowledge", decision_notes=note,
-            decided_by=SYSTEM_ACTOR.id, decided_at=now).returning(rt.c.event_id))).scalar_one()
+            decided_by=SYSTEM_ACTOR.id, decided_at=now).returning(rt.c.event_id))
+        ).scalar_one_or_none()
+        if event_id is None:
+            continue
         await conn.execute(update(e).where(e.c.id == event_id).values(
             review_decision="acknowledge", review_decided_by=SYSTEM_ACTOR.id,
             review_decided_at=now))

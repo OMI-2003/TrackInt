@@ -211,3 +211,12 @@ def test_background_tab_can_close_old_items(settings):
     for part in ("/v1/review/background/options", "/v1/review/background/close", "dry_run",
                  "function bulkCloseForm("):
         assert part in text, part
+
+
+def test_bulk_close_confirms_exactly_what_was_counted(settings):
+    """Review I1: the confirm sends the counted choice; changing a choice clears the answer."""
+    text = page(settings, "/moderator").text
+    form = text[text.index("function bulkCloseForm("):]
+    form = form[:form.index("\n}\n")]
+    assert "const chosen = body()" in form and "act(\"/v1/review/background/close\", chosen" in form
+    assert "onchange" in form

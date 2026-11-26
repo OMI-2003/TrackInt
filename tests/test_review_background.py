@@ -87,8 +87,10 @@ def test_background_tasks_tidied_after_48h(fa):
 def test_background_settings():
     from cheqworld.config import Settings
     rules = load_alert_rules(Settings(_env_file=None).config_dir)
-    assert rules.review_queue == {"background_sources": ["gdelt", "nasa_firms"],
-                                  "background_close_after_hours": 48}
+    q = rules.review_queue
+    assert (q["background_sources"], q["background_close_after_hours"]) == (
+        ["gdelt", "nasa_firms"], 48)
+    assert q["bulk_close_hours"] == [6, 12, 24]          # one-tap close (Omar 26 Nov 2026)
 
 
 @pytest.mark.parametrize(("size", "rotated"), [(6_000_000, True), (1000, False)])

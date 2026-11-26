@@ -397,8 +397,8 @@ class BulkCloseIn(BaseModel):
 
 @router.post("/review/background/close",
              summary="Close old Background items in one tap (count first with dry_run)")
-async def background_close(body: BulkCloseIn, engine: DB, rules: Rules, registry: Registry,
-                           actor: Actor = ModeratorActor):
+async def background_close(body: BulkCloseIn, engine: DB, settings: SettingsDep, rules: Rules,
+                           registry: Registry, actor: Actor = ModeratorActor):
     """Only PENDING news / satellite items older than the chosen hours; closed as 'acknowledge'
     by you, audited and reopenable. Never reports, alerts, held or flagged items (Omar 26 Nov
     2026). 422 for kinds or hours not offered by /review/background/options."""
@@ -412,7 +412,8 @@ async def background_close(body: BulkCloseIn, engine: DB, rules: Rules, registry
     sources = [sid for sid, sc in registry.items() if sc.source_type in types]
     async with engine.begin() as conn:
         count = await queue_tools.bulk_close_background(
-            conn, rules, sources, actor, body.older_than_hours, utcnow(), dry_run=body.dry_run)
+            conn, settings, rules, sources, actor, body.older_than_hours, utcnow(),
+            dry_run=body.dry_run)
     return {"count": count, "dry_run": body.dry_run}
 
 

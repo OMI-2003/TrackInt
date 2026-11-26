@@ -124,3 +124,46 @@ def test_only_the_offered_choices(s, body):
 def test_login_required(s):
     assert call(s, "POST", URL, {"kinds": ["news"], "older_than_hours": 12},
                 headers={}).status_code == 401
+
+
+# ------------------------------------------------------------------ review fixes 26 Nov
+
+def test_hidden_sample_items_are_not_counted(s):
+    setup_items(s)
+    sql(s, "UPDATE review_tasks SET is_mock = true WHERE event_id IN (SELECT e.id FROM events e "
+           "JOIN raw_items r ON r.id = e.raw_item_id WHERE r.source_id = 'nasa_firms')")
+    body = {"kinds": ["news", "satellite"], "older_than_hours": 12, "dry_run": True}
+    assert call(s, "POST", URL, body).json()["count"] == 1               # MOCK_MODE off
+
+
+def test_held_or_flagged_background_items_are_never_closed(s):
+    setup_items(s)
+    sql(s, "UPDATE review_tasks SET reasons = reasons || ARRAY['flag_chain:x'] "
+           "WHERE event_id IN (SELECT e.id FROM events e JOIN raw_items r "
+           "ON r.id = e.raw_item_id WHERE r.source_id = 'nasa_firms')")
+    assert call(s, "POST", URL, {"kinds": ["satellite"], "older_than_hours": 12,
+                                 "dry_run": True}).json()["count"] == 0
+
+
+def test_an_item_decided_meanwhile_is_not_overwritten(s, monkeypatch):
+    """Review I2: between the selection and the update another decision can land."""
+    setup_items(s)
+    from cheqworld.core import audit
+    real = audit.record
+    state = {"first": True}
+
+    async def record(conn, actor, action, *a, **kw):
+        if action == "review.bulk_closed" and state["first"]:
+            state["first"] = False                     # someone decides the OTHER item now
+            from sqlalchemy import text
+            await conn.execute(text(
+                "UPDATE review_tasks SET status = 'done', decision = 'create_incident' "
+                "WHERE status = 'pending' AND event_id IN (SELECT e.id FROM events e JOIN "
+                "raw_items r ON r.id = e.raw_item_id WHERE r.source_id IN "
+                "('gdelt', 'nasa_firms')) AND created_at < now() - interval '12 hours'"))
+        return await real(conn, actor, action, *a, **kw)
+    monkeypatch.setattr(audit, "record", record)
+    res = call(s, "POST", URL, {"kinds": ["news", "satellite"], "older_than_hours": 12})
+    assert res.json()["count"] == 1
+    decisions = sorted(t["decision"] for t in tasks(s))
+    assert decisions == ["acknowledge", "create_incident"]
