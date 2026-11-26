@@ -287,7 +287,7 @@ async function refresh(force) {
   if (!token) return;
   try {
     const [now, groups, held, flagged, rest, background, confirmed] = await Promise.all([
-      api("/v1/review/now"),
+      tab === "now" ? api("/v1/review/now") : Promise.resolve(data.now),   // only while open
       api("/v1/review/unverified"),
       api("/v1/review/tasks?held=only&limit=200"),
       api("/v1/review/tasks?flagged=only&held=exclude&limit=200"),
@@ -312,6 +312,7 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
   tab = b.dataset.tab;
   document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
   render();
+  if (tab === "now") refresh(true);   // the ranked list is only fetched while its tab is open
 }));
 
 function render() {

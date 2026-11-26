@@ -37,32 +37,68 @@ async def needs_me_now(conn: Conn, settings: Settings, rules: AlertRules,
                          ~queue_tools.background_clause(rules))
         .order_by(rt.c.created_at))).mappings()
     tasks = [x for x in (repo.task_from(r) for r in rows) if x.event_id not in in_groups]
-    firsts = {g["id"]: g["reports"][0]["event_id"] for g in groups if g["reports"]}
-    event_ids = [*firsts.values(), *(x.event_id for x in tasks)]
-    hints = await hints_for_events(conn, rules, registry, event_ids)
+    members = await _open_members(conn, [g["id"] for g in groups])
+
+    # One candidate per card: {kind, card, event (for hints), flags, waiting}.
+    cands = []
+    for g in groups:
+        open_ = members.get(g["id"], [])
+        since = min((m["added_at"] for m in open_), default=g["created_at"])
+        cands.append({"kind": "group", "card": g, "pushed": g["pushed"],
+                      "event": open_[0]["event_id"] if open_ else
+                      (g["reports"][0]["event_id"] if g["reports"] else ""),
+                      "flagged": any(r.startswith("flag_") for m in open_ for r in m["reasons"]),
+                      "held": bool(open_) and all(held_reasons(m["reasons"]) for m in open_),
+                      "people": g["people_count"], "waiting": _minutes(now, since)})
+    for x in tasks:
+        cands.append({"kind": "task", "card": x.model_dump(mode="json"), "event": x.event_id,
+                      "pushed": x.priority == "urgent",
+                      "flagged": any(r.startswith("flag_") for r in x.reasons),
+                      "held": bool(held_reasons(x.reasons)), "people": 1,
+                      "waiting": _minutes(now, x.created_at)})
     e = t.events
+    ids = [c["event"] for c in cands if c["event"]]
     high = set((await conn.execute(select(e.c.id).where(
-        e.c.id.in_(event_ids), e.c.high_impact.is_(True)))).scalars()) if event_ids else set()
+        e.c.id.in_(ids), e.c.high_impact.is_(True)))).scalars()) if ids else set()
+
+    # Hint work is capped (moderator_hints.max_cards): give it to the most important
+    # candidates first (score without hints, then waiting), so the cap never ranks unfairly.
+    def score(c: dict, hints: list[dict]) -> list[dict]:
+        people = next((h["count"] for h in hints if h["code"] == "several_people"),
+                      c["people"])
+        return _reasons(cfg, pushed=c["pushed"], high=c["event"] in high, flagged=c["flagged"],
+                        held=c["held"], people=max(people, c["people"]), hints=hints,
+                        waiting=c["waiting"])
+    for c in cands:
+        c["base"] = sum(r["points"] for r in score(c, []))
+    cands.sort(key=lambda c: (-c["base"], -c["waiting"]))
+    hints = await hints_for_events(conn, rules, registry, [c["event"] for c in cands if c["event"]])
 
     items = []
-    for g in groups:
-        eid = firsts.get(g["id"], "")
-        reasons = _reasons(cfg, pushed=g["pushed"], high=eid in high, flagged=False, held=False,
-                           people=g["people_count"], hints=hints.get(eid, []),
-                           waiting=_minutes(now, g["created_at"]))
-        items.append(_item("group", {**g, "hints": hints.get(eid, [])}, reasons,
-                           _minutes(now, g["created_at"])))
-    for x in tasks:
-        task_hints = hints.get(x.event_id, [])
-        people = next((h["count"] for h in task_hints if h["code"] == "several_people"), 1)
-        reasons = _reasons(cfg, pushed=x.priority == "urgent", high=x.event_id in high,
-                           flagged=any(r.startswith("flag_") for r in x.reasons),
-                           held=bool(held_reasons(x.reasons)), people=people,
-                           hints=task_hints, waiting=_minutes(now, x.created_at))
-        items.append(_item("task", {**x.model_dump(mode="json"), "hints": task_hints}, reasons,
-                           _minutes(now, x.created_at)))
+    for c in cands:
+        found = hints.get(c["event"], [])
+        items.append(_item(c["kind"], {**c["card"], "hints": found}, score(c, found),
+                           c["waiting"]))
     items.sort(key=lambda i: (-i["score"], -i["waiting_minutes"]))
     return items[:cfg.get("max_items", 50)]
+
+
+async def _open_members(conn: Conn, group_ids: list[str]) -> dict[str, list[dict]]:
+    """Per group: its reports whose review task is still open, oldest first, with the task's
+    filter reasons (held_* / flag_*)."""
+    if not group_ids:
+        return {}
+    fe, rt = t.fast_alert_events, t.review_tasks
+    rows = await conn.execute(
+        select(fe.c.fast_alert_id, fe.c.event_id, fe.c.added_at, rt.c.reasons)
+        .join(rt, rt.c.event_id == fe.c.event_id)
+        .where(fe.c.fast_alert_id.in_(group_ids), rt.c.status.in_(unverified.OPEN))
+        .order_by(fe.c.added_at))
+    out: dict[str, list[dict]] = {}
+    for row in rows:
+        out.setdefault(row.fast_alert_id, []).append(
+            {"event_id": row.event_id, "added_at": row.added_at, "reasons": row.reasons or []})
+    return out
 
 
 def _minutes(now: datetime, since: datetime | None) -> int:

@@ -473,7 +473,9 @@ request get hints (`max_cards`). Show `text` (or
 first: active UNVERIFIED groups and pending tasks except Background (held reports included,
 ranked lower). Each item: `{"kind": "group"|"task", "score", "reasons": [{"text", "text_hi",
 "points"}], "waiting_minutes", "group"|"task": <the usual card with hints>}`; the reasons add up
-to the score. Show the score, the reasons ("why"), then the usual card and buttons. Points:
+to the score. Tasks: pending only (like the queue's default). Groups: waiting time and hints
+from their oldest open report; a group takes the flagged / all-held state of its open reports.
+Show the score, the reasons ("why"), then the usual card and buttons. Points:
 `config/alert_rules.yaml` → `needs_me_now`.
 
 **2. Event detail** – `GET /v1/events/{event_id}` returns `{"event": …, "raw_item": …}`:

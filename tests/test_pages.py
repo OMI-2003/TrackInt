@@ -190,3 +190,9 @@ def test_needs_me_now_is_the_first_and_default_tab(settings):
     assert 'data-tab="now" aria-selected="true"' in tabs
     assert 'let tab = "now"' in text and "/v1/review/now" in text
     assert "function nowCard(" in text
+
+
+def test_now_list_is_fetched_only_while_its_tab_is_open(settings):
+    """Review 26 Nov: the 15 s refresh skips the ranked list when another tab is open."""
+    text = page(settings, "/moderator").text
+    assert 'tab === "now" ? api("/v1/review/now") : Promise.resolve(data.now)' in text

@@ -140,3 +140,43 @@ def test_points_live_in_the_config_file(s):
     assert cfg["points"]["pushed"] == 40 and cfg["points"]["held"] == -25
     assert cfg["hint_points"]["official_warning"] == 15
     assert [b["minutes"] for b in cfg["waiting"]] == [15, 30, 120]
+
+
+# ----------------------------------------------------------------- review fixes 26 Nov
+
+def test_empty_queue_gives_an_empty_list(s):
+    assert now_list(s) == []
+
+
+def test_sample_reports_only_when_samples_are_on(s):
+    report(s, LANDSLIDE)
+    sql(s, "UPDATE review_tasks SET is_mock = true")
+    assert now_list(s) == []                                       # MOCK_MODE off
+    assert len(now_list(s.model_copy(update={"mock_mode": True}))) == 1
+
+
+def test_newest_items_keep_their_hint_points_beyond_the_cap(s, monkeypatch):
+    """Review I1: hint work is capped, so the most important candidates get it first."""
+    from cheqworld import config_files
+    real = config_files.load_alert_rules
+
+    def capped(d):
+        rules = real(d)
+        rules.raw["moderator_hints"]["max_cards"] = 1
+        return rules
+    monkeypatch.setattr("cheqworld.main.load_alert_rules", capped)
+    feed(s, warning())
+    report(s, "Road blocked near the bridge, trucks stuck", lat=30.7, ip="10.0.0.2")  # older
+    rid = report(s, LANDSLIDE, ip="10.0.0.1")              # newer, high impact + warning
+    item = card_for(now_list(s), event_id_for(s, rid))
+    assert any("official warning" in r["text"].lower() for r in item["reasons"])
+
+
+@pytest.mark.parametrize("reason, sign, word", [("flag_sensitive:x", 1, "flagged"),
+                                                ("held_abuse:x", -1, "held")])
+def test_group_takes_the_filter_state_of_its_reports(both, reason, sign, word):
+    """Review I2: a group whose reports are flagged / all held gets that reason too."""
+    report(both, LANDSLIDE, ip="10.0.0.1")
+    sql(both, f"UPDATE review_tasks SET reasons = reasons || ARRAY['{reason}']")
+    [group] = [i for i in now_list(both) if i["kind"] == "group"]
+    assert any(r["points"] * sign > 0 and word in r["text"].lower() for r in group["reasons"])
