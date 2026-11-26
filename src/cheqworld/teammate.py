@@ -333,7 +333,8 @@ def setup(settings: Settings, say: Callable[[str], None] = print) -> None:
         say("    - your own admin login: cheqworld create-staff <your-name> --role admin")
     missing = [f.path for f in MODEL_FILES if not (settings.models_dir / f.path).is_file()]
     if missing:
-        say("    - AI models (optional, 2.1 GB): uv sync --locked --group ml, then "
-            "cheqworld download-models; OCR also needs Tesseract (docs/TEAMMATE_SETUP.md)")
-    say("    - NASA fires (optional): your own free FIRMS_MAP_KEY in .env")
+        say("    - AI models (optional, 2.1 GB): cheqworld download-models; OCR also needs "
+            "Tesseract (docs/TEAMMATE_SETUP.md)")
+    say("    - NASA fires (optional): your own free FIRMS_MAP_KEY in .env, then add nasa_firms "
+        "to SOURCES_ENABLED")
     say("    - then: cheqworld demo start")
