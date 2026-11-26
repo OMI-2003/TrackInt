@@ -161,3 +161,11 @@ def test_task_cards_confirm_and_publish_also_in_background(settings):
     assert '"/v1/review/tasks/" + t.id + "/confirm"' in text
     assert 'tab !== "background"' not in text
     assert "confirmTaskForm(t)" in text
+
+
+def test_confirm_form_offers_no_past_timing(settings):
+    """Review I3: only present + future calamities are published."""
+    text = page(settings, "/moderator").text
+    form = text[text.index("function confirmTaskForm"):]
+    form = form[:form.index("\n}\n")]
+    assert '"POST"' not in form

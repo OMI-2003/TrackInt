@@ -133,3 +133,58 @@ def test_bad_input_unknown_task_and_login(ug):
     assert confirm(ug, "0" * 32, GOOD).status_code == 404
     assert confirm(ug, task["id"], GOOD, headers={}).status_code == 401
     assert rows(ug, t.incidents) == []
+
+
+def page_of(s, alert_id):
+    with TestClient(create_app(s)) as client:
+        return client.get(f"/v1/alerts/{alert_id}").json()
+
+
+def sql(s, stmt):
+    async def go(conn):
+        await conn.execute(text(stmt))
+    asyncio.run(run(s, go))
+
+
+def test_alert_page_never_shows_the_publishers_words(ug):
+    """Review C1: without a summary, the alert page must not fall back to the news text."""
+    task = news_task(ug)
+    body = {k: v for k, v in GOOD.items() if k != "summary"}
+    inc_id = confirm(ug, task["id"], body).json()["incident_id"]
+    assert NEWS not in str(page_of(ug, inc_id))
+    assert page_of(ug, inc_id)["description"] is None
+
+
+def test_report_in_an_alert_group_is_confirmed_from_the_group(ug):
+    """Review I2: a report that is part of an UNVERIFIED group is confirmed with its group."""
+    s = ug.model_copy(update={"unverified_display_enabled": True})
+    report(s, "Landslide near the village, road blocked")
+    [task] = pending(s)
+    res = confirm(s, task["id"], {"basis": "saw_myself"})
+    assert res.status_code == 409 and "Alerts tab" in res.json()["detail"]
+    assert rows(s, t.incidents) == []
+
+
+def test_past_events_are_not_published(ug):
+    """Review I3 (Omar: show only present + future calamities)."""
+    task = news_task(ug)
+    res = confirm(ug, task["id"], {**GOOD, "timing": "POST"})
+    assert res.status_code == 409 and "over" in res.json()["detail"]
+    assert rows(ug, t.incidents) == []
+
+
+def test_severity_counts_as_confirmed(ug):
+    """Review M4: a Verified incident's severity was checked by the moderator."""
+    task = news_task(ug)
+    confirm(ug, task["id"], GOOD)
+    [inc] = rows(ug, t.incidents)
+    assert inc["severity_source"] == "confirmed"
+
+
+def test_outside_uttarakhand_is_refused(ug):
+    """Review M5: incidents skip the feed's coverage filter, so refuse here."""
+    task = news_task(ug)
+    sql(ug, "UPDATE events SET location_quality = 'outside_coverage'")
+    res = confirm(ug, task["id"], GOOD)
+    assert res.status_code == 409 and "outside" in res.json()["detail"]
+    assert rows(ug, t.incidents) == []

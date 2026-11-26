@@ -14,6 +14,7 @@ from cheqworld.alerts.items import event_item, incident_item
 from cheqworld.alerts.service import active_published_incidents, displayable_feed_filter
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, SourceConfig, Taxonomy
+from cheqworld.core.enums import ReportType
 from cheqworld.core.public_text import clean_public_text
 from cheqworld.db import Conn, repo
 from cheqworld.db import tables as t
@@ -91,6 +92,8 @@ async def _evidence_words(conn: Conn, event_id: str) -> str | None:
     ev = await repo.load_events(conn, repo.events_select().where(t.events.c.id == event_id))
     if not ev or filter_reasons(ev[0].review.reasons):
         return None
+    if ev[0].report_type == ReportType.FEED_ITEM:
+        return None   # a publisher's or agency's words are never copied (Omar 26 Nov 2026)
     fa, fe = t.fast_alerts, t.fast_alert_events
     hidden = (await conn.execute(select(fa.c.id).join(fe, fe.c.fast_alert_id == fa.c.id).where(
         fe.c.event_id == event_id, fa.c.text_hidden.is_(True)).limit(1))).first()

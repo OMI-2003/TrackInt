@@ -359,6 +359,9 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   words are never copied as the public description; only the moderator's summary is public.
   The moderator page no longer offers 'Create incident' (Preliminary, unpublished); the API
   decision stays.
+  Final review (26 Nov): refused with 409 when the event is over (POST; present + future only),
+  outside Uttarakhand, or part of an UNVERIFIED group (confirm the group instead); severity
+  counts as confirmed; the alert page never falls back to a feed item's words.
 - NDMA permission email sent by Omar on 23 Nov 2026 to controlroom@ndma.gov.in (public display,
   push, terms). Follow up around 7 Dec if there is no reply.
 

@@ -515,8 +515,9 @@ CONFIRMED push if one went out. `basis`: `saw_myself`, `called_officials`, `offi
 required; optional `note` (private), `severity`, `title`, `summary` (public), `categories`,
 `timing`) makes the task's incident Verified with the reason chip and published in one call →
 `{"task_id", "incident_id"}`. `409`: already decided, held by the filter (release it
-first), or timing UNCLEAR without `timing`. The item's own words are never copied as the
-public summary.
+first), part of an UNVERIFIED group (confirm the group), timing UNCLEAR without `timing`,
+timing `POST` (over: only current or expected events are published), or outside Uttarakhand.
+The item's own words are never public: not as the summary, not on the alert page.
 
 **5. Publish** – `POST /v1/incidents/{incident_id}/publish` → it appears in `/v1/alerts` as
 *"Preliminary - reported and under moderator review. Not yet verified."*

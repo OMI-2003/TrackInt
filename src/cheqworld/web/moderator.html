@@ -441,7 +441,7 @@ function confirmTaskForm(t) {
   const note = el("input", { placeholder: "Private note (optional)", maxlength: "2000" });
   const sevSel = el("select", null, [el("option", { value: "" }, "Severity as suggested")]
     .concat(LEVELS.map((l) => el("option", { value: l }, l))));
-  const timingSel = el("select", null, [["", "Timing as detected"], ["LIVE", "Happening now"], ["PRE", "Expected"], ["POST", "Over"]]
+  const timingSel = el("select", null, [["", "Timing as detected"], ["LIVE", "Happening now"], ["PRE", "Expected"]]
     .map(([v, l]) => el("option", { value: v }, l)));
   eventOf(t.event_id).then((d) => {
     const timing = d.event.timing.classification;

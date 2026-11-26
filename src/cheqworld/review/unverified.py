@@ -157,6 +157,19 @@ async def confirm_task(conn: Conn, rules: AlertRules, task_id: str, actor: Actor
     task = await service.get_task(conn, task_id, lock=True)
     if held_reasons(task.reasons or []):
         raise Conflict("This report is held by the filter. Release it first, then confirm.")
+    event = await service.get_event(conn, task.event_id)
+    if event.location.quality == "outside_coverage":
+        raise Conflict("This item is outside Uttarakhand; it is not published.")
+    if (timing or event.timing.classification) == EventTiming.POST:
+        raise Conflict("This event is over: only current or expected events are published. "
+                       "Choose 'Happening now' or 'Expected' if it is not over.")
+    fa, fe = t.fast_alerts, t.fast_alert_events
+    in_group = (await conn.execute(select(fa.c.id).join(fe, fe.c.fast_alert_id == fa.c.id).where(
+        fe.c.event_id == event.id, fa.c.status.not_in(("confirmed", "cancelled"))).limit(1))
+    ).first()
+    if in_group is not None:
+        raise Conflict("This report is part of an UNVERIFIED alert: confirm it from the Alerts "
+                       "tab, so all its reports are confirmed together.")
     result = await service.decide(
         conn, rules, task_id, actor, decision=ReviewDecision.CREATE_INCIDENT, notes=note,
         incident_id=None, stance="supports", title=title, timing_override=timing,
@@ -164,7 +177,7 @@ async def confirm_task(conn: Conn, rules: AlertRules, task_id: str, actor: Actor
         summary=summary)
     incident_id = result["incident_id"]
     await repo.update_incident(conn, incident_id, verification_basis_code=basis,
-                               updated_at=utcnow())
+                               severity_source="confirmed", updated_at=utcnow())
     await _verify_and_publish(conn, rules, incident_id, actor, basis=basis, note=note)
     await audit.record(conn, actor, "review.task_confirmed", "review_task", task_id,
                        incident_id=incident_id, basis=basis)
