@@ -44,17 +44,10 @@ def test_new_env_polls_the_same_feeds_as_the_owner(tmp_path, monkeypatch):
     (tmp_path / ".env.example").write_text(EXAMPLE)
     teammate.ensure_env(tmp_path)
     lines = (tmp_path / ".env").read_text().splitlines()
-    assert "SOURCES_ENABLED=usgs_earthquakes,nasa_firms,gdelt,sachet" in lines
+    assert "SOURCES_ENABLED=usgs_earthquakes,gdelt,sachet" in lines
     assert "SACHET_FEED_URL=https://sachet.ndma.gov.in/cap_public_website/rss/rss_uttarakhand.xml" \
         in lines
     assert "OCR_ENABLED=false" in lines and "FIRMS_MAP_KEY=" in lines
-
-    monkeypatch.setattr(teammate.shutil, "which", lambda name: "/usr/bin/tesseract")
-    other = tmp_path / "b"
-    other.mkdir()
-    (other / ".env.example").write_text(EXAMPLE)
-    teammate.ensure_env(other)
-    assert "OCR_ENABLED=true" in (other / ".env").read_text().splitlines()
 
 
 def test_existing_env_is_never_overwritten(tmp_path):
@@ -184,3 +177,85 @@ def test_revision_of_a_brand_new_database_without_postgis(settings):
     finally:
         drop_database(name)
     assert teammate.current_revision(settings) == head_revision()
+
+
+# ------------------------------------------------------------ final review 26 Nov fixes
+
+def test_photo_reading_needs_the_language_files_too(tmp_path, monkeypatch):
+    """Review I2: OCR reads Local-Tools/models/tessdata, filled only by download-models."""
+    monkeypatch.setattr(teammate.shutil, "which", lambda name: "/usr/bin/tesseract")
+    (tmp_path / ".env.example").write_text(EXAMPLE)
+    models = tmp_path / "models"
+    teammate.ensure_env(tmp_path, models_dir=models)
+    assert "OCR_ENABLED=false" in (tmp_path / ".env").read_text().splitlines()
+
+    (models / "tessdata").mkdir(parents=True)
+    for lang in ("hin", "eng"):
+        (models / "tessdata" / f"{lang}.traineddata").write_bytes(b"x")
+    (tmp_path / ".env").unlink()
+    teammate.ensure_env(tmp_path, models_dir=models)
+    assert "OCR_ENABLED=true" in (tmp_path / ".env").read_text().splitlines()
+
+
+def test_nasa_fires_need_your_own_key_first(tmp_path):
+    """Review minor: FIRMS without a key fails every poll; it is switched on with the key."""
+    (tmp_path / ".env.example").write_text(EXAMPLE)
+    teammate.ensure_env(tmp_path)
+    line = next(x for x in (tmp_path / ".env").read_text().splitlines()
+                if x.startswith("SOURCES_ENABLED="))
+    assert "nasa_firms" not in line and "sachet" in line
+
+
+@pytest.mark.parametrize("existing", ["INTAKE_HASH_SECRET = \n", 'INTAKE_HASH_SECRET=""\n',
+                                      "FIRMS_MAP_KEY=abc\n"])
+def test_blank_quoted_or_missing_secret_is_filled(tmp_path, existing):
+    (tmp_path / ".env.example").write_text(EXAMPLE)
+    (tmp_path / ".env").write_text(existing)
+    teammate.ensure_env(tmp_path)
+    assert len(secret_of((tmp_path / ".env").read_text())) >= 40
+
+
+def test_new_env_is_private_to_you(tmp_path):
+    (tmp_path / ".env.example").write_text(EXAMPLE)
+    teammate.ensure_env(tmp_path)
+    assert (tmp_path / ".env").stat().st_mode & 0o077 == 0
+
+
+class Broken(httpx.SyncByteStream):
+    def __iter__(self):
+        yield b"half"
+        raise KeyboardInterrupt
+
+
+def test_interrupted_download_leaves_no_half_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(teammate, "MODEL_FILES", files(("a/model.bin", b"the real weights")))
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a/model.bin").write_bytes(b"old wrong file")
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, stream=Broken())))
+    with pytest.raises(KeyboardInterrupt):
+        teammate.download_models(tmp_path, client=client, say=lambda m: None)
+    assert not any(p.is_file() for p in tmp_path.rglob("*"))   # no .part, wrong file gone
+
+
+def test_setup_waits_for_a_database_that_is_still_starting(settings, monkeypatch):
+    """Review I1: a brand-new database can answer 'healthy' before it accepts connections."""
+    answers = iter([ConnectionResetError(), OSError("refused"), "0011"])
+
+    def revision(s):
+        a = next(answers)
+        if isinstance(a, Exception):
+            raise a
+        return a
+    monkeypatch.setattr(teammate, "current_revision", revision)
+    monkeypatch.setattr(teammate.time, "sleep", lambda s: None)
+    assert teammate.wait_for_revision(settings, seconds=10) == "0011"
+
+
+def test_database_that_never_answers_gives_a_clear_message(settings, monkeypatch):
+    def revision(s):
+        raise OSError("refused")
+    monkeypatch.setattr(teammate, "current_revision", revision)
+    monkeypatch.setattr(teammate.time, "sleep", lambda s: None)
+    with pytest.raises(teammate.SetupError, match="database"):
+        teammate.wait_for_revision(settings, seconds=1)

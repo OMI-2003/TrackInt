@@ -14,7 +14,8 @@ Frontend team uses Omar's running backend (same data, same decisions): today ove
 ## Level 2: a working copy for backend developers
 1. `cheqworld setup` (safe to run again):
    - `.env` from `.env.example` if missing, with a NEW random `INTAKE_HASH_SECRET` (never
-     overwrites an existing `.env`; only fills an empty secret).
+     overwrites an existing `.env`; only fills an empty secret), the owner's feeds (USGS, GDELT,
+     SACHET; NASA once the teammate adds an own key), OCR on only with Tesseract + tessdata.
    - Docker check -> start the database -> create tables when the database is NEW (a database
      that is behind with data is refused: back up, then `cheqworld migrate`, as before).
    - Import district boundaries and place names/facilities from the repo's

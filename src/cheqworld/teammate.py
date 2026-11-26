@@ -12,6 +12,7 @@ import hashlib
 import secrets
 import shutil
 import tempfile
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -19,6 +20,7 @@ from pathlib import Path
 
 import httpx
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 
 from cheqworld import demo
 from cheqworld.config import PROJECT_ROOT, Settings
@@ -35,47 +37,62 @@ class SetupError(Exception):
 SECRET_KEY = "INTAKE_HASH_SECRET"
 
 
-def ensure_env(root: Path) -> list[str]:
+def ensure_env(root: Path, models_dir: Path | None = None) -> list[str]:
     """`.env` from `.env.example` when missing, with a new random sender-hash secret. An existing
-    `.env` is never overwritten; only an empty secret line is filled. Secrets are never printed."""
+    `.env` is never overwritten; only an empty or missing secret is filled. Secrets are never
+    printed; a new `.env` is readable by you only."""
     env, example = root / ".env", root / ".env.example"
+    models_dir = models_dir or root.parent / "Local-Tools" / "models"
     if not env.exists():
-        lines = _new_env_values(example.read_text(encoding="utf-8").splitlines())
+        lines = _new_env_values(example.read_text(encoding="utf-8").splitlines(), models_dir)
         env.write_text(_fill_secret(lines), encoding="utf-8")
-        msg = [".env created from .env.example with your own new secret; the same live feeds "
-               "as the owner are switched on"]
+        env.chmod(0o600)
+        msg = [".env created from .env.example with your own new secret; the owner's live "
+               "feeds are switched on (add nasa_firms once you have your own FIRMS_MAP_KEY)"]
         if "OCR_ENABLED=false" in lines:
-            msg.append("photo reading switched off: Tesseract is not installed "
-                       "(docs/TEAMMATE_SETUP.md)")
+            msg.append("photo reading switched off until Tesseract is installed and "
+                       "`cheqworld download-models` has run (docs/TEAMMATE_SETUP.md)")
         return msg
     lines = env.read_text(encoding="utf-8").splitlines()
-    if f"{SECRET_KEY}=" in lines:
+    if not any(_is_secret(line) and _value(line) for line in lines):
         env.write_text(_fill_secret(lines), encoding="utf-8")
         return [".env kept; the empty sender-hash secret was filled"]
     return [".env already there (not changed)"]
 
 
-# The owner's live feeds (no keys, no secrets; FIRMS needs the teammate's own free key).
+def _is_secret(line: str) -> bool:
+    return line.split("=", 1)[0].strip() == SECRET_KEY and "=" in line
+
+
+def _value(line: str) -> str:
+    return line.split("=", 1)[1].strip().strip("'\"")
+
+
+# The owner's live feeds (no keys, no secrets). nasa_firms needs the teammate's own free key,
+# so it is added by hand together with FIRMS_MAP_KEY (it would fail every poll without one).
 NEW_ENV_VALUES = {
-    "SOURCES_ENABLED": "usgs_earthquakes,nasa_firms,gdelt,sachet",
+    "SOURCES_ENABLED": "usgs_earthquakes,gdelt,sachet",
     "SACHET_FEED_URL": "https://sachet.ndma.gov.in/cap_public_website/rss/rss_uttarakhand.xml",
 }
 
 
-def _new_env_values(lines: list[str]) -> list[str]:
-    values = {**NEW_ENV_VALUES,
-              "OCR_ENABLED": "true" if shutil.which("tesseract") else "false"}
+def _new_env_values(lines: list[str], models_dir: Path) -> list[str]:
+    tessdata = models_dir / "tessdata"
+    ocr = bool(shutil.which("tesseract")) and all(
+        (tessdata / f"{lang}.traineddata").is_file() for lang in ("hin", "eng"))
+    values = {**NEW_ENV_VALUES, "OCR_ENABLED": "true" if ocr else "false"}
     out = []
     for line in lines:
-        key = line.split("=", 1)[0]
+        key = line.split("=", 1)[0].strip()
         out.append(f"{key}={values[key]}" if key in values and "=" in line else line)
     return out
 
 
 def _fill_secret(lines: list[str]) -> str:
     new = secrets.token_urlsafe(32)
-    out = [f"{SECRET_KEY}={new}" if line == f"{SECRET_KEY}=" else line for line in lines]
-    if not any(line.startswith(f"{SECRET_KEY}=") for line in out):
+    out = [f"{SECRET_KEY}={new}" if _is_secret(line) and not _value(line) else line
+           for line in lines]
+    if not any(_is_secret(line) for line in out):
         out.append(f"{SECRET_KEY}={new}")
     return "\n".join(out) + "\n"
 
@@ -152,20 +169,27 @@ def download_models(models_dir: Path, *, client: httpx.Client | None = None,
                 counts["present"] += 1
                 continue
             say(f"downloading {f.path} ({f.size / 1e6:.0f} MB) ...")
+            dest.unlink(missing_ok=True)        # a wrong old file never stays
             dest.parent.mkdir(parents=True, exist_ok=True)
             part = dest.with_name(dest.name + ".part")
-            h = hashlib.sha256()
+            h, got = hashlib.sha256(), 0
             try:
                 with client.stream("GET", f.url) as res, part.open("wb") as out:
                     res.raise_for_status()
                     for chunk in res.iter_bytes(1 << 20):
+                        got += len(chunk)
+                        if got > f.size:
+                            break               # more than the approved file: stop early
                         h.update(chunk)
                         out.write(chunk)
             except httpx.HTTPError as exc:
                 part.unlink(missing_ok=True)
                 raise SetupError(f"{f.path}: download failed ({exc}). Check the internet "
                                  "connection and run `cheqworld download-models` again.") from exc
-            if part.stat().st_size != f.size or h.hexdigest() != f.sha256:
+            except BaseException:
+                part.unlink(missing_ok=True)    # Ctrl-C, full disk: no half file left
+                raise
+            if got != f.size or h.hexdigest() != f.sha256:
                 part.unlink(missing_ok=True)
                 raise SetupError(f"{f.path}: checksum does not match the approved file; it was "
                                  "deleted. Run `cheqworld download-models` again; if it repeats, "
@@ -233,10 +257,25 @@ def current_revision(settings: Settings) -> str | None:
 
 
 
+def wait_for_revision(settings: Settings, seconds: float = 90) -> str | None:
+    """`current_revision`, retried while a brand-new database is still starting (it can report
+    healthy before it accepts connections)."""
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            return current_revision(settings)
+        except (OSError, SQLAlchemyError) as exc:
+            if time.monotonic() >= deadline:
+                raise SetupError("The database does not accept connections. Is another "
+                                 "PostgreSQL using port 5432? Check Docker Desktop, then run "
+                                 "`cheqworld setup` again.") from exc
+            time.sleep(2)
+
+
 def setup(settings: Settings, say: Callable[[str], None] = print) -> None:
     """The steps a teammate runs once (safe to run again)."""
     say("1/4 Settings (.env) ...")
-    for m in ensure_env(PROJECT_ROOT):
+    for m in ensure_env(PROJECT_ROOT, settings.models_dir):
         say("    " + m)
     if not demo.docker_running():
         raise SetupError("Docker Desktop is not running. Open it (on Windows: with WSL "
@@ -253,7 +292,7 @@ def setup(settings: Settings, say: Callable[[str], None] = print) -> None:
             raise SetupError("The database did not become ready within 2 minutes.")
     from cheqworld.main import migration_head
 
-    current, head = current_revision(settings), migration_head()
+    current, head = wait_for_revision(settings), migration_head()
     if current is None:
         from alembic import command
 
@@ -281,7 +320,11 @@ def setup(settings: Settings, say: Callable[[str], None] = print) -> None:
             return msgs, staff
         finally:
             await engine.dispose()
-    msgs, staff = asyncio.run(map_data())
+    try:
+        msgs, staff = asyncio.run(map_data())
+    except (OSError, ValueError) as exc:
+        raise SetupError(f"Map data import failed ({exc}). The files are in "
+                         "seed-data/osm/; run `git pull` and try again.") from exc
     for m in msgs:
         say("    " + m)
 
