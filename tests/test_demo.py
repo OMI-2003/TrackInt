@@ -350,3 +350,29 @@ def test_sample_line_with_mock_mode_off_does_not_offer_load_samples(settings, mo
     real = settings.model_copy(update={"mock_mode": False})
     line = next(c for c in demo.run_checks(real) if c.name == "Sample (MOCK) data")
     assert line.detail == "none (real data only, MOCK_MODE=false)"
+
+
+def test_api_listens_on_this_mac_only_by_default(settings):
+    """26 Nov 2026 (Omar): the API stays local unless Wi-Fi access is switched on."""
+    assert settings.demo_wifi_access is False
+    assert demo.api_bind_host(settings) == "127.0.0.1"
+
+
+def test_wifi_access_opens_the_api_to_the_local_network(settings):
+    """26 Nov 2026 (Omar): DEMO_WIFI_ACCESS=true lets the frontend team's laptops on the same
+    Wi-Fi reach the API (plain http, demo only)."""
+    s = settings.model_copy(update={"demo_wifi_access": True})
+    assert demo.api_bind_host(s) == "0.0.0.0"
+
+
+def test_demo_check_says_whether_wifi_access_is_on(settings, monkeypatch):
+    from cheqworld.demo import settings_checks
+
+    line = next(c for c in settings_checks(settings) if c.name == "Wi-Fi access")
+    assert line.detail.startswith("off")
+
+    monkeypatch.setattr(demo, "wifi_address", lambda: "192.168.1.49")
+    s = settings.model_copy(update={"demo_wifi_access": True})
+    line = next(c for c in settings_checks(s) if c.name == "Wi-Fi access")
+    assert line.detail.startswith("ON")
+    assert "http://192.168.1.49:8000" in line.detail

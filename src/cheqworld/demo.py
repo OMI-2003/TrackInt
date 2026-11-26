@@ -30,6 +30,21 @@ from cheqworld.config import PROJECT_ROOT, Settings
 
 API_HOST, API_PORT = "127.0.0.1", 8000
 API_URL = f"http://{API_HOST}:{API_PORT}"
+
+
+def api_bind_host(settings: Settings) -> str:
+    """Where the API listens: this Mac only, or every network (Wi-Fi) when DEMO_WIFI_ACCESS."""
+    return "0.0.0.0" if settings.demo_wifi_access else API_HOST
+
+
+def wifi_address() -> str | None:
+    """This Mac's address on the local network (None when offline)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))   # documentation address: no packet is sent
+            return s.getsockname()[0]
+    except OSError:
+        return None
 POSTGRES, OSRM = "cheqworld-postgres", "cheqworld-osrm"
 # Dehradun -> Rishikesh: a short route that must exist in the Uttarakhand routing data.
 OSRM_PROBE = "/route/v1/driving/78.0322,30.3165;78.2676,30.0869?overview=false"
@@ -218,7 +233,7 @@ def start(settings: Settings) -> None:
         _say("    already running")
     else:
         _spawn([sys.executable, "-m", "uvicorn", "cheqworld.main:app",
-                "--host", API_HOST, "--port", str(API_PORT)], logs / "api.log")
+                "--host", api_bind_host(settings), "--port", str(API_PORT)], logs / "api.log")
         if not _wait(lambda: (r := _get(f"{API_URL}/health/ready")) is not None
                      and r.status_code == 200, 60):
             raise DemoError(f"The API did not become ready within 60 seconds. See "
@@ -459,12 +474,22 @@ def _filter_check(settings: Settings) -> Check:
                  "words, chain messages, doubtful AI scores")
 
 
+def wifi_check(settings: Settings) -> Check:
+    if not settings.demo_wifi_access:
+        return Check(INFO, "Wi-Fi access", "off - only this Mac can reach the API")
+    address = wifi_address() or "<this Mac's Wi-Fi address>"
+    return Check(INFO, "Wi-Fi access",
+                 f"ON - computers on the same Wi-Fi can use http://{address}:{API_PORT} "
+                 "(plain http; switch DEMO_WIFI_ACCESS off after the demo, then restart)")
+
+
 def settings_checks(settings: Settings) -> list[Check]:
     permitted = ", ".join(sorted(settings.permitted_source_ids)) or "none"
     out = [
         # Part E (Omar 20 Nov 2026): the built-in pages.
         Check(INFO, "Pages", f"moderator http://{API_HOST}:{API_PORT}/moderator · demo "
               f"http://{API_HOST}:{API_PORT}/demo · health http://{API_HOST}:{API_PORT}/monitor"),
+        wifi_check(settings),
         Check(INFO, "Sample data shown", "yes (MOCK_MODE=true)" if settings.mock_mode
               else "no (MOCK_MODE=false)"),
         Check(INFO, "Outside sources shown to the public", permitted

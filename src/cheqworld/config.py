@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     # Web frontends allowed to call the API from a browser (CORS), comma separated, e.g.
     # "http://localhost:3000,https://app.example.com". Empty = none. Never "*".
     cors_origins: str = ""
+    # 26 Nov 2026 (Omar): `demo start` lets other computers on the same Wi-Fi reach the API
+    # (frontend team, team demo). Plain http, no internet exposure. Off = this Mac only.
+    demo_wifi_access: bool = False
     max_text_chars: int = 10_000
 
     live_window_hours: float = 24
