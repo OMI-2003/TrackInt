@@ -31,20 +31,6 @@ from cheqworld.config import PROJECT_ROOT, Settings
 API_HOST, API_PORT = "127.0.0.1", 8000
 API_URL = f"http://{API_HOST}:{API_PORT}"
 
-
-def api_bind_host(settings: Settings) -> str:
-    """Where the API listens: this Mac only, or every network (Wi-Fi) when DEMO_WIFI_ACCESS."""
-    return "0.0.0.0" if settings.demo_wifi_access else API_HOST
-
-
-def wifi_address() -> str | None:
-    """This Mac's address on the local network (None when offline)."""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("192.0.2.1", 9))   # documentation address: no packet is sent
-            return s.getsockname()[0]
-    except OSError:
-        return None
 POSTGRES, OSRM = "cheqworld-postgres", "cheqworld-osrm"
 # Dehradun -> Rishikesh: a short route that must exist in the Uttarakhand routing data.
 OSRM_PROBE = "/route/v1/driving/78.0322,30.3165;78.2676,30.0869?overview=false"
@@ -232,8 +218,7 @@ def start(settings: Settings) -> None:
                             "again.")
         _say("    already running")
     else:
-        _spawn([sys.executable, "-m", "uvicorn", "cheqworld.main:app",
-                "--host", api_bind_host(settings), "--port", str(API_PORT)], logs / "api.log")
+        _spawn(api_command(settings), logs / "api.log")
         if not _wait(lambda: (r := _get(f"{API_URL}/health/ready")) is not None
                      and r.status_code == 200, 60):
             raise DemoError(f"The API did not become ready within 60 seconds. See "
@@ -474,13 +459,50 @@ def _filter_check(settings: Settings) -> Check:
                  "words, chain messages, doubtful AI scores")
 
 
+def api_bind_host(settings: Settings) -> str:
+    """Where the API listens: this Mac only, or every network (Wi-Fi) when DEMO_WIFI_ACCESS."""
+    return "0.0.0.0" if settings.demo_wifi_access else API_HOST
+
+
+def api_command(settings: Settings) -> list[str]:
+    return [sys.executable, "-m", "uvicorn", "cheqworld.main:app",
+            "--host", api_bind_host(settings), "--port", str(API_PORT)]
+
+
+def wifi_address() -> str | None:
+    """This Mac's address on the local network (None when offline)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))   # documentation address: no packet is sent
+            return s.getsockname()[0]
+    except OSError:
+        return None
+
+
+RESTART = "run `cheqworld demo stop` then `cheqworld demo start`"
+
+
 def wifi_check(settings: Settings) -> Check:
+    address = wifi_address()
+    open_on_wifi = address is not None and port_in_use(address)
     if not settings.demo_wifi_access:
+        if open_on_wifi:
+            return Check(WARN, "Wi-Fi access", f"off in .env, but the running API is still open "
+                         f"on Wi-Fi: {RESTART}")
         return Check(INFO, "Wi-Fi access", "off - only this Mac can reach the API")
-    address = wifi_address() or "<this Mac's Wi-Fi address>"
+    if address is None:
+        return Check(WARN, "Wi-Fi access", "ON in .env, but this Mac has no Wi-Fi address "
+                     "(not connected?)")
+    if not open_on_wifi:
+        return Check(WARN, "Wi-Fi access", f"ON in .env, but the API does not answer at "
+                     f"http://{address}:{API_PORT}: {RESTART}")
+    if settings.trust_proxy_headers:
+        return Check(WARN, "Wi-Fi access", "ON with TRUST_PROXY_HEADERS=true: anyone on the Wi-Fi "
+                     "could fake their address; set TRUST_PROXY_HEADERS=false")
     return Check(INFO, "Wi-Fi access",
                  f"ON - computers on the same Wi-Fi can use http://{address}:{API_PORT} "
-                 "(plain http; switch DEMO_WIFI_ACCESS off after the demo, then restart)")
+                 "(plain http; log in as admin only on this Mac; switch DEMO_WIFI_ACCESS off "
+                 "after the demo, then restart)")
 
 
 def settings_checks(settings: Settings) -> list[Check]:

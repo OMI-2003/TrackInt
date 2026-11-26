@@ -365,14 +365,55 @@ def test_wifi_access_opens_the_api_to_the_local_network(settings):
     assert demo.api_bind_host(s) == "0.0.0.0"
 
 
+def test_api_command_uses_the_bind_host(settings):
+    """Review 26 Nov: `demo start` really hands the Wi-Fi host to uvicorn."""
+    cmd = demo.api_command(settings.model_copy(update={"demo_wifi_access": True}))
+    assert cmd[cmd.index("--host") + 1] == "0.0.0.0"
+    cmd = demo.api_command(settings)
+    assert cmd[cmd.index("--host") + 1] == "127.0.0.1"
+
+
+def wifi_line(s):
+    return next(c for c in demo.settings_checks(s) if c.name == "Wi-Fi access")
+
+
 def test_demo_check_says_whether_wifi_access_is_on(settings, monkeypatch):
-    from cheqworld.demo import settings_checks
-
-    line = next(c for c in settings_checks(settings) if c.name == "Wi-Fi access")
-    assert line.detail.startswith("off")
-
     monkeypatch.setattr(demo, "wifi_address", lambda: "192.168.1.49")
-    s = settings.model_copy(update={"demo_wifi_access": True})
-    line = next(c for c in settings_checks(s) if c.name == "Wi-Fi access")
-    assert line.detail.startswith("ON")
+    monkeypatch.setattr(demo, "port_in_use", lambda host=demo.API_HOST, port=8000: True)
+    on = settings.model_copy(update={"demo_wifi_access": True})
+    line = wifi_line(on)
+    assert line.status == demo.INFO and line.detail.startswith("ON")
     assert "http://192.168.1.49:8000" in line.detail
+
+    monkeypatch.setattr(demo, "port_in_use", lambda host=demo.API_HOST, port=8000:
+                        host == demo.API_HOST)
+    line = wifi_line(settings)
+    assert line.status == demo.INFO and line.detail.startswith("off")
+
+
+def test_demo_check_warns_when_the_running_api_does_not_match_the_setting(settings, monkeypatch):
+    """Review 26 Nov: changing DEMO_WIFI_ACCESS needs `demo stop` + `demo start`."""
+    monkeypatch.setattr(demo, "wifi_address", lambda: "192.168.1.49")
+    monkeypatch.setattr(demo, "port_in_use", lambda host=demo.API_HOST, port=8000:
+                        host == demo.API_HOST)       # API answers on this Mac only
+    line = wifi_line(settings.model_copy(update={"demo_wifi_access": True}))
+    assert line.status == demo.WARN and "demo stop" in line.detail
+
+    monkeypatch.setattr(demo, "port_in_use", lambda host=demo.API_HOST, port=8000: True)
+    line = wifi_line(settings)                        # setting off, API still open on Wi-Fi
+    assert line.status == demo.WARN and "demo stop" in line.detail
+
+
+def test_demo_check_without_a_wifi_address(settings, monkeypatch):
+    monkeypatch.setattr(demo, "wifi_address", lambda: None)
+    line = wifi_line(settings.model_copy(update={"demo_wifi_access": True}))
+    assert line.status == demo.WARN and "no Wi-Fi" in line.detail
+
+
+def test_wifi_access_with_proxy_headers_is_flagged(settings, monkeypatch):
+    """Review 26 Nov: on an open network X-Forwarded-For could be faked."""
+    monkeypatch.setattr(demo, "wifi_address", lambda: "192.168.1.49")
+    monkeypatch.setattr(demo, "port_in_use", lambda host=demo.API_HOST, port=8000: True)
+    line = wifi_line(settings.model_copy(update={"demo_wifi_access": True,
+                                                 "trust_proxy_headers": True}))
+    assert line.status == demo.WARN and "TRUST_PROXY_HEADERS" in line.detail
