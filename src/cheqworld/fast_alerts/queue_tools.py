@@ -146,6 +146,32 @@ def background_clause(rules: AlertRules):
         r.c.source_id.in_(rules.review_queue["background_sources"])))
 
 
+BULK_NOTE = "closed in bulk by a moderator (older than {hours} h)"
+
+
+async def bulk_close_background(conn: Conn, rules: AlertRules, source_ids: list[str],
+                                actor, hours: int, now: datetime, *, dry_run: bool) -> int:
+    """Close PENDING Background tasks of these sources older than `hours` (Omar 26 Nov 2026):
+    decision "acknowledge" by the moderator, audited, reopenable. Never touches anything else."""
+    rt, e, r = t.review_tasks, t.events, t.raw_items
+    ids = list((await conn.execute(
+        select(rt.c.id).join(e, e.c.id == rt.c.event_id).join(r, r.c.id == e.c.raw_item_id)
+        .where(rt.c.status == "pending", rt.c.created_at <= now - timedelta(hours=hours),
+               background_clause(rules), r.c.source_id.in_(source_ids)))).scalars())
+    if dry_run:
+        return len(ids)
+    note = BULK_NOTE.format(hours=hours)
+    for task_id in ids:
+        event_id = (await conn.execute(update(rt).where(rt.c.id == task_id).values(
+            status="done", decision="acknowledge", decision_notes=note,
+            decided_by=actor.id, decided_at=now).returning(rt.c.event_id))).scalar_one()
+        await conn.execute(update(e).where(e.c.id == event_id).values(
+            review_decision="acknowledge", review_decided_by=actor.id, review_decided_at=now))
+        await audit.record(conn, actor, "review.bulk_closed", "review_task", task_id,
+                           older_than_hours=hours)
+    return len(ids)
+
+
 async def tidy_background(conn: Conn, settings: Settings, rules: AlertRules,
                           now: datetime) -> int:
     """Close news and satellite review items older than `background_close_after_hours` (Omar

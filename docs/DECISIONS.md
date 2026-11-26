@@ -399,6 +399,12 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   `needs_me_now.waiting_levels`). Health page: the 1-hour warning stays, plus a CRITICAL line after
   2 h. Help only.
 
+## Close old Background items in one tap (Omar 26 Nov 2026)
+
+- Background tab: News / Satellite fires / Both, older than 6 / 12 / 24 h (no "close all", so a
+  fresh fire cannot be closed by accident); count first, then confirm. Closed as `acknowledge` by
+  the moderator, audited, reopenable. Never reports, alerts, held or flagged items.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

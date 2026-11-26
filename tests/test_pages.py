@@ -203,3 +203,11 @@ def test_cards_show_waiting_time_in_colour(settings):
     text = page(settings, "/moderator").text
     assert "function waitLine(" in text and text.count("waitLine(") >= 3
     assert ".wait-amber" in text and ".wait-red" in text
+
+
+def test_background_tab_can_close_old_items(settings):
+    """Omar 26 Nov 2026: count first, then confirm; choices from the API."""
+    text = page(settings, "/moderator").text
+    for part in ("/v1/review/background/options", "/v1/review/background/close", "dry_run",
+                 "function bulkCloseForm("):
+        assert part in text, part

@@ -215,6 +215,12 @@ basis_chips:
 review_queue:
   background_sources: [gdelt, nasa_firms]
   background_close_after_hours: 48
+  # Close old Background items in one tap (Omar 26 Nov 2026): kinds by SOURCE TYPE (a new
+  # Background feed type = one entry here), allowed ages in hours (no "close all").
+  background_kinds:
+    news: {source_types: [publisher], label: {en: "News", hi: "समाचार"}}
+    satellite: {source_types: [satellite], label: {en: "Satellite fires", hi: "उपग्रह से आग"}}
+  bulk_close_hours: [6, 12, 24]
 
 # Hindi versions of the older fixed texts above (Part A, `lang=hi`). Omar checks the Hindi.
 hindi:

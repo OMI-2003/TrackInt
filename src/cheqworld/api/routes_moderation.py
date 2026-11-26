@@ -380,6 +380,42 @@ async def audit_log(engine: DB, actor: Actor = AdminActor, target_id: str | None
 Level = Literal["low", "moderate", "high", "critical"]
 
 
+@router.get("/review/background/options",
+            summary="Choices for closing old Background items (kinds, hours)")
+async def background_options(rules: Rules, actor: Actor = ModeratorActor):
+    q = rules.review_queue
+    return {"kinds": [{"id": k, "label": v["label"]["en"], "label_hi": v["label"]["hi"]}
+                      for k, v in q["background_kinds"].items()],
+            "hours": list(q["bulk_close_hours"])}
+
+
+class BulkCloseIn(BaseModel):
+    kinds: list[str] = Field(..., min_length=1, description="e.g. ['news', 'satellite']")
+    older_than_hours: int = Field(..., description="One of review_queue.bulk_close_hours")
+    dry_run: bool = Field(False, description="Only count; change nothing")
+
+
+@router.post("/review/background/close",
+             summary="Close old Background items in one tap (count first with dry_run)")
+async def background_close(body: BulkCloseIn, engine: DB, rules: Rules, registry: Registry,
+                           actor: Actor = ModeratorActor):
+    """Only PENDING news / satellite items older than the chosen hours; closed as 'acknowledge'
+    by you, audited and reopenable. Never reports, alerts, held or flagged items (Omar 26 Nov
+    2026). 422 for kinds or hours not offered by /review/background/options."""
+    q = rules.review_queue
+    kinds = q["background_kinds"]
+    if body.older_than_hours not in q["bulk_close_hours"] or any(k not in kinds
+                                                                for k in body.kinds):
+        raise HTTPException(422, f"Choose kinds from {sorted(kinds)} and hours from "
+                                 f"{q['bulk_close_hours']}.")
+    types = {st for k in body.kinds for st in kinds[k]["source_types"]}
+    sources = [sid for sid, sc in registry.items() if sc.source_type in types]
+    async with engine.begin() as conn:
+        count = await queue_tools.bulk_close_background(
+            conn, rules, sources, actor, body.older_than_hours, utcnow(), dry_run=body.dry_run)
+    return {"count": count, "dry_run": body.dry_run}
+
+
 @router.get("/review/now", summary="Needs me now: one list, most urgent first, with reasons")
 async def review_now(engine: DB, settings: SettingsDep, rules: Rules, registry: Registry,
                      actor: Actor = ModeratorActor):

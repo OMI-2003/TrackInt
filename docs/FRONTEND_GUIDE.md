@@ -483,6 +483,12 @@ Show the score, the reasons ("why"), then the usual card and buttons. Points:
 `waiting_level` (`ok`, `amber` after 30 min, `red` after 2 h; `needs_me_now.waiting_levels`).
 Show it on the card (amber / red edge). The health page adds a critical line after 2 h.
 
+**Close old Background items (26 Nov 2026):** `GET /v1/review/background/options` →
+`{"kinds": [{"id", "label", "label_hi"}], "hours": [6, 12, 24]}`. `POST
+/v1/review/background/close` `{"kinds": ["news", "satellite"], "older_than_hours": 12,
+"dry_run": true}` → `{"count"}` (show "Close N items?"), then the same without `dry_run` closes
+them (`acknowledge`, reopenable). Only pending news/satellite items; 422 for other choices.
+
 **2. Event detail** – `GET /v1/events/{event_id}` returns `{"event": …, "raw_item": …}`:
 - `raw_item.original_text` / `raw_item.media`: exactly what was sent. **Show the original first.**
 - `event.text.analysis_text`: original + text read from attachments (OCR from photos and

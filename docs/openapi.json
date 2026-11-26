@@ -1830,6 +1830,81 @@
         }
       }
     },
+    "/v1/review/background/options": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Choices for closing old Background items (kinds, hours)",
+        "operationId": "background_options_v1_review_background_options_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ]
+      }
+    },
+    "/v1/review/background/close": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Close old Background items in one tap (count first with dry_run)",
+        "description": "Only PENDING news / satellite items older than the chosen hours; closed as 'acknowledge'\nby you, audited and reopenable. Never reports, alerts, held or flagged items (Omar 26 Nov\n2026). 422 for kinds or hours not offered by /review/background/options.",
+        "operationId": "background_close_v1_review_background_close_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkCloseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ]
+      }
+    },
     "/v1/review/now": {
       "get": {
         "tags": [
@@ -3126,6 +3201,36 @@
           "report_type"
         ],
         "title": "Body_submit_report_v1_reports_post"
+      },
+      "BulkCloseIn": {
+        "properties": {
+          "kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Kinds",
+            "description": "e.g. ['news', 'satellite']"
+          },
+          "older_than_hours": {
+            "type": "integer",
+            "title": "Older Than Hours",
+            "description": "One of review_queue.bulk_close_hours"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "description": "Only count; change nothing",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "kinds",
+          "older_than_hours"
+        ],
+        "title": "BulkCloseIn"
       },
       "ConfirmIn": {
         "properties": {

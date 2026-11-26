@@ -86,6 +86,8 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 | POST | `/v1/incidents/{id}/publish` | Show in public alerts with the state label |
 | POST | `/v1/incidents/{id}/unpublish` | Remove from public alerts (reason required) |
 | – | waiting time | Queue cards, groups and Now items carry `waiting_minutes` + `waiting_level` (ok / amber ≥ 30 min / red ≥ 2 h; 26 Nov 2026) |
+| GET | `/v1/review/background/options` | Kinds (news, satellite) and hours (6, 12, 24) for closing old Background items |
+| POST | `/v1/review/background/close` | `{kinds, older_than_hours, dry_run}` → `{count}`; closes pending old Background items as `acknowledge` (reopenable, audited `review.bulk_closed`) |
 | GET | `/v1/review/now` | Needs me now: one list, most urgent first (groups + tasks, not Background; held ranked lower), each with `score`, `reasons` (points) and the usual card (26 Nov 2026, help only) |
 | GET | `/v1/review/unverified?status=active\|expired\|all` | UNVERIFIED groups with their reports (Part A); active groups carry `hints` from their first report |
 | POST | `/v1/review/unverified/{id}/confirm` | ONE call: incident (or the one a report is linked to) → Verified with the reason chip (`basis`: saw_myself / called_officials / official_warning / several_reports; `note` private) → published → CONFIRMED push if it was pushed. 409 if already confirmed/cancelled or timing UNCLEAR without `timing` |

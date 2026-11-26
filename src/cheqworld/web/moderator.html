@@ -332,9 +332,45 @@ function render() {
   $("tabHelp").textContent = HELP[tab];
   const list = $("list");
   const items = data[tab];
-  if (!items.length) { list.replaceChildren(el("div", { class: "card empty muted" }, "Nothing waiting here.")); return; }
-  list.replaceChildren(...items.map((it) => tab === "now" ? nowCard(it)
+  const top = tab === "background" ? [bulkCloseBox()] : [];
+  if (!items.length) { list.replaceChildren(...top, el("div", { class: "card empty muted" }, "Nothing waiting here.")); return; }
+  list.replaceChildren(...top, ...items.map((it) => tab === "now" ? nowCard(it)
     : tab === "alerts" || tab === "confirmed" ? groupCard(it) : taskCard(it)));
+}
+
+// Close old Background items in one tap (Omar 26 Nov 2026): count first, then confirm.
+let bulkOptions = null;
+function bulkCloseBox() {
+  const slot = el("div");
+  return el("section", { class: "card" },
+    el("button", { class: "small", onclick: () => slot.replaceChildren(bulkCloseForm()) }, "Close old items…"), slot);
+}
+function bulkCloseForm() {
+  const box = el("form", { class: "form", onsubmit: (ev) => ev.preventDefault() }, el("div", { class: "muted" }, "Loading…"));
+  (bulkOptions ? Promise.resolve(bulkOptions) : api("/v1/review/background/options")).then((o) => {
+    bulkOptions = o;
+    const kinds = [...o.kinds.map((k) => [k.id, k.label]), ["*", "Both"]];
+    const kindRow = el("div", { class: "chips" }, kinds.map(([v, l], i) =>
+      el("label", null, el("input", { type: "radio", name: "bulk-kind", value: v, checked: i === kinds.length - 1 }), l)));
+    const hourRow = el("div", { class: "chips" }, o.hours.map((h, i) =>
+      el("label", null, el("input", { type: "radio", name: "bulk-hours", value: String(h), checked: i === 1 }), "older than " + h + " h")));
+    const answer = el("div");
+    const body = () => {
+      const f = new FormData(box), k = f.get("bulk-kind");
+      return { kinds: k === "*" ? o.kinds.map((x) => x.id) : [k], older_than_hours: Number(f.get("bulk-hours")) };
+    };
+    const count = el("button", { class: "small", type: "button", onclick: async () => {
+      try {
+        const res = await api("/v1/review/background/close", { method: "POST", json: { ...body(), dry_run: true } });
+        answer.replaceChildren(res.count ? el("div", { class: "row" }, "Close " + res.count + " item(s)? They can be reopened.",
+          el("button", { class: "danger small", type: "button", onclick: () =>
+            act("/v1/review/background/close", body(), "Closed " + res.count + " old item(s)") }, "Yes, close them"))
+          : el("div", { class: "muted" }, "Nothing that old."));
+      } catch (e) { /* already shown */ }
+    } }, "Count");
+    box.replaceChildren(el("div", { class: "muted" }, "Close:"), kindRow, hourRow, el("div", { class: "row" }, count), answer);
+  }).catch(() => {});
+  return box;
 }
 
 // "Needs me now" (Omar 26 Nov 2026): score + why, then the usual card. Help only.
