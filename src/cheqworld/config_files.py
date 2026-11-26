@@ -142,6 +142,10 @@ class AlertRules:
         return self.raw["review_queue"]
 
     @property
+    def moderator_hints(self) -> dict[str, Any]:
+        return self.raw["moderator_hints"]
+
+    @property
     def basis_chips(self) -> dict[str, dict[str, str]]:
         return self.raw["basis_chips"]
 

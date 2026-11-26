@@ -230,3 +230,60 @@ hindi:
   auto_display:
     official_warning: "{source_name} द्वारा जारी सरकारी चेतावनी। यह चेतावनी है, ज़मीनी नुकसान की पुष्टि नहीं।"
     satellite_detection: "{source_name} द्वारा उपग्रह से पता चला - ज़मीन पर पुष्टि नहीं।"
+
+# Moderator hint chips (Omar 26 Nov 2026; design docs/superpowers/specs/
+# 2026-11-26-moderator-hints-design.md). HINTS ONLY: they never verify, publish or reorder.
+# Rules use the SOURCE TYPE from config/sources.yaml and hazards from config/taxonomy.yaml, so a
+# new feed of a listed type (e.g. traffic police as official_agency) or a new hazard needs no
+# code change. match: area = the item's warning area / affected districts covers the report;
+# distance = within radius_km. hours: time window around the report (area rules: only items
+# without an expiry). feed_hazards "related" = same hazard or one listed in related_hazards.
+# Omar checks the Hindi texts.
+moderator_hints:
+  related_hazards:          # hazard of the warning/news -> report hazards it supports
+    heavy_rain: [flood, landslide, cloudburst, road_blockage, dam_break]
+    cloudburst: [flood, landslide, road_blockage]
+    thunderstorm_lightning: [heavy_rain, fire, infrastructure_outage]
+    snow_avalanche: [road_blockage]
+    flood: [road_blockage, dam_break]
+    earthquake: [landslide, road_blockage]
+    fog: [accident, road_blockage]
+    protest: [road_blockage]
+  sender_history_days: 30
+  rules:
+    - code: official_warning
+      source_types: [official_agency]
+      match: area
+      feed_hazards: related
+      hours: 24
+      text: {en: "Matches an official warning ({count})", hi: "सरकारी चेतावनी से मेल ({count})"}
+    - code: satellite_fire_nearby
+      source_types: [satellite]
+      match: distance
+      report_hazards: [fire]
+      feed_hazards: [fire]
+      radius_km: 5
+      hours: 24
+      text: {en: "Satellite fire nearby ({count})", hi: "पास में उपग्रह से आग दिखी ({count})"}
+    - code: earthquake_nearby
+      source_types: [recognized_org, official_agency]
+      match: distance
+      report_hazards: [earthquake, landslide]
+      feed_hazards: [earthquake]
+      min_magnitude: 3.0
+      radius_km: 100
+      hours: 6
+      text: {en: "Earthquake nearby ({count})", hi: "पास में भूकंप दर्ज ({count})"}
+    - code: in_the_news
+      source_types: [publisher]
+      match: distance
+      feed_hazards: related
+      radius_km: 25
+      hours: 24
+      text: {en: "Also in the news ({count})", hi: "समाचार में भी ({count})"}
+  several_people:
+    min_people: 2
+    text: {en: "{count} different people reported this", hi: "{count} अलग-अलग लोगों ने बताया"}
+  sender_history:
+    text: {en: "This sender, last {days} days: {confirmed} confirmed · {rejected} rejected",
+           hi: "यह भेजने वाला, पिछले {days} दिन: {confirmed} पुष्ट · {rejected} अस्वीकार"}
