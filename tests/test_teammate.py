@@ -171,3 +171,16 @@ def test_cli_has_the_two_commands():
     out = subprocess.run([sys.executable, "-m", "cheqworld.cli", "--help"], capture_output=True,
                          text=True, timeout=60).stdout
     assert "setup" in out and "download-models" in out
+
+
+def test_revision_of_a_brand_new_database_without_postgis(settings):
+    """End-to-end trial 26 Nov: setup must not need PostGIS before the tables exist."""
+    from dbutil import _url_for, create_fresh_database, drop_database, head_revision
+
+    name = create_fresh_database()                       # empty: no extension, no tables
+    try:
+        fresh = settings.model_copy(update={"database_url": _url_for(name)})
+        assert teammate.current_revision(fresh) is None
+    finally:
+        drop_database(name)
+    assert teammate.current_revision(settings) == head_revision()

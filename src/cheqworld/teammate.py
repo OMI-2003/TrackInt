@@ -212,6 +212,27 @@ async def import_map_data_if_empty(engine, *, boundaries: Path, places: Path) ->
 
 # ----------------------------------------------------------------------------------- setup
 
+def current_revision(settings: Settings) -> str | None:
+    """The applied migration, or None for a brand-new database (no tables, maybe no PostGIS
+    yet: the first migration creates it)."""
+    from sqlalchemy import text
+
+    async def go():
+        engine = create_engine(settings)
+        try:
+            async with engine.connect() as conn:
+                exists = (await conn.execute(text(
+                    "SELECT to_regclass('public.alembic_version') IS NOT NULL"))).scalar_one()
+                if not exists:
+                    return None
+                return (await conn.execute(text("SELECT version_num FROM alembic_version"))
+                        ).scalar_one_or_none()
+        finally:
+            await engine.dispose()
+    return asyncio.run(go())
+
+
+
 def setup(settings: Settings, say: Callable[[str], None] = print) -> None:
     """The steps a teammate runs once (safe to run again)."""
     say("1/4 Settings (.env) ...")
@@ -230,7 +251,9 @@ def setup(settings: Settings, say: Callable[[str], None] = print) -> None:
                              "postgres).")
         if not demo._wait(lambda: demo.container_state(demo.POSTGRES) == "healthy", 120, 2):
             raise SetupError("The database did not become ready within 2 minutes.")
-    current, head = demo._database_revision(settings)
+    from cheqworld.main import migration_head
+
+    current, head = current_revision(settings), migration_head()
     if current is None:
         from alembic import command
 
