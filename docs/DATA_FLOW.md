@@ -9,11 +9,11 @@ flowchart TD
   C[Approved external feeds] --> S
   S[1. Save original content, source, received time\nraw_items - never modified] --> N
   N[2. Normalise text, check required fields] --> X
-  X[3. Extract text if needed\n.txt now; OCR/STT after approval] --> T
+  X[3. Extract text: txt, PDF, Word\nphotos via OCR, voice/video via speech-to-text] --> T
   T[4. Event timing: PRE / LIVE / POST / UNCLEAR] --> K
-  K[5. Category suggestions: keyword rules\n+ model, optional] --> L
+  K[5. Category suggestions: keyword rules\n+ AI model mDeBERTa, advisory] --> L
   L[6. Location: GPS/feed geometry, then gazetteer] --> D
-  D[7. Duplicates: exact hash, near-text\n+ semantic model, optional] --> Q
+  D[7. Duplicates: exact hash, near-text\n+ possibly-the-same-event links] --> Q
   Q[8. Common source / quality / consistency checks] --> R{Review required?}
   R -- yes --> M[Moderator review queue]
   R -- no, official/satellite --> P{Source use permitted?}

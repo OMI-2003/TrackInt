@@ -1,0 +1,65 @@
+# Instructions for Claude (and humans) working in this repository
+
+This file is read automatically by Claude Code in any session opened in this repository. It
+holds the project rules for every teammate. Personal notes of individual developers stay
+outside the repository.
+
+## What this is
+Backend of the *Uttarakhand Safety Intelligence* MVP (code package `cheqworld`; final product
+name not decided). Python 3.12, FastAPI, PostgreSQL + PostGIS in Docker, Alembic, `uv`.
+Owner of the backend: Omar (only admin and moderator in the MVP). The website/app is built by
+a separate frontend team against [docs/FRONTEND_GUIDE.md](docs/FRONTEND_GUIDE.md).
+
+Start here: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) (features, where to see them,
+roadmap) and [docs/DECISIONS.md](docs/DECISIONS.md) (every approved decision, dated).
+Setting up a copy: [docs/TEAMMATE_SETUP.md](docs/TEAMMATE_SETUP.md).
+
+## Hard rules (never break them)
+1. **No automatic verification.** Only a human moderator makes an incident Verified. Matches
+   with official warnings, satellite data, other reports or a reporter's reputation are hints.
+2. **Only present and future calamities are shown to the public.** Past events (timing POST)
+   are never published; they may feed history/prediction later.
+3. **Privacy:** never expose a reporter's exact location (public ≈ 1 km), photos, phone numbers,
+   links or identity. A feed item's own words (news, agencies) are never copied as public text.
+4. **Official/satellite data is shown only for sources in `SOURCES_USE_PERMITTED`** and always
+   with its label ("warning, not confirmation", "satellite detection, not ground-confirmed").
+5. **Every public list says that no alert does not mean safe** and shows source freshness.
+6. **No secrets in Git** (`.env`, keys, service-account files). Never print secrets in logs.
+7. **Budget ₹0** until the MVP is approved: free services only, no paid APIs.
+8. **The official spec** is `MVP backend.pdf` (kept outside Git). Changes to agreed behaviour
+   need the owner's approval and a line in `docs/DECISIONS.md`.
+
+## How to work
+- One step at a time: short design note (`docs/superpowers/specs/`) → plan
+  (`docs/superpowers/plans/`) → **tests first** → code → full checks → fresh review → merge.
+- Branch for every change; never commit straight to `main`. The owner approves merges.
+- Before saying something works:
+  `uv run ruff check .` and `CHEQWORLD_REQUIRE_DB=1 uv run pytest -q` (0 failed, 0 skipped).
+- When the API changes: update `docs/FRONTEND_GUIDE.md`, `docs/API.md` and regenerate
+  `docs/openapi.json` (`uv run cheqworld export-openapi`).
+- New behaviour switches go in `.env.example` with a comment, off by default when risky.
+- Database changes only through Alembic migrations; never migrate a database with data
+  automatically (back up first).
+- Plain, simple English in user-facing texts; every public text exists in English and Hindi.
+
+## Running it
+```bash
+export UV_PROJECT_ENVIRONMENT="$(pwd)/../Local-Tools/venv"
+uv run cheqworld setup            # first time on a new computer
+uv run cheqworld demo start       # database, API, worker, health check
+uv run cheqworld demo check
+uv run cheqworld demo stop
+```
+Pages: `/docs` (Swagger), `/moderator`, `/demo`, `/monitor`; health `/health`, `/health/ready`.
+
+## Map of the code
+- `src/cheqworld/api/` – HTTP routes (public, moderation, auth, admin, push).
+- `src/cheqworld/ingestion/` – the report pipeline (save original → text → language → timing →
+  category → place → duplicates → review).
+- `src/cheqworld/connectors/` – external feeds (SACHET, FIRMS, USGS, GDELT).
+- `src/cheqworld/review/` – review queue, decisions, incidents, one-step confirm.
+- `src/cheqworld/alerts/` – public feed, alert page, labels; `risk/` – severity, risk, districts.
+- `src/cheqworld/screening/` – report filter (hold / flag); `fast_alerts/` – UNVERIFIED groups.
+- `src/cheqworld/web/` – the built-in moderator and demo pages (plain JS, no HTML from data).
+- `config/` – taxonomy, alert rules (EN + HI texts), screening words, sources, models.
+- `migrations/` – Alembic; `tests/` – pytest (needs the Docker database).

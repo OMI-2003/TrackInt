@@ -1,0 +1,114 @@
+# Project status – what exists, where to see it, what comes next
+
+State on **26 Nov 2026** (`main`, 1000 automatic tests passing). Kept up to date after every
+merged step. Product: *Uttarakhand Safety Intelligence* MVP backend (working code name
+`cheqworld`; the final product name is not decided yet). MVP target: **26 Jan 2027**.
+
+## Where to see everything (backend running: `uv run cheqworld demo start`)
+
+| What | Where | Who |
+|---|---|---|
+| API reference, try every call (Swagger) | http://127.0.0.1:8000/docs (log in with `POST /v1/auth/login`, then **Authorize**) | everyone |
+| Machine-readable API spec | [openapi.json](openapi.json) (`uv run cheqworld export-openapi`) | frontend |
+| Moderator page (phone-first) | http://127.0.0.1:8000/moderator | moderators |
+| Demo page (public map + "Behind the scenes") | http://127.0.0.1:8000/demo | demos |
+| Live health page | http://127.0.0.1:8000/monitor (admin login) | backend owner |
+| Health checks | `GET /health` (up), `GET /health/ready` (database + migrations) | ops / frontend |
+| Command-line health check | `uv run cheqworld demo check` | backend |
+| Frontend integration guide | [FRONTEND_GUIDE.md](FRONTEND_GUIDE.md) | frontend |
+| Demo walk-through (10 minutes) | [DEMO_SCRIPT.md](DEMO_SCRIPT.md), commands in [DEMO.md](DEMO.md) | demos |
+| Set up your own copy | [TEAMMATE_SETUP.md](TEAMMATE_SETUP.md) | backend teammates |
+| How data moves | [DATA_FLOW.md](DATA_FLOW.md) | everyone |
+| Every route, roles, examples | [API.md](API.md) | backend |
+| Data sources and permissions | [PROVIDERS.md](PROVIDERS.md) | backend |
+| AI models and their limits | [MODELS.md](MODELS.md) | backend |
+| Every approved decision (with date) | [DECISIONS.md](DECISIONS.md) | everyone |
+| Design notes and build plans per feature | [superpowers/specs](superpowers/specs), [superpowers/plans](superpowers/plans) | backend |
+
+From another laptop on the same Wi-Fi, replace `127.0.0.1` with the backend owner's Wi-Fi
+address (e.g. `http://192.168.1.49:8000`). The frontend team uses that shared backend.
+
+## Features (done = merged on `main`, with tests)
+
+### Data coming in
+| Feature | Status | Where |
+|---|---|---|
+| Community reports: text, photo, voice, video, PDF/Word/txt | done | `POST /v1/reports` |
+| Safe intake: per-sender limits, file content checks, block sender, 30-day sender codes | done | `POST /v1/reports`, `…/block-sender` |
+| NDMA SACHET official warnings (CAP, every 10 min) | done | `/v1/alerts` (`official_warning`) |
+| NASA FIRMS satellite fires (every 60 min; need a moderator inside Uttarakhand) | done | moderator **Background** tab |
+| USGS earthquakes (every 15 min; reach the public only after a moderator) | done | moderator queue |
+| GDELT news, English + Hindi (every 15 min, background) | done | moderator **Background** tab |
+| OpenStreetMap: district boundaries, places, facilities | done | `seed-data/osm/`, `/v1/geo/resolve`, `/v1/facilities/nearby` |
+| IMD, USDMA, PWD | missing | need permission / no feed (see PROVIDERS.md) |
+
+### Understanding reports
+| Feature | Status | Where |
+|---|---|---|
+| Text from photos (OCR) and scanned/plain PDFs, Word | done | event detail `analysis_text` |
+| Voice notes and video sound to text (Whisper) | done | event detail |
+| Language (Hindi / English / Hinglish), timing PRE/LIVE/POST/UNCLEAR | done | event detail |
+| Hazard category: keyword rules (EN + Hinglish + Hindi) + AI suggestion (mDeBERTa) | done | 18 categories, 8 topics (`config/taxonomy.yaml`) |
+| Place + border check (GPS, feed area, place names) | done | event `location` |
+| Duplicates and "possibly the same event" | done | event `duplicate`, `possible_same_events` |
+| Report filter: abuse, threats, rumours, community blame HELD; sensitive words FLAGGED | done | `config/screening.yaml` |
+| Structured details (how many hurt, help needed), translation | not in MVP yet | – |
+
+### Checking and publishing (moderator)
+| Feature | Status | Where |
+|---|---|---|
+| Staff logins (admin / moderator), lockout, password change | done | `/v1/auth/*`, `/v1/staff` |
+| Review queue: urgent, flagged, held, bundles, background, auto-close after 48 h | done | `/v1/review/tasks`, moderator page |
+| Reports shown at once as UNVERIFIED, grouped per event | done | `/v1/alerts` (`unverified_report`) |
+| One-tap **Confirm** (group) / **Confirm and publish** (one task incl. fires, quakes, news) with reason chip | done (26 Nov) | moderator page; `…/confirm` |
+| Reject with reason, hide/show reporter's words, release held report | done | moderator page |
+| Incident lifecycle: preliminary → verified → updated / corrected / resolved / retracted; public updates | done | `/v1/incidents/*` |
+| Audit trail of every action | done | `GET /v1/audit` |
+| Fast UNVERIFIED push alerts with CONFIRMED / CANCELLED follow-up | built, **off** | `FAST_ALERTS_ENABLED` |
+| Moderator hints (matches official warning, fire/quake nearby, N people, needs-me-now) | **next** | – |
+| Reporter points and tags (rewards) | **next** | – |
+
+### For the public
+| Feature | Status | Where |
+|---|---|---|
+| Alerts feed: severity, topic, risk score with reasons, distance, English or Hindi | done | `GET /v1/alerts` |
+| Alert page with timeline | done | `GET /v1/alerts/{id}` |
+| District risk levels (13 districts) | done | `/v1/risk/districts`, `/v1/risk/point` |
+| Nearby help (hospital, police, fire, shelter, pharmacy) | done | `/v1/facilities/nearby` |
+| Routes with hazards near the route | done, **on hold** | `POST /v1/routes` (needs OSRM) |
+| Push notifications (website, per district) | built, **off** until going online | `/v1/push/subscriptions` |
+| Citizen accounts / login | not started | planned: Supabase Auth, owner not decided |
+
+### Safety, privacy, running
+| Feature | Status | Where |
+|---|---|---|
+| No exact reporter location in public (~1 km), no public photos, phone numbers/links removed | done | – |
+| Rule: no alert ≠ safe; source freshness on every list | done | `notice`, `sources` |
+| One-command demo + health check, live health page | done | `cheqworld demo …`, `/monitor` |
+| Teammate setup (`cheqworld setup`, `download-models`) | done (26 Nov) | TEAMMATE_SETUP.md |
+| Wi-Fi access for the team (`DEMO_WIFI_ACCESS`) | done (26 Nov) | DEMO.md |
+| Going online (server, https, backups) | step 10, Jan 2027 | – |
+
+## Rules every change follows
+- **A source never verifies anything by itself**; only a moderator does (official-warning
+  matches and reporter tags are hints only).
+- **Only present and future calamities are shown**; past events feed history/prediction only.
+- Community reports always go through review; official/satellite items are shown only for
+  sources whose reuse is confirmed in writing (`SOURCES_USE_PERMITTED`).
+- Free services only until the MVP is approved (₹0). No secrets in Git.
+- Every change: design note → plan → tests first → full test suite → fresh review → merge.
+
+## Roadmap (agreed order, team split of 23 Nov 2026)
+1. **Now:** moderator hints + reporter rewards (backend owner's part).
+2. **Dec 2026:** local moderators; follow up the NDMA permission (public display of SACHET
+   warnings); fine-tuning the AI models on reviewed examples (Part F).
+3. **Jan 2027:** step 10 going online (hosting choice, https, Supabase plan from the frontend
+   team), legal check of fast alerts, IMD access.
+- Dropped for now: trip planner, risk outlook (route API stays as is).
+- Not decided: who builds citizen accounts and community features.
+
+## Open items (decisions waiting)
+- NDMA reply on public display of SACHET warnings (email sent 23 Nov 2026).
+- IMD API access request; hosting choice; legal check of fast alerts before going public.
+- Final product name (spelling to confirm before visible texts are renamed).
+- Response schemas in `openapi.json` (frontend request, after the team demo).
