@@ -16,12 +16,12 @@ Register: [`config/model_register.yaml`](../config/model_register.yaml). Status:
 
 ## Where a model adds value (everything else is ordinary code)
 
-| Task | Proposed model (not downloaded) | Fallback in use now |
+| Task | Model | Without the model |
 |---|---|---|
 | Similar reports with different wording | **Tested 16 Nov 2026, not used:** `intfloat/multilingual-e5-small` added nothing (see below) | Exact hash + trigram Jaccard, plus "possibly the same event" links: place + time + shared hazard type |
-| Hazard category from multilingual text | **Downloaded 16 Nov 2026, off until approved:** `MoritzLaurer/mDeBERTa-v3-base-mnli-xnli` (zero-shot, multi-label) | English/Hindi keyword rules |
-| Voice notes / video audio | **Whisper large-v3-turbo** (faster-whisper, CTranslate2) - chosen 16 Nov 2026 | Switched off (`STT_ENABLED=false`): original audio sent to moderators |
-| OCR | **In use since 16 Nov 2026:** Tesseract 5.5.4 + tessdata_best 4.1.0 (`hin`, `eng`) | Switched off (`OCR_ENABLED=false`): original image sent to moderators |
+| Hazard category from multilingual text | **In use (approved 16 Nov 2026):** `MoritzLaurer/mDeBERTa-v3-base-mnli-xnli` (zero-shot, multi-label), switch `CATEGORY_MODEL_ENABLED` | English/Hindi keyword rules (always on; used when the switch is off) |
+| Voice notes / video audio | **In use:** Whisper large-v3-turbo (faster-whisper, CTranslate2), chosen 16 Nov 2026, switch `STT_ENABLED` | When off: original audio sent to moderators |
+| OCR | **In use since 16 Nov 2026:** Tesseract 5.5.4 + tessdata_best 4.1.0 (`hin`, `eng`), switch `OCR_ENABLED` | When off: original image sent to moderators |
 
 Licence, languages and hardware figures in the register are preliminary. Each will be verified
 from the official model card when you approve that specific model.

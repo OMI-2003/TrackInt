@@ -4,9 +4,11 @@ Python **FastAPI + PostgreSQL/PostGIS** backend for *CheqWorld – Uttarakhand S
 This repository is the backend API only. The website and mobile app are built separately by
 the frontend team against [docs/FRONTEND_GUIDE.md](docs/FRONTEND_GUIDE.md).
 
-> **State on 26 Nov 2026:** working MVP backend on real data (NDMA SACHET, NASA FIRMS, USGS,
-> GDELT, OpenStreetMap), moderator and demo pages, AI helpers (OCR, voice to text, category
-> suggestion), 1000 automatic tests. Free services only. Full list and roadmap:
+> **State on 26 Nov 2026:** working MVP backend: live feeds (NDMA SACHET, NASA FIRMS, USGS,
+> GDELT), OpenStreetMap data, moderator and demo pages, AI helpers (OCR, voice to text,
+> category suggestion; switched on after `cheqworld download-models`), 1000 automatic tests.
+> The owner's demo runs on real data only; a new copy starts with sample data allowed
+> (`MOCK_MODE=true`). Free services only. Full list and roadmap:
 > **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**.
 
 > **New teammate?** Start with [docs/TEAMMATE_SETUP.md](docs/TEAMMATE_SETUP.md) (Mac or

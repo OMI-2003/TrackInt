@@ -26,16 +26,21 @@ merged step. Product: *Uttarakhand Safety Intelligence* MVP backend (working cod
 | Design notes and build plans per feature | [superpowers/specs](superpowers/specs), [superpowers/plans](superpowers/plans) | backend |
 
 From another laptop on the same Wi-Fi, replace `127.0.0.1` with the backend owner's Wi-Fi
-address (e.g. `http://192.168.1.49:8000`). The frontend team uses that shared backend.
+address (ask the owner; `DEMO_WIFI_ACCESS=true`). The frontend team uses that shared backend.
+
+**Status words:** *done* = works with the defaults; *built, off* = works, switched off by
+default in `.env.example` (the owner's demo may switch it on). Owner's demo settings: real
+data only (`MOCK_MODE=false`), SACHET/NASA/USGS shown (`SOURCES_USE_PERMITTED`), reports
+shown at once (`UNVERIFIED_DISPLAY_ENABLED=true`), all AI helpers on.
 
 ## Features (done = merged on `main`, with tests)
 
 ### Data coming in
 | Feature | Status | Where |
 |---|---|---|
-| Community reports: text, photo, voice, video, PDF/Word/txt | done | `POST /v1/reports` |
+| Community reports: text, photo, voice, video, PDF/Word/txt; status check | done | `POST /v1/reports`, `GET /v1/reports/{id}` |
 | Safe intake: per-sender limits, file content checks, block sender, 30-day sender codes | done | `POST /v1/reports`, `…/block-sender` |
-| NDMA SACHET official warnings (CAP, every 10 min) | done | `/v1/alerts` (`official_warning`) |
+| NDMA SACHET official warnings (CAP, every 10 min) | done; shown publicly only when `sachet` is in `SOURCES_USE_PERMITTED` (NDMA permission pending) | `/v1/alerts` (`official_warning`) |
 | NASA FIRMS satellite fires (every 60 min; need a moderator inside Uttarakhand) | done | moderator **Background** tab |
 | USGS earthquakes (every 15 min; reach the public only after a moderator) | done | moderator queue |
 | GDELT news, English + Hindi (every 15 min, background) | done | moderator **Background** tab |
@@ -45,10 +50,12 @@ address (e.g. `http://192.168.1.49:8000`). The frontend team uses that shared ba
 ### Understanding reports
 | Feature | Status | Where |
 |---|---|---|
-| Text from photos (OCR) and scanned/plain PDFs, Word | done | event detail `analysis_text` |
-| Voice notes and video sound to text (Whisper) | done | event detail |
+| Text from PDFs and Word files | done | event detail `analysis_text` |
+| Text from photos and scanned pages (OCR) | built (`OCR_ENABLED`; needs Tesseract + `download-models`) | event detail `analysis_text` |
+| Voice notes and video sound to text (Whisper) | built, off (`STT_ENABLED`, needs `download-models`) | event detail |
 | Language (Hindi / English / Hinglish), timing PRE/LIVE/POST/UNCLEAR | done | event detail |
-| Hazard category: keyword rules (EN + Hinglish + Hindi) + AI suggestion (mDeBERTa) | done | 18 categories, 8 topics (`config/taxonomy.yaml`) |
+| Hazard category: keyword rules (EN + Hinglish + Hindi) | done | 17 categories + "other", 8 topics (`config/taxonomy.yaml`) |
+| Hazard category AI suggestion (mDeBERTa) | built, off (`CATEGORY_MODEL_ENABLED`, needs `download-models`) | event `categories[].method = model` |
 | Place + border check (GPS, feed area, place names) | done | event `location` |
 | Duplicates and "possibly the same event" | done | event `duplicate`, `possible_same_events` |
 | Report filter: abuse, threats, rumours, community blame HELD; sensitive words FLAGGED | done | `config/screening.yaml` |
@@ -58,13 +65,14 @@ address (e.g. `http://192.168.1.49:8000`). The frontend team uses that shared ba
 | Feature | Status | Where |
 |---|---|---|
 | Staff logins (admin / moderator), lockout, password change | done | `/v1/auth/*`, `/v1/staff` |
-| Review queue: urgent, flagged, held, bundles, background, auto-close after 48 h | done | `/v1/review/tasks`, moderator page |
-| Reports shown at once as UNVERIFIED, grouped per event | done | `/v1/alerts` (`unverified_report`) |
+| Review queue: urgent, flagged, held, bundles, background (news + satellite, closed after 48 h), reopen | done | `/v1/review/tasks`, moderator page |
+| Event detail, original files, "Behind the scenes" trace, sender history | done | `/v1/events/*`, `/v1/reports/{id}/trace` |
+| Reports shown at once as UNVERIFIED, grouped per event | built, off (`UNVERIFIED_DISPLAY_ENABLED`; on in the demo; legal check before public use) | `/v1/alerts` (`unverified_report`) |
 | One-tap **Confirm** (group) / **Confirm and publish** (one task incl. fires, quakes, news) with reason chip | done (26 Nov) | moderator page; `…/confirm` |
 | Reject with reason, hide/show reporter's words, release held report | done | moderator page |
-| Incident lifecycle: preliminary → verified → updated / corrected / resolved / retracted; public updates | done | `/v1/incidents/*` |
+| Incident lifecycle: preliminary → verified → updated / corrected / resolved / retracted; publish / unpublish; public updates | done | `/v1/incidents/*` |
 | Audit trail of every action | done | `GET /v1/audit` |
-| Fast UNVERIFIED push alerts with CONFIRMED / CANCELLED follow-up | built, **off** | `FAST_ALERTS_ENABLED` |
+| Fast UNVERIFIED push alerts with CONFIRMED / CANCELLED follow-up; low-priority noise closed after 6 h | built, **off** | `FAST_ALERTS_ENABLED` |
 | Moderator hints (matches official warning, fire/quake nearby, N people, needs-me-now) | **next** | – |
 | Reporter points and tags (rewards) | **next** | – |
 
@@ -83,8 +91,11 @@ address (e.g. `http://192.168.1.49:8000`). The frontend team uses that shared ba
 | Feature | Status | Where |
 |---|---|---|
 | No exact reporter location in public (~1 km), no public photos, phone numbers/links removed | done | – |
-| Rule: no alert ≠ safe; source freshness on every list | done | `notice`, `sources` |
-| One-command demo + health check, live health page | done | `cheqworld demo …`, `/monitor` |
+| Rule: no alert ≠ safe; source freshness on every list | done | `notice`, `GET /v1/sources` |
+| Feeds polled by the background worker; run one feed by hand | done | `SCHEDULER_ENABLED`, `POST /v1/sources/{id}/run`, `…/mark-verified` |
+| Model register and readiness | done | `GET /v1/models`, `config/model_register.yaml` |
+| Browser access for the frontend's site (CORS) | done | `CORS_ORIGINS` (exact addresses, never `*`) |
+| One-command demo + health check, live health page | done | `cheqworld demo …`, `/monitor`, `GET /v1/admin/monitor` |
 | Teammate setup (`cheqworld setup`, `download-models`) | done (26 Nov) | TEAMMATE_SETUP.md |
 | Wi-Fi access for the team (`DEMO_WIFI_ACCESS`) | done (26 Nov) | DEMO.md |
 | Going online (server, https, backups) | step 10, Jan 2027 | – |
