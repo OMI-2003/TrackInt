@@ -15,6 +15,7 @@ from cheqworld.db import tables as t
 from cheqworld.fast_alerts import queue_tools
 from cheqworld.review import service, unverified
 from cheqworld.review.hints import hints_for_events
+from cheqworld.review.now import needs_me_now
 from cheqworld.schemas.common import GeoPoint
 from cheqworld.storage.local import UploadRejected, resolve_media_path
 
@@ -372,6 +373,17 @@ async def audit_log(engine: DB, actor: Actor = AdminActor, target_id: str | None
 # ---------- Unverified groups (Part A, approved by Omar 19 Nov 2026) ----------
 
 Level = Literal["low", "moderate", "high", "critical"]
+
+
+@router.get("/review/now", summary="Needs me now: one list, most urgent first, with reasons")
+async def review_now(engine: DB, settings: SettingsDep, rules: Rules, registry: Registry,
+                     actor: Actor = ModeratorActor):
+    """Active UNVERIFIED groups and pending tasks (not Background), each with `score`, `reasons`
+    (text, text_hi, points; they add up to the score), `waiting_minutes` and the usual card
+    (`group` or `task`, with hints). Help only: it orders and explains, never decides. Held
+    reports are included, ranked lower. Points: config/alert_rules.yaml `needs_me_now`."""
+    async with engine.connect() as conn:
+        return await needs_me_now(conn, settings, rules, registry)
 
 
 @router.get("/review/unverified", summary="Unverified groups with their reports (moderator)")

@@ -187,5 +187,6 @@ async def _sender_history(conn: Conn, event_id: str, cfg: dict) -> dict[str, Any
     # Only fake / abusive count against a sender (as in the report filter); duplicates, old or
     # outside-the-area reports are honest mistakes.
     fake = summary["rejected"]["fake"] + summary["rejected"]["abusive"]
-    return _hint("sender_history", cfg["sender_history"]["text"], [], count=summary["reports"],
+    hint = _hint("sender_history", cfg["sender_history"]["text"], [], count=summary["reports"],
                  days=days, confirmed=summary["confirmed"], fake=fake)
+    return {**hint, "confirmed": summary["confirmed"], "fake": fake}

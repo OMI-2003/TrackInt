@@ -288,3 +288,33 @@ moderator_hints:
   sender_history:
     text: {en: "This sender, last {days} days: {confirmed} confirmed · {fake} fake or abusive",
            hi: "यह भेजने वाला, पिछले {days} दिन: {confirmed} पुष्ट · {fake} झूठी या अपमानजनक"}
+
+# "Needs me now" (Omar 26 Nov 2026; design docs/superpowers/specs/2026-11-26-needs-me-now-design.md):
+# one list for the moderator, most urgent first, with reasons and points. HELP ONLY: it orders
+# and explains, never decides. Held reports are in it, ranked lower; Background is not.
+# A new reason = one entry here (+ one small check); any moderator hint can add points via
+# hint_points (e.g. a future "trusted_reporter" hint). Omar checks the Hindi texts.
+needs_me_now:
+  max_items: 50
+  points:
+    pushed: 40          # an UNVERIFIED push already went out and waits for a decision
+    high_impact: 20     # calamity type marked high_impact in config/taxonomy.yaml
+    flagged: 15         # the report filter asks the moderator to check it
+    per_person: 2       # several different people: points per person ...
+    people_max: 10      # ... up to this
+    sender_fake: -10    # the sender had fake or abusive reports (last 30 days)
+    held: -25           # held by the report filter (not public): ranked lower
+  hint_points:
+    official_warning: 15
+  waiting:              # the highest band reached counts
+    - {minutes: 15, points: 5}
+    - {minutes: 30, points: 10}
+    - {minutes: 120, points: 20}
+  texts:
+    pushed: {en: "UNVERIFIED push already sent - waits for you", hi: "असत्यापित सूचना भेजी जा चुकी है - आपके फ़ैसले का इंतज़ार"}
+    high_impact: {en: "High-impact calamity type", hi: "गंभीर प्रकार की आपदा"}
+    flagged: {en: "Flagged by the report filter - please check", hi: "फ़िल्टर ने जाँचने को कहा"}
+    people: {en: "{count} different people", hi: "{count} अलग-अलग लोग"}
+    waiting: {en: "Waiting over {minutes} min", hi: "{minutes} मिनट से ज़्यादा से इंतज़ार"}
+    sender_fake: {en: "Sender had {count} fake or abusive report(s)", hi: "भेजने वाले की {count} झूठी या अपमानजनक सूचना"}
+    held: {en: "Held by the report filter (not public)", hi: "फ़िल्टर ने रोका (सार्वजनिक नहीं)"}
