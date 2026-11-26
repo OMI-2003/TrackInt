@@ -152,3 +152,12 @@ def test_tapping_the_map_moves_one_report_marker(settings):
 def test_behind_the_scenes_never_prints_null(settings):
     """Omar 23 Nov: 'null' appeared under the steps (a null passed to replaceChildren)."""
     assert "tr.processing ? el(" not in page(settings, "/demo").text
+
+
+def test_task_cards_confirm_and_publish_also_in_background(settings):
+    """Omar 26 Nov 2026: every task card that is not held (Background too) has 'Confirm and
+    publish', which calls the one-step confirm (Verified + published)."""
+    text = page(settings, "/moderator").text
+    assert '"/v1/review/tasks/" + t.id + "/confirm"' in text
+    assert 'tab !== "background"' not in text
+    assert "confirmTaskForm(t)" in text

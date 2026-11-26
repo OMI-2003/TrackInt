@@ -408,7 +408,7 @@ function taskCard(t) {
   card.append(el("div", { class: "row" },
     held ? el("button", { class: "primary small", onclick: () => act("/v1/review/tasks/" + t.id + "/release", {},
       "Released: shown on the map as UNVERIFIED") }, "Release") : null,
-    !held && tab !== "background" ? el("button", { class: "primary small", onclick: () => slot.replaceChildren(createForm(t)) }, "Create incident") : null,
+    !held ? el("button", { class: "primary small", onclick: () => slot.replaceChildren(confirmTaskForm(t)) }, "Confirm and publish") : null,
     el("button", { class: "small", onclick: () => decide(t, { decision: "acknowledge", notes: "Reviewed, no incident needed" }, "Closed") }, "Acknowledge"),
     el("button", { class: "danger small", onclick: () => slot.replaceChildren(rejectTaskForm(t)) }, "Reject"),
     el("button", { class: "small", onclick: () => openEvent(t.event_id) }, "Open")), slot);
@@ -433,25 +433,37 @@ function rejectTaskForm(t) {
     el("div", { class: "row" }, el("button", { class: "danger", type: "submit" }, "Reject")));
 }
 
-function createForm(t) {
+function confirmTaskForm(t) {
+  // One step (Omar 26 Nov 2026): incident Verified with the reason chip and published.
+  const name = "basis-" + t.id;
   const title = el("input", { placeholder: "Title (optional: the system writes one)", maxlength: "200" });
+  const summary = el("input", { placeholder: "Public description (optional, your own words)", maxlength: "2000" });
+  const note = el("input", { placeholder: "Private note (optional)", maxlength: "2000" });
+  const sevSel = el("select", null, [el("option", { value: "" }, "Severity as suggested")]
+    .concat(LEVELS.map((l) => el("option", { value: l }, l))));
   const timingSel = el("select", null, [["", "Timing as detected"], ["LIVE", "Happening now"], ["PRE", "Expected"], ["POST", "Over"]]
     .map(([v, l]) => el("option", { value: v }, l)));
   eventOf(t.event_id).then((d) => {
     const timing = d.event.timing.classification;
-    if (timing === "UNCLEAR") {        // the backend needs a timing before an incident exists
+    if (timing === "UNCLEAR") {   // the backend needs a timing first
       timingSel.required = true;
       timingSel.options[0].textContent = "Choose: the time is unclear";
     }
   }).catch(() => {});
   return el("form", { class: "form", onsubmit: async (ev) => {
       ev.preventDefault();
+      const basis = new FormData(ev.target).get(name);
+      if (!basis) { toast("Choose why you are sure.", "crit"); return; }
       const d = await eventOf(t.event_id).catch(() => null);
       const cats = d ? d.event.categories.map((c) => c.label).filter((c) => c !== "other") : [];
-      decide(t, { decision: "create_incident", title: title.value || null, timing_override: timingSel.value || null,
-                  confirmed_categories: cats.length ? cats : ["other"] }, "Incident created");
-    } }, title, el("label", null, "Timing", timingSel),
-    el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Create incident")));
+      act("/v1/review/tasks/" + t.id + "/confirm", { basis, note: note.value || null, severity: sevSel.value || null,
+          title: title.value || null, summary: summary.value || null, timing: timingSel.value || null,
+          categories: cats.length ? cats : ["other"] }, "Confirmed: now Verified and published");
+    } },
+    el("div", { class: "muted" }, "Why are you sure?"),
+    el("div", { class: "chips" }, BASIS.map(([v, l]) => el("label", null, el("input", { type: "radio", name, value: v }), l))),
+    title, summary, el("label", null, "Severity", sevSel), el("label", null, "Timing", timingSel), note,
+    el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Confirm and publish")));
 }
 
 // ---------------------------------------------------------------------------- detail screen

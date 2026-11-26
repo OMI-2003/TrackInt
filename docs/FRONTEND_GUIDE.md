@@ -510,6 +510,14 @@ CONFIRMED push if one went out. `basis`: `saw_myself`, `called_officials`, `offi
 `POST /v1/incidents/{id}/updates` `{"text", "text_hi"?}` (public timeline line) and
 `POST /v1/incidents/{id}/details` `{"severity"?, "summary"?}`.
 
+**Quick path for one task (26 Nov 2026, the moderator page uses this on every task card):**
+`POST /v1/review/tasks/{task_id}/confirm` with the same body as the group confirm (`basis`
+required; optional `note` (private), `severity`, `title`, `summary` (public), `categories`,
+`timing`) makes the task's incident Verified with the reason chip and published in one call →
+`{"task_id", "incident_id"}`. `409`: already decided, held by the filter (release it
+first), or timing UNCLEAR without `timing`. The item's own words are never copied as the
+public summary.
+
 **5. Publish** – `POST /v1/incidents/{incident_id}/publish` → it appears in `/v1/alerts` as
 *"Preliminary - reported and under moderator review. Not yet verified."*
 

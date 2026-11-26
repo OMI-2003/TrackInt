@@ -1942,6 +1942,65 @@
         }
       }
     },
+    "/v1/review/tasks/{task_id}/confirm": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Confirm one task in one call: incident Verified + published",
+        "description": "Fire, earthquake, news item or report -> Verified, published incident with the reason\nchip (Omar 26 Nov 2026). `summary` = public words (the item's own words are never copied);\n`note` stays private. 409: already decided, held by the filter (release it first), or\ntiming UNCLEAR without `timing`.",
+        "operationId": "confirm_task_v1_review_tasks__task_id__confirm_post",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/review/unverified/{group_id}/reject": {
       "post": {
         "tags": [

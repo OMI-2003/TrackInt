@@ -351,6 +351,14 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   needed, or a moderator checked it and kept it. Fires waiting for a moderator, rejected or
   closed automatically don't count; a fire made part of an incident counts through that
   incident. The risk list now matches the map. Earthquakes are unchanged (instrument data).
+- **Confirm and publish for single tasks** (Omar 26 Nov 2026, Option A of 25 Nov): fires,
+  earthquakes, news items and single reports stay hidden until checked; then one action
+  (`POST /v1/review/tasks/{id}/confirm`, button on every non-held task card incl. Background)
+  makes them Verified with one of the 4 reason chips and published. No 'source says so' reason
+  (a source never verifies by itself). Held reports must be released first. The item's own
+  words are never copied as the public description; only the moderator's summary is public.
+  The moderator page no longer offers 'Create incident' (Preliminary, unpublished); the API
+  decision stays.
 - NDMA permission email sent by Omar on 23 Nov 2026 to controlroom@ndma.gov.in (public display,
   push, terms). Follow up around 7 Dec if there is no reply.
 
