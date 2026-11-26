@@ -122,6 +122,16 @@ async def confirm_group(conn: Conn, rules: AlertRules, group_id: str, actor: Act
         conn, incident_id, severity=severity or group["severity"] or incident.severity,
         severity_source="confirmed", summary=incident.summary or words,
         verification_basis_code=basis, updated_at=utcnow())
+    await _verify_and_publish(conn, rules, incident_id, actor, basis=basis, note=note)
+    await audit.record(conn, actor, "unverified.confirmed", "fast_alert", group_id,
+                       incident_id=incident_id, basis=basis)
+    return {"group_id": group_id, "incident_id": incident_id}
+
+
+async def _verify_and_publish(conn: Conn, rules: AlertRules, incident_id: str, actor: Actor, *,
+                              basis: str, note: str | None) -> None:
+    """Verified with the reason chip as the written basis (spec rule kept), then published."""
+    incident = await service.get_incident(conn, incident_id)
     chip = pick(rules.basis_chips[basis], "en")
     if incident.state != LifecycleState.VERIFIED:
         await service.transition(
@@ -133,9 +143,32 @@ async def confirm_group(conn: Conn, rules: AlertRules, group_id: str, actor: Act
         await service.publish(conn, rules, incident_id, actor)   # -> CONFIRMED if pushed
     else:
         await on_incident_published(conn, rules, incident_id, actor)
-    await audit.record(conn, actor, "unverified.confirmed", "fast_alert", group_id,
+
+
+async def confirm_task(conn: Conn, rules: AlertRules, task_id: str, actor: Actor, *,
+                       basis: str, note: str | None, severity: str | None, title: str | None,
+                       summary: str | None, categories: list[str] | None,
+                       timing: EventTiming | None) -> dict[str, Any]:
+    """Confirm and publish ONE review task (Omar 26 Nov 2026): a fire, quake, news item or report
+    becomes a Verified, published incident in one transaction. Only the moderator's own summary
+    is public (never the item's words). Held reports must be released first."""
+    if basis not in BASIS:
+        raise Conflict(f"Unknown basis '{basis}'.")
+    task = await service.get_task(conn, task_id, lock=True)
+    if held_reasons(task.reasons or []):
+        raise Conflict("This report is held by the filter. Release it first, then confirm.")
+    result = await service.decide(
+        conn, rules, task_id, actor, decision=ReviewDecision.CREATE_INCIDENT, notes=note,
+        incident_id=None, stance="supports", title=title, timing_override=timing,
+        confirmed_categories=categories, location_override=None, severity=severity,
+        summary=summary)
+    incident_id = result["incident_id"]
+    await repo.update_incident(conn, incident_id, verification_basis_code=basis,
+                               updated_at=utcnow())
+    await _verify_and_publish(conn, rules, incident_id, actor, basis=basis, note=note)
+    await audit.record(conn, actor, "review.task_confirmed", "review_task", task_id,
                        incident_id=incident_id, basis=basis)
-    return {"group_id": group_id, "incident_id": incident_id}
+    return {"task_id": task_id, "incident_id": incident_id}
 
 
 async def reject_group(conn: Conn, rules: AlertRules, group_id: str, actor: Actor, *,

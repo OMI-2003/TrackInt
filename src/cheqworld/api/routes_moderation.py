@@ -396,6 +396,24 @@ async def confirm_unverified(group_id: str, body: ConfirmIn, engine: DB, rules: 
         raise _http(exc) from exc
 
 
+@router.post("/review/tasks/{task_id}/confirm",
+             summary="Confirm one task in one call: incident Verified + published")
+async def confirm_task(task_id: str, body: ConfirmIn, engine: DB, rules: Rules,
+                       actor: Actor = ModeratorActor):
+    """Fire, earthquake, news item or report -> Verified, published incident with the reason
+    chip (Omar 26 Nov 2026). `summary` = public words (the item's own words are never copied);
+    `note` stays private. 409: already decided, held by the filter (release it first), or
+    timing UNCLEAR without `timing`."""
+    try:
+        async with engine.begin() as conn:
+            return await unverified.confirm_task(
+                conn, rules, task_id, actor, basis=body.basis, note=body.note,
+                severity=body.severity, title=body.title, summary=body.summary,
+                categories=body.categories, timing=body.timing)
+    except (service.NotFound, service.Conflict) as exc:
+        raise _http(exc) from exc
+
+
 class RejectIn(BaseModel):
     reason: str = Field(..., min_length=3, max_length=2000)
 
