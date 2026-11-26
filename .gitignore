@@ -48,3 +48,6 @@ build/
 .DS_Store
 .idea/
 .vscode/
+
+# --- Exception: made-up sample files that the tests need (no real documents) ---
+!tests/fixtures/**/*.pdf

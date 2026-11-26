@@ -4,10 +4,9 @@ How to build the public app on top of the CheqWorld backend (Uttarakhand Safety 
 MVP). Examples are real responses captured from the backend (16-20 Nov 2026; long fields
 shortened with `…`).
 
-**State on 20 Nov 2026:** everything in sections 3-5 works today. Section 7 lists what is coming
-next (accounts, community comments and confirmations, near-you push) and what is not in the
-MVP. The moderator and admin screens (section 4) are being built by the backend team (Part E);
-the section stays here as the API reference.
+**State on 26 Nov 2026:** everything in sections 3-5 works today. The moderator page is built
+(`<base>/moderator`); section 4 stays here as the API reference. Section 7 lists what is coming
+next and what is not in the MVP.
 
 **Start here (public app, in this order):** 3.3 alerts feed (map + list) → 3.3b alert page →
 3.1 send a report → 3.4 district risk → 3.5 nearby help → 3.7 route → 4.4 push sign-up.
@@ -623,18 +622,22 @@ database is reachable and up to date, `503` otherwise). Use `/health/ready` for 
 - Severity names and shapes as designed (Critical / High / Moderate / Low).
 - UNVERIFIED items look clearly different from Verified ones.
 - No public report photos in the MVP (privacy).
-- Moderator/admin screens are built by the backend team (Part E).
+- Moderator/admin screens are built by the backend team (done: `<base>/moderator`).
 
 ## 7. Coming next, and not in the MVP
 
 **Coming next (backend, in this order; this guide is updated as each part lands):**
 
+The backend work was split in the team on 23 Nov 2026. The next backend parts are:
+
 | Part | What the app gets | Target |
 |---|---|---|
-| E. Moderator page | Built by the backend team (phone-first); nothing for the public app | ~24 Nov |
-| B. Accounts | Google and email login (Firebase Auth), "my reports", saved settings; reporting stays possible without login | ~25-26 Nov |
-| C. Community | Comments on an alert, "I can confirm" / "this is wrong" buttons (3 disputes send it back to the moderator); points for reporters later (Dec) | ~26-27 Nov |
-| D. Near you | Push to devices near an alert (not only per district); hazards along a route in the push | ~27 Nov |
+| Confirm and publish for feed items | A fire, earthquake or news item a moderator checked can appear on the map as **Verified** (same alert format as today) | late Nov |
+| Reporter points | Points and a reliability tag for reporters, set only by moderator decisions; helps the moderator check reports (not shown to the public) | Dec |
+
+Accounts (login), community comments / confirmations and near-you push are not scheduled in the
+backend yet; who builds them is still being decided. Route planning (3.7) works as documented
+but is not being extended for now.
 
 **Not in the MVP:**
 - **Push notifications** are built (section 4.4) and passed a live test (19 Nov 2026, Firebase
