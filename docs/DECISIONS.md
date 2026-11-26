@@ -385,6 +385,14 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   (`moderator_hints`), so new feeds or calamity types (e.g. a rally blocking roads) plug in by
   configuration. Moderators see hints from every source, not only publicly permitted ones.
 
+## Needs me now (Omar 26 Nov 2026; local branch until MVP-ready)
+
+- One list for the moderator, most urgent first, first tab of the moderator page. Points with
+  plain reasons that add up to the score: push already sent +40, high-impact type +20, matches
+  an official warning +15, flagged +15, +2 per different person (max 10), waiting 15/30/120 min
+  +5/+10/+20, sender with fake/abusive reports -10, held by the filter -25 (Omar: held reports
+  in the list, ranked lower). Background not in it. Help only: it never decides.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

@@ -469,6 +469,13 @@ request get hints (`max_cards`). Show `text` (or
 `text_hi`) as a chip; `items` open with `GET /v1/events/{event_id}`. Rules:
 `config/alert_rules.yaml` → `moderator_hints`.
 
+**Needs me now (26 Nov 2026, help only):** `GET /v1/review/now` returns one list, most urgent
+first: active UNVERIFIED groups and pending tasks except Background (held reports included,
+ranked lower). Each item: `{"kind": "group"|"task", "score", "reasons": [{"text", "text_hi",
+"points"}], "waiting_minutes", "group"|"task": <the usual card with hints>}`; the reasons add up
+to the score. Show the score, the reasons ("why"), then the usual card and buttons. Points:
+`config/alert_rules.yaml` → `needs_me_now`.
+
 **2. Event detail** – `GET /v1/events/{event_id}` returns `{"event": …, "raw_item": …}`:
 - `raw_item.original_text` / `raw_item.media`: exactly what was sent. **Show the original first.**
 - `event.text.analysis_text`: original + text read from attachments (OCR from photos and

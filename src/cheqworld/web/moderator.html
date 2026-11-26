@@ -113,7 +113,8 @@ dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; overflow-wrap: anywhere;
 
   <section id="app" hidden>
     <nav class="tabs" role="tablist" aria-label="Queues">
-      <button role="tab" data-tab="alerts" aria-selected="true">Alerts<span class="count" id="c-alerts"></span></button>
+      <button role="tab" data-tab="now" aria-selected="true">Now<span class="count" id="c-now"></span></button>
+      <button role="tab" data-tab="alerts" aria-selected="false">Alerts<span class="count" id="c-alerts"></span></button>
       <button role="tab" data-tab="held" aria-selected="false">Held<span class="count" id="c-held"></span></button>
       <button role="tab" data-tab="flagged" aria-selected="false">Flagged<span class="count" id="c-flagged"></span></button>
       <button role="tab" data-tab="other" aria-selected="false">Other<span class="count" id="c-other"></span></button>
@@ -264,10 +265,11 @@ const REJECT = [["fake", "Fake"], ["abusive", "Abusive"], ["outside_area", "Outs
 const LEVELS = ["critical", "high", "moderate", "low"];
 
 // --------------------------------------------------------------------------------- the data
-let tab = "alerts";
-let data = { alerts: [], held: [], flagged: [], other: [], background: [], confirmed: [] };
+let tab = "now";
+let data = { now: [], alerts: [], held: [], flagged: [], other: [], background: [], confirmed: [] };
 const eventCache = new Map();
 const HELP = {
+  now: "Most urgent first, from every tab except Background. The reasons and points only help you choose: you still decide.",
   alerts: "One card per event, shown to the public as UNVERIFIED until you decide.",
   held: "Stopped by the report filter: not public until you release it.",
   flagged: "Shown to the public, but the filter asks you to check it.",
@@ -284,7 +286,8 @@ function formOpen() {
 async function refresh(force) {
   if (!token) return;
   try {
-    const [groups, held, flagged, rest, background, confirmed] = await Promise.all([
+    const [now, groups, held, flagged, rest, background, confirmed] = await Promise.all([
+      api("/v1/review/now"),
       api("/v1/review/unverified"),
       api("/v1/review/tasks?held=only&limit=200"),
       api("/v1/review/tasks?flagged=only&held=exclude&limit=200"),
@@ -297,7 +300,7 @@ async function refresh(force) {
     groups.sort((a, b) => (b.pushed - a.pushed) || (sev(a) - sev(b)) ||
       (new Date(b.last_report_at || b.created_at) - new Date(a.last_report_at || a.created_at)));
     confirmed.sort((a, b) => new Date(b.last_report_at || b.created_at) - new Date(a.last_report_at || a.created_at));
-    data = { alerts: groups, held, flagged, other: rest.filter((t) => !inGroup.has(t.event_id)), background, confirmed };
+    data = { now, alerts: groups, held, flagged, other: rest.filter((t) => !inGroup.has(t.event_id)), background, confirmed };
     for (const k of Object.keys(data)) $("c-" + k).textContent = data[k].length;
     $("updated").textContent = "Updated " + new Date().toLocaleTimeString();
     if (!force && formOpen()) return;
@@ -316,7 +319,19 @@ function render() {
   const list = $("list");
   const items = data[tab];
   if (!items.length) { list.replaceChildren(el("div", { class: "card empty muted" }, "Nothing waiting here.")); return; }
-  list.replaceChildren(...items.map((it) => tab === "alerts" || tab === "confirmed" ? groupCard(it) : taskCard(it)));
+  list.replaceChildren(...items.map((it) => tab === "now" ? nowCard(it)
+    : tab === "alerts" || tab === "confirmed" ? groupCard(it) : taskCard(it)));
+}
+
+// "Needs me now" (Omar 26 Nov 2026): score + why, then the usual card. Help only.
+function nowCard(it) {
+  const why = el("div", { class: "row" },
+    el("span", { class: "sev " + (it.score >= 60 ? "critical" : it.score >= 35 ? "high" : it.score >= 15 ? "moderate" : "low") },
+      String(it.score)),
+    el("span", { class: "muted" }, "why: " + it.reasons.map((r) => r.text + " " + (r.points > 0 ? "+" : "") + r.points).join(" · ")));
+  const card = it.kind === "group" ? groupCard(it.group) : taskCard(it.task);
+  card.prepend(why);
+  return card;
 }
 
 async function eventOf(id) {

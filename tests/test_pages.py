@@ -180,3 +180,13 @@ def test_cards_show_hint_chips_safely(settings):
     chips = text[text.index("function hintChips("):]
     chips = chips[:chips.index("\n}\n")]
     assert "innerHTML" not in chips
+
+
+def test_needs_me_now_is_the_first_and_default_tab(settings):
+    """Omar 26 Nov 2026: one list, most urgent first, with the reasons and points."""
+    text = page(settings, "/moderator").text
+    tabs = text[text.index('role="tablist"'):text.index("</nav>")]
+    assert tabs.index('data-tab="now"') < tabs.index('data-tab="alerts"')
+    assert 'data-tab="now" aria-selected="true"' in tabs
+    assert 'let tab = "now"' in text and "/v1/review/now" in text
+    assert "function nowCard(" in text

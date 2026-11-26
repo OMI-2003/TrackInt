@@ -1830,6 +1830,34 @@
         }
       }
     },
+    "/v1/review/now": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Needs me now: one list, most urgent first, with reasons",
+        "description": "Active UNVERIFIED groups and pending tasks (not Background), each with `score`, `reasons`\n(text, text_hi, points; they add up to the score), `waiting_minutes` and the usual card\n(`group` or `task`, with hints). Help only: it orders and explains, never decides. Held\nreports are included, ranked lower. Points: config/alert_rules.yaml `needs_me_now`.",
+        "operationId": "review_now_v1_review_now_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ]
+      }
+    },
     "/v1/review/unverified": {
       "get": {
         "tags": [
