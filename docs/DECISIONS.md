@@ -365,6 +365,15 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
 - NDMA permission email sent by Omar on 23 Nov 2026 to controlroom@ndma.gov.in (public display,
   push, terms). Follow up around 7 Dec if there is no reply.
 
+## Teammate setup (Omar 26 Nov 2026)
+
+- Repo shared with the team. Level 1: the frontend team uses the owner's running backend (one
+  set of data; Wi-Fi now, an online server at step 10). Level 2: backend developers run their
+  own copy: `cheqworld setup` (own `.env` + new secret, same live feeds, tables on a new
+  database, OpenStreetMap boundaries/places from `seed-data/osm/`, ODbL) and
+  `cheqworld download-models` (pinned revisions, SHA-256 checked). Windows = WSL 2. The owner's
+  database and secrets are never shared. Guide: docs/TEAMMATE_SETUP.md.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

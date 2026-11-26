@@ -6,6 +6,7 @@ used; the earlier MongoDB version is kept in Git history as the `mongodb-baselin
 ## 1. Prerequisites (already on the development Mac)
 
 - Python 3.12, [`uv`](https://docs.astral.sh/uv/), Docker Desktop, Git.
+- New teammates: the short path is [TEAMMATE_SETUP.md](TEAMMATE_SETUP.md) (`cheqworld setup`).
 
 ## 2. Install Python dependencies
 

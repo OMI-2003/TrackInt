@@ -149,6 +149,10 @@ def main() -> None:
     p = sub.add_parser("hash-key", help="Print the SHA-256 hash for an API key (for API_KEYS)")
     p.add_argument("key")
     sub.add_parser("migrate", help="Apply database migrations (alembic upgrade head)")
+    sub.add_parser("setup", help="Teammate setup on a fresh clone: .env with your own secret, "
+                                 "database, tables, map data (docs/TEAMMATE_SETUP.md)")
+    sub.add_parser("download-models", help="Download the approved AI model files (2.1 GB, "
+                                           "checked by SHA-256) into Local-Tools/models")
     p = sub.add_parser("demo", help="Local demo on this computer: start, check, stop, sample "
                                     "data (docs/DEMO.md)")
     demo_sub = p.add_subparsers(dest="demo_command", required=True)
@@ -215,6 +219,17 @@ def main() -> None:
 
     if args.command == "hash-key":
         print(hash_key(args.key))
+        return
+    if args.command in {"setup", "download-models"}:
+        from cheqworld import teammate
+
+        try:
+            if args.command == "setup":
+                teammate.setup(settings)
+            else:
+                print(json.dumps(teammate.download_models(settings.models_dir), indent=2))
+        except teammate.SetupError as exc:
+            raise SystemExit(f"{args.command} stopped - {exc}") from None
         return
     if args.command == "migrate":
         from alembic import command

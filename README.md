@@ -8,6 +8,10 @@ mobile app is currently a static wireframe.
 > model weights. Every external provider is **disabled** until it has been approved,
 > configured and verified. Mock data is always labelled `is_mock: true` / "MOCK".
 
+> **New teammate?** Start with [docs/TEAMMATE_SETUP.md](docs/TEAMMATE_SETUP.md) (Mac or
+> Windows via WSL): `uv sync --locked` then `uv run cheqworld setup`. Frontend developers use
+> the backend owner's running backend instead and read [docs/FRONTEND_GUIDE.md](docs/FRONTEND_GUIDE.md).
+
 ## Folder layout
 
 ```
