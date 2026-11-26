@@ -17,6 +17,7 @@ from cheqworld.config_files import AlertRules, SourceConfig
 from cheqworld.core.enums import ReportType
 from cheqworld.db import Conn
 from cheqworld.db import tables as t
+from cheqworld.db.types import geog_point
 from cheqworld.review.senders import sender_summary
 
 
@@ -25,7 +26,8 @@ async def hints_for_events(conn: Conn, rules: AlertRules, registry: dict[str, So
     """Hints per community-report event id (feed items get none)."""
     cfg = rules.moderator_hints
     out: dict[str, list[dict[str, Any]]] = {}
-    for rep in await _reports(conn, event_ids):
+    reports = await _reports(conn, event_ids)
+    for rep in reports[:cfg.get("max_cards", 100)]:      # bounded work per request
         found: list[dict[str, Any]] = []
         for rule in cfg["rules"]:
             sources = [sid for sid, sc in registry.items()
@@ -94,10 +96,11 @@ async def _reports(conn: Conn, event_ids: list[str]) -> list[dict[str, Any]]:
         .join(r, r.c.id == e.c.raw_item_id)
         .where(e.c.id.in_(event_ids), e.c.report_type != ReportType.FEED_ITEM.value))).all()
     hazards = await _hazards(conn, [row.id for row in rows])
+    order = {eid: i for i, eid in enumerate(event_ids)}
+    rows = sorted(rows, key=lambda row: order[row.id])    # same order as the queue
     return [{"id": row.id, "is_mock": row.is_mock, "extra": row.extra or {},
              "district": row.location_district, "at": row.at, "hazards": hazards[row.id],
-             "point": None if row.lat is None else
-             func.ST_GeogFromText(f"SRID=4326;POINT({row.lon} {row.lat})")}
+             "point": None if row.lat is None else geog_point(row.lat, row.lon)}
             for row in rows]
 
 
@@ -116,9 +119,9 @@ async def _area_items(conn: Conn, rep: dict, rule: dict, sources: list[str]) -> 
                or_(c.c.raw_item_id.is_(None),
                    and_(c.c.superseded_by.is_(None), c.c.withdrawn.is_(False),
                         c.c.msg_type.in_(["Alert", "Update"]))),
+               r.c.received_at <= at + window,     # not issued long after the report
                or_(r.c.expires_at > at,
-                   and_(r.c.expires_at.is_(None), r.c.received_at.between(at - window,
-                                                                          at + window)))))
+                   and_(r.c.expires_at.is_(None), r.c.received_at >= at - window))))
     ).all()
     hits = []
     for row in rows:
@@ -159,10 +162,14 @@ async def _with_hazards(conn: Conn, items: list[dict]) -> list[dict]:
 
 
 async def _people(conn: Conn, rep: dict) -> int:
-    """Different senders: this report plus its "possibly the same event" links."""
+    """Different senders: this report, the earlier reports it links to, and the later reports
+    that link back to it ("possibly the same event" links only point to earlier reports)."""
     links = rep["extra"].get("possible_same_events") or []
-    ids = [rep["id"], *[link["event_id"] for link in links if link.get("event_id")]]
     e, rs = t.events, t.report_senders
+    later = list((await conn.execute(select(e.c.id).where(
+        e.c.extra["possible_same_events"].op("@>")(
+            func.jsonb_build_array(func.jsonb_build_object("event_id", rep["id"])))))).scalars())
+    ids = [rep["id"], *later, *[link["event_id"] for link in links if link.get("event_id")]]
     return int((await conn.execute(
         select(func.count(func.distinct(rs.c.sender_hash)))
         .select_from(e.join(rs, rs.c.raw_item_id == e.c.raw_item_id))
@@ -174,6 +181,11 @@ async def _sender_history(conn: Conn, event_id: str, cfg: dict) -> dict[str, Any
     summary = await sender_summary(conn, event_id, days=days)
     if not summary or summary["reports"] < 2:      # nothing earlier than this report
         return None
-    rejected = sum(summary["rejected"].values())
+    decided = summary["confirmed"] + sum(summary["rejected"].values())
+    if not decided:                                 # earlier reports still waiting: no help
+        return None
+    # Only fake / abusive count against a sender (as in the report filter); duplicates, old or
+    # outside-the-area reports are honest mistakes.
+    fake = summary["rejected"]["fake"] + summary["rejected"]["abusive"]
     return _hint("sender_history", cfg["sender_history"]["text"], [], count=summary["reports"],
-                 days=days, confirmed=summary["confirmed"], rejected=rejected)
+                 days=days, confirmed=summary["confirmed"], fake=fake)

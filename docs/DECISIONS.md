@@ -379,7 +379,8 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
 - Community-report cards show what else the backend knows: official warning covering the place
   (same or related hazard), satellite fire within 5 km / 24 h, earthquake M3+ within 100 km /
   6 h, news within 25 km / 24 h, N different people, the sender's last 30 days (confirmed /
-  rejected counts, for every moderator, never the identity). Help only: no hint verifies,
+  fake-or-abusive counts, for every moderator, never the identity; duplicate/old/outside rejections
+  are honest and not shown against the sender). Help only: no hint verifies,
   publishes or reorders. Rules by source TYPE and hazard in `config/alert_rules.yaml`
   (`moderator_hints`), so new feeds or calamity types (e.g. a rally blocking roads) plug in by
   configuration. Moderators see hints from every source, not only publicly permitted ones.

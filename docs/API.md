@@ -73,7 +73,7 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 | GET | `/v1/events?timing=&review_required=&source_id=&category=` | Normalised events |
 | GET | `/v1/events/{id}` | Event + untouched original raw item |
 | GET | `/v1/events/{id}/media/{index}` | Download original evidence file |
-| GET | `/v1/review/tasks?status=pending&held=&flagged=&background=` | Review queue (urgent first, then flagged, then by priority); `held=only\|exclude` for reports held by the report filter (`held_*` reasons), `flagged=only\|exclude` for flagged ones (`flag_*`, shown but please check), `background=only\|exclude` for news and satellite items (closed automatically after 48 h) |
+| GET | `/v1/review/tasks?status=pending&held=&flagged=&background=` | Review queue (urgent first, then flagged, then by priority); `held=only\|exclude` for reports held by the report filter (`held_*` reasons), `flagged=only\|exclude` for flagged ones (`flag_*`, shown but please check), `background=only\|exclude` for news and satellite items (closed automatically after 48 h). Every card has `hints` (26 Nov 2026, help only; see FRONTEND_GUIDE 4.2) |
 | GET | `/v1/reports/{report_id}/trace` | "Behind the scenes" (moderator): each step the backend took with the report and its result; `processing: true` while waiting for the worker |
 | GET | `/v1/events/{event_id}/sender` | Sender history (admin): reports in 30 days, rejected by reason, confirmed, held now, blocked; never the address |
 | POST | `/v1/review/tasks/{id}/release` | Release a held report: shown as UNVERIFIED (no confirmation, no push); 409 if not held |
@@ -85,7 +85,7 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 | POST | `/v1/incidents/{id}/transition` | Lifecycle change; `verified` needs `verification_basis` + ≥1 evidence |
 | POST | `/v1/incidents/{id}/publish` | Show in public alerts with the state label |
 | POST | `/v1/incidents/{id}/unpublish` | Remove from public alerts (reason required) |
-| GET | `/v1/review/unverified?status=active\|expired\|all` | UNVERIFIED groups with their reports (Part A) |
+| GET | `/v1/review/unverified?status=active\|expired\|all` | UNVERIFIED groups with their reports (Part A); active groups carry `hints` from their first report |
 | POST | `/v1/review/unverified/{id}/confirm` | ONE call: incident (or the one a report is linked to) → Verified with the reason chip (`basis`: saw_myself / called_officials / official_warning / several_reports; `note` private) → published → CONFIRMED push if it was pushed. 409 if already confirmed/cancelled or timing UNCLEAR without `timing` |
 | POST | `/v1/review/unverified/{id}/reject` | Reject every open report of the group (`reason` required); CANCELLED push only if it was pushed |
 | POST | `/v1/review/unverified/{id}/hide-text`, `/show-text` | Hide/show the reporter's (cleaned) words; the title stays |

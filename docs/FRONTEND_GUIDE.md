@@ -463,7 +463,9 @@ UNVERIFIED (not a confirmation, no push; 409 if it is not held). When rejecting,
 the event detail carry `hints`: a list of `{"code", "text", "text_hi", "count", "items":
 [{"event_id", "title", "distance_km", "at"}]}` for community reports (feed items get `[]`).
 Codes: `official_warning`, `satellite_fire_nearby`, `earthquake_nearby`, `in_the_news`,
-`several_people`, `sender_history` (counts only, never who the sender is). Show `text` (or
+`several_people`, `sender_history` (confirmed and fake/abusive counts only, never who the
+sender is). Groups: hints of their first report, active groups only. At most 100 reports per
+request get hints (`max_cards`). Show `text` (or
 `text_hi`) as a chip; `items` open with `GET /v1/events/{event_id}`. Rules:
 `config/alert_rules.yaml` → `moderator_hints`.
 

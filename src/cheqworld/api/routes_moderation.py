@@ -378,10 +378,12 @@ Level = Literal["low", "moderate", "high", "critical"]
 async def list_unverified(engine: DB, rules: Rules, registry: Registry,
                           actor: Actor = ModeratorActor,
                           status: Literal["active", "confirmed", "expired", "all"] = "active"):
-    """Each group carries `hints` from its first report (help only)."""
+    """Each ACTIVE group carries `hints` from its first report (help only); confirmed and
+    expired groups get none (they are decided, and that list grows forever)."""
     async with engine.connect() as conn:
         groups = await unverified.list_groups(conn, status)
-        firsts = {g["id"]: g["reports"][0]["event_id"] for g in groups if g["reports"]}
+        firsts = {g["id"]: g["reports"][0]["event_id"] for g in groups
+                  if g["reports"] and g["status"] == "active"}
         hints = await hints_for_events(conn, rules, registry, list(firsts.values()))
     return [{**g, "hints": hints.get(firsts.get(g["id"], ""), [])} for g in groups]
 

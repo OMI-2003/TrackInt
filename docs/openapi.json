@@ -1836,7 +1836,7 @@
           "moderation"
         ],
         "summary": "Unverified groups with their reports (moderator)",
-        "description": "Each group carries `hints` from its first report (help only).",
+        "description": "Each ACTIVE group carries `hints` from its first report (help only); confirmed and\nexpired groups get none (they are decided, and that list grows forever).",
         "operationId": "list_unverified_v1_review_unverified_get",
         "security": [
           {

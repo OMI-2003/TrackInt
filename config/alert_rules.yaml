@@ -250,6 +250,7 @@ moderator_hints:
     fog: [accident, road_blockage]
     protest: [road_blockage]
   sender_history_days: 30
+  max_cards: 100            # community reports that get hints per request (bounded work)
   rules:
     - code: official_warning
       source_types: [official_agency]
@@ -285,5 +286,5 @@ moderator_hints:
     min_people: 2
     text: {en: "{count} different people reported this", hi: "{count} अलग-अलग लोगों ने बताया"}
   sender_history:
-    text: {en: "This sender, last {days} days: {confirmed} confirmed · {rejected} rejected",
-           hi: "यह भेजने वाला, पिछले {days} दिन: {confirmed} पुष्ट · {rejected} अस्वीकार"}
+    text: {en: "This sender, last {days} days: {confirmed} confirmed · {fake} fake or abusive",
+           hi: "यह भेजने वाला, पिछले {days} दिन: {confirmed} पुष्ट · {fake} झूठी या अपमानजनक"}

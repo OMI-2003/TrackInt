@@ -121,6 +121,9 @@ def test_several_people(s):
     second = report(s, "Landslide here, boulders on the road", lat=30.502, ip="10.0.0.2")
     [h] = [h for h in hints(s, second) if h["code"] == "several_people"]
     assert h["count"] == 2
+    # Review I1: the FIRST report (the card a bundle shows) also counts later reporters.
+    [h] = [h for h in hints(s, first) if h["code"] == "several_people"]
+    assert h["count"] == 2
 
 
 def test_sender_history_counts_only(s):
@@ -132,11 +135,32 @@ def test_sender_history_counts_only(s):
     first = report(s, LANDSLIDE, ip="10.0.0.5")
     assert "sender_history" not in codes(s, first)         # nothing earlier yet
     with TestClient(create_app(s)) as client:
-        decide(client, s, first, decision="reject", reject_reason="old")
+        decide(client, s, first, decision="reject", reject_reason="fake")
     second = report(s, "Road blocked again near the bridge", lat=30.6, ip="10.0.0.5")
     [h] = [h for h in hints(s, second) if h["code"] == "sender_history"]
-    assert "0 confirmed" in h["text"] and "1 rejected" in h["text"]
+    assert "0 confirmed" in h["text"] and "1 fake or abusive" in h["text"]
     assert h["items"] == [] and "10.0.0.5" not in str(h)
+
+
+def test_honest_rejections_do_not_count_against_the_sender(s):
+    """Review I3: only fake/abusive count against a sender (as in the report filter)."""
+    from fastapi.testclient import TestClient
+    from test_fast_alert_followup import decide
+
+    from cheqworld.main import create_app
+    first = report(s, LANDSLIDE, ip="10.0.0.6")
+    with TestClient(create_app(s)) as client:
+        decide(client, s, first, decision="reject", reject_reason="duplicate")
+    second = report(s, "Road blocked again near the bridge", lat=30.6, ip="10.0.0.6")
+    [h] = [h for h in hints(s, second) if h["code"] == "sender_history"]
+    assert "0 fake or abusive" in h["text"]
+
+
+def test_no_sender_chip_while_earlier_reports_wait(s):
+    """Review minor: '0 confirmed · 0 fake' tells the moderator nothing."""
+    report(s, LANDSLIDE, ip="10.0.0.7")
+    second = report(s, "Road blocked again near the bridge", lat=30.6, ip="10.0.0.7")
+    assert "sender_history" not in codes(s, second)
 
 
 def test_report_without_location_does_not_break(s):
@@ -210,3 +234,42 @@ def test_event_detail_and_alert_groups_carry_hints(s):
     assert "official_warning" in {h["code"] for h in detail["hints"]}
     [group] = api(shown, "/v1/review/unverified")
     assert "official_warning" in {h["code"] for h in group["hints"]}
+
+
+def test_old_confirmed_groups_get_no_hints(s):
+    """Review I2: hints are for deciding; confirmed groups (which grow forever) skip them."""
+    shown = s.model_copy(update={"unverified_display_enabled": True})
+    feed(shown, warning())
+    report(shown, LANDSLIDE)
+    [g] = api(shown, "/v1/review/unverified")
+    from apiutil import MOD
+    from fastapi.testclient import TestClient
+
+    from cheqworld.main import create_app
+    with TestClient(create_app(shown)) as client:
+        res = client.post(f"/v1/review/unverified/{g['id']}/confirm", headers=MOD,
+                          json={"basis": "official_warning"})
+        assert res.status_code == 200, res.text
+    [done] = api(shown, "/v1/review/unverified", status="confirmed")
+    assert done["hints"] == []
+
+
+def test_hints_are_capped_per_request(s, monkeypatch):
+    """Review I2: at most max_cards community reports get hints per request."""
+    rules = load_alert_rules(s.config_dir)
+    monkeypatch.setitem(rules.raw["moderator_hints"], "max_cards", 1)
+    a = event_id_for(s, report(s, LANDSLIDE, ip="10.0.0.1"))
+    b = event_id_for(s, report(s, FIRE, lat=30.7, ip="10.0.0.2"))
+    registry = load_sources(s.config_dir)
+    out = asyncio.run(run(s, lambda c: hints_for_events(c, rules, registry, [a, b])))
+    assert set(out) == {a}
+
+
+def test_warning_issued_long_after_the_report_does_not_match(s):
+    """Review minor: an old waiting report is not 'confirmed' by a much later warning."""
+    rid = report(s, LANDSLIDE)
+    sql_old = "UPDATE raw_items SET received_at = received_at - interval '3 days', " \
+              "event_time = NULL WHERE source_id = 'community'"
+    asyncio.run(run(s, lambda c: c.exec_driver_sql(sql_old)))
+    feed(s, warning())
+    assert "official_warning" not in codes(s, rid)
