@@ -182,14 +182,16 @@ async def list_tasks(engine: DB, settings: SettingsDep, rules: Rules, registry: 
             hints = await hints_for_events(conn, rules, registry, [x.event_id for x in tasks])
             now, cfg = utcnow(), rules.needs_me_now
             return [{**x.model_dump(mode="json"), "hints": hints.get(x.event_id, []),
-                     **waiting_fields(now, x.created_at, cfg)} for x in tasks]
+                     **waiting_fields(now, x.created_at, cfg, str(x.status))} for x in tasks]
         rows = [dict(r) for r in (await conn.execute(q.limit(5000))).mappings()]
         cards = (await queue_tools.grouped_cards(conn, rows))[:limit]
         hints = await hints_for_events(conn, rules, registry, [c["event_id"] for c in cards])
     now, cfg = utcnow(), rules.needs_me_now
     return [{**repo.task_from(c).model_dump(mode="json"),
              "related_task_ids": c["related_task_ids"], "report_count": c["report_count"],
-             "hints": hints.get(c["event_id"], []), **waiting_fields(now, c["created_at"], cfg)}
+             "hints": hints.get(c["event_id"], []),
+             # The bundle waits as long as its OLDEST report (the head is the most urgent).
+             **waiting_fields(now, c["oldest_created_at"], cfg, c["status"])}
             for c in cards]
 
 

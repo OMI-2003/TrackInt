@@ -72,7 +72,8 @@ async def grouped_cards(conn: Conn, task_rows: list[dict]) -> list[dict]:
         group.sort(key=sort_key)
         head = group[0]
         cards.append({**head, "related_task_ids": [r["id"] for r in group[1:]],
-                      "report_count": len(group)})
+                      "report_count": len(group),
+                      "oldest_created_at": min(r["created_at"] for r in group)})
     cards.sort(key=lambda c: (PRIORITY_ORDER.get(c["priority"], 2), -c["report_count"],
                               c["created_at"]))
     return cards

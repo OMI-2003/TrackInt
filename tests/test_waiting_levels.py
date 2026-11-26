@@ -70,3 +70,28 @@ def test_health_page_turns_critical_after_two_hours(s):
     warnings = get(s, "/v1/admin/monitor", headers=ADMIN)["warnings"]
     assert not any("2 hours" in w["text"] for w in warnings)
     assert any("1 hour" in w["text"] for w in warnings)          # the old warning stays
+
+
+def test_bundle_waits_as_long_as_its_oldest_report(s):
+    """Review I1: the bundle's head is the most urgent report, not the oldest one."""
+    report(s, LANDSLIDE, ip="10.0.0.1")
+    report(s, "Landslide here, boulders on the road", lat=30.502, ip="10.0.0.2")
+    sql(s, "UPDATE review_tasks SET created_at = now() - interval '150 minutes' "
+           "WHERE created_at = (SELECT min(created_at) FROM review_tasks)")
+    sql(s, "UPDATE review_tasks SET priority = 'urgent' "
+           "WHERE created_at = (SELECT max(created_at) FROM review_tasks)")
+    [card] = get(s, "/v1/review/tasks", grouped=True)
+    assert card["report_count"] == 2 and card["priority"] == "urgent"
+    assert card["waiting_level"] == "red" and card["waiting_minutes"] >= 149
+
+
+def test_decided_tasks_have_no_waiting_time(s):
+    report(s, LANDSLIDE)
+    age(s, 150)
+    sql(s, "UPDATE review_tasks SET status = 'done', decision = 'acknowledge'")
+    [task] = get(s, "/v1/review/tasks", status="done")
+    assert task["waiting_level"] is None and task["waiting_minutes"] is None
+
+
+def test_missing_setting_falls_back_to_defaults():
+    assert waiting_level(45, {}) == "amber" and waiting_level(130, {}) == "red"

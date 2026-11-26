@@ -195,7 +195,8 @@ async def _warnings(conn, settings, snap, now) -> list[dict]:
     if old:
         add("warning", f"{old} report(s) waiting for review more than 1 hour.")
     # Waiting-time warning (Omar 26 Nov 2026): CRITICAL after the red threshold.
-    red = load_alert_rules(settings.config_dir).needs_me_now["waiting_levels"]["red"]
+    red = (load_alert_rules(settings.config_dir).raw.get("needs_me_now", {})
+           .get("waiting_levels", {}).get("red", 120))
     overdue = (await conn.execute(
         select(func.count()).select_from(
             rt.join(e, e.c.id == rt.c.event_id).join(r, r.c.id == e.c.raw_item_id))
@@ -204,7 +205,7 @@ async def _warnings(conn, settings, snap, now) -> list[dict]:
     if overdue:
         span = f"{red // 60} hours" if red % 60 == 0 else f"{red} minutes"
         add("critical", f"{overdue} report(s) waiting for review more than {span}: "
-                        "open the moderator page (Now tab).")
+                        "open the moderator page.")
     for f in snap["feeds"]:
         last = f["last_success_at"]
         if f["freshness"] == "fresh":

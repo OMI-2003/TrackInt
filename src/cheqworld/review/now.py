@@ -103,11 +103,16 @@ async def open_members(conn: Conn, group_ids: list[str]) -> dict[str, list[dict]
 
 def waiting_level(minutes: int, cfg: dict) -> str:
     """'ok', 'amber' or 'red' for a card that has waited this long (Omar 26 Nov 2026)."""
-    levels = cfg["waiting_levels"]
-    return "red" if minutes >= levels["red"] else "amber" if minutes >= levels["amber"] else "ok"
+    levels = cfg.get("waiting_levels") or {}
+    red, amber = levels.get("red", 120), levels.get("amber", 30)
+    return "red" if minutes >= red else "amber" if minutes >= amber else "ok"
 
 
-def waiting_fields(now: datetime, since: datetime | None, cfg: dict) -> dict[str, Any]:
+def waiting_fields(now: datetime, since: datetime | None, cfg: dict,
+                   status: str = "pending") -> dict[str, Any]:
+    """Waiting time of an open card; a decided card gets none (null)."""
+    if status not in unverified.OPEN:
+        return {"waiting_minutes": None, "waiting_level": None}
     minutes = _minutes(now, since)
     return {"waiting_minutes": minutes, "waiting_level": waiting_level(minutes, cfg)}
 

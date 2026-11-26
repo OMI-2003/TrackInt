@@ -258,6 +258,7 @@ function reasonChip(r) {
 // Waiting-time warning (Omar 26 Nov 2026): amber after 30 min, red after 2 h (backend decides).
 function waitLine(card, x) {
   if (!x || !x.waiting_level || tab === "background" || tab === "confirmed") return null;
+  if (tab === "now" && x.score === undefined) return null;   // Now: only the item's own line
   const m = x.waiting_minutes, h = Math.floor(m / 60);
   const span = h ? h + " h " + (m % 60) + " min" : m + " min";
   if (x.waiting_level !== "ok") card.classList.add("wait-" + x.waiting_level);
