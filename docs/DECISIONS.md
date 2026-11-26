@@ -393,6 +393,12 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   +5/+10/+20, sender with fake/abusive reports -10, held by the filter -25 (Omar: held reports
   in the list, ranked lower). Background not in it. Help only: it never decides.
 
+## Waiting-time warning (Omar 26 Nov 2026; MVP version; local branch until MVP-ready)
+
+- Moderator cards show how long they waited: amber after 30 min, red after 2 h (backend decides,
+  `needs_me_now.waiting_levels`). Health page: the 1-hour warning stays, plus a CRITICAL line after
+  2 h. Help only.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

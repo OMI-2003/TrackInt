@@ -478,6 +478,11 @@ from their oldest open report; a group takes the flagged / all-held state of its
 Show the score, the reasons ("why"), then the usual card and buttons. Points:
 `config/alert_rules.yaml` → `needs_me_now`.
 
+**Waiting time (26 Nov 2026):** cards of `GET /v1/review/tasks`, `GET /v1/review/unverified`
+(active groups; decided groups `null`) and `GET /v1/review/now` carry `waiting_minutes` and
+`waiting_level` (`ok`, `amber` after 30 min, `red` after 2 h; `needs_me_now.waiting_levels`).
+Show it on the card (amber / red edge). The health page adds a critical line after 2 h.
+
 **2. Event detail** – `GET /v1/events/{event_id}` returns `{"event": …, "raw_item": …}`:
 - `raw_item.original_text` / `raw_item.media`: exactly what was sent. **Show the original first.**
 - `event.text.analysis_text`: original + text read from attachments (OCR from photos and

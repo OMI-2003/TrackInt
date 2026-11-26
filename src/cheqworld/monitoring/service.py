@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import and_, func, select
 
 from cheqworld.config import Settings
-from cheqworld.config_files import SourceConfig
+from cheqworld.config_files import SourceConfig, load_alert_rules
 from cheqworld.db import Conn, mock_clause
 from cheqworld.db import tables as t
 from cheqworld.jobs.queue import queue_stats
@@ -194,6 +194,17 @@ async def _warnings(conn, settings, snap, now) -> list[dict]:
                r.c.source_type.in_(IMPORTANT_SOURCES)))).scalar_one()
     if old:
         add("warning", f"{old} report(s) waiting for review more than 1 hour.")
+    # Waiting-time warning (Omar 26 Nov 2026): CRITICAL after the red threshold.
+    red = load_alert_rules(settings.config_dir).needs_me_now["waiting_levels"]["red"]
+    overdue = (await conn.execute(
+        select(func.count()).select_from(
+            rt.join(e, e.c.id == rt.c.event_id).join(r, r.c.id == e.c.raw_item_id))
+        .where(mock, rt.c.status.in_(OPEN), rt.c.created_at < now - timedelta(minutes=red),
+               r.c.source_type.in_(IMPORTANT_SOURCES)))).scalar_one()
+    if overdue:
+        span = f"{red // 60} hours" if red % 60 == 0 else f"{red} minutes"
+        add("critical", f"{overdue} report(s) waiting for review more than {span}: "
+                        "open the moderator page (Now tab).")
     for f in snap["feeds"]:
         last = f["last_success_at"]
         if f["freshness"] == "fresh":

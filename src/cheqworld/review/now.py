@@ -37,7 +37,7 @@ async def needs_me_now(conn: Conn, settings: Settings, rules: AlertRules,
                          ~queue_tools.background_clause(rules))
         .order_by(rt.c.created_at))).mappings()
     tasks = [x for x in (repo.task_from(r) for r in rows) if x.event_id not in in_groups]
-    members = await _open_members(conn, [g["id"] for g in groups])
+    members = await open_members(conn, [g["id"] for g in groups])
 
     # One candidate per card: {kind, card, event (for hints), flags, waiting}.
     cands = []
@@ -77,13 +77,13 @@ async def needs_me_now(conn: Conn, settings: Settings, rules: AlertRules,
     items = []
     for c in cands:
         found = hints.get(c["event"], [])
-        items.append(_item(c["kind"], {**c["card"], "hints": found}, score(c, found),
-                           c["waiting"]))
+        item = _item(c["kind"], {**c["card"], "hints": found}, score(c, found), c["waiting"])
+        items.append({**item, "waiting_level": waiting_level(c["waiting"], cfg)})
     items.sort(key=lambda i: (-i["score"], -i["waiting_minutes"]))
     return items[:cfg.get("max_items", 50)]
 
 
-async def _open_members(conn: Conn, group_ids: list[str]) -> dict[str, list[dict]]:
+async def open_members(conn: Conn, group_ids: list[str]) -> dict[str, list[dict]]:
     """Per group: its reports whose review task is still open, oldest first, with the task's
     filter reasons (held_* / flag_*)."""
     if not group_ids:
@@ -99,6 +99,17 @@ async def _open_members(conn: Conn, group_ids: list[str]) -> dict[str, list[dict
         out.setdefault(row.fast_alert_id, []).append(
             {"event_id": row.event_id, "added_at": row.added_at, "reasons": row.reasons or []})
     return out
+
+
+def waiting_level(minutes: int, cfg: dict) -> str:
+    """'ok', 'amber' or 'red' for a card that has waited this long (Omar 26 Nov 2026)."""
+    levels = cfg["waiting_levels"]
+    return "red" if minutes >= levels["red"] else "amber" if minutes >= levels["amber"] else "ok"
+
+
+def waiting_fields(now: datetime, since: datetime | None, cfg: dict) -> dict[str, Any]:
+    minutes = _minutes(now, since)
+    return {"waiting_minutes": minutes, "waiting_level": waiting_level(minutes, cfg)}
 
 
 def _minutes(now: datetime, since: datetime | None) -> int:

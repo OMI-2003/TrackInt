@@ -296,6 +296,9 @@ moderator_hints:
 # hint_points (e.g. a future "trusted_reporter" hint). Omar checks the Hindi texts.
 needs_me_now:
   max_items: 50
+  # Waiting-time warning (Omar 26 Nov 2026): card colour on the moderator page; the health page
+  # adds a CRITICAL line after `red` minutes.
+  waiting_levels: {amber: 30, red: 120}
   points:
     pushed: 40          # an UNVERIFIED push already went out and waits for a decision
     high_impact: 20     # calamity type marked high_impact in config/taxonomy.yaml

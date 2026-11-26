@@ -10,12 +10,13 @@ from sqlalchemy import case, exists, select, true
 from cheqworld.api.deps import DB, Ctx, Registry, Rules, SettingsDep
 from cheqworld.auth import Actor, AdminActor, ModeratorActor
 from cheqworld.core.enums import EventTiming, LifecycleState, ReviewDecision, ReviewStatus
+from cheqworld.core.timeutil import utcnow
 from cheqworld.db import mock_clause, repo
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts import queue_tools
 from cheqworld.review import service, unverified
 from cheqworld.review.hints import hints_for_events
-from cheqworld.review.now import needs_me_now
+from cheqworld.review.now import needs_me_now, open_members, waiting_fields
 from cheqworld.schemas.common import GeoPoint
 from cheqworld.storage.local import UploadRejected, resolve_media_path
 
@@ -179,14 +180,16 @@ async def list_tasks(engine: DB, settings: SettingsDep, rules: Rules, registry: 
         if not grouped:
             tasks = [repo.task_from(r) for r in (await conn.execute(q.limit(limit))).mappings()]
             hints = await hints_for_events(conn, rules, registry, [x.event_id for x in tasks])
-            return [{**x.model_dump(mode="json"), "hints": hints.get(x.event_id, [])}
-                    for x in tasks]
+            now, cfg = utcnow(), rules.needs_me_now
+            return [{**x.model_dump(mode="json"), "hints": hints.get(x.event_id, []),
+                     **waiting_fields(now, x.created_at, cfg)} for x in tasks]
         rows = [dict(r) for r in (await conn.execute(q.limit(5000))).mappings()]
         cards = (await queue_tools.grouped_cards(conn, rows))[:limit]
         hints = await hints_for_events(conn, rules, registry, [c["event_id"] for c in cards])
+    now, cfg = utcnow(), rules.needs_me_now
     return [{**repo.task_from(c).model_dump(mode="json"),
              "related_task_ids": c["related_task_ids"], "report_count": c["report_count"],
-             "hints": hints.get(c["event_id"], [])}
+             "hints": hints.get(c["event_id"], []), **waiting_fields(now, c["created_at"], cfg)}
             for c in cards]
 
 
@@ -397,7 +400,17 @@ async def list_unverified(engine: DB, rules: Rules, registry: Registry,
         firsts = {g["id"]: g["reports"][0]["event_id"] for g in groups
                   if g["reports"] and g["status"] == "active"}
         hints = await hints_for_events(conn, rules, registry, list(firsts.values()))
-    return [{**g, "hints": hints.get(firsts.get(g["id"], ""), [])} for g in groups]
+        members = await open_members(conn, list(firsts))
+    now, cfg = utcnow(), rules.needs_me_now
+
+    def waiting(g: dict) -> dict:
+        if g["status"] != "active":                 # decided: no waiting warning
+            return {"waiting_minutes": None, "waiting_level": None}
+        open_ = members.get(g["id"], [])
+        return waiting_fields(now, min((m["added_at"] for m in open_),
+                                       default=g["created_at"]), cfg)
+    return [{**g, "hints": hints.get(firsts.get(g["id"], ""), []), **waiting(g)}
+            for g in groups]
 
 
 class ConfirmIn(BaseModel):

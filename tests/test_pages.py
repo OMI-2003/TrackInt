@@ -196,3 +196,10 @@ def test_now_list_is_fetched_only_while_its_tab_is_open(settings):
     """Review 26 Nov: the 15 s refresh skips the ranked list when another tab is open."""
     text = page(settings, "/moderator").text
     assert 'tab === "now" ? api("/v1/review/now") : Promise.resolve(data.now)' in text
+
+
+def test_cards_show_waiting_time_in_colour(settings):
+    """Waiting-time warning (Omar 26 Nov 2026): amber after 30 min, red after 2 h."""
+    text = page(settings, "/moderator").text
+    assert "function waitLine(" in text and text.count("waitLine(") >= 3
+    assert ".wait-amber" in text and ".wait-red" in text

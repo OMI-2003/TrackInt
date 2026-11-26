@@ -69,6 +69,10 @@ a { color: var(--accent); }
 .chip.warn { color: var(--high); border-color: var(--high); background: var(--warn-bg); }
 .chip.ok { color: var(--ok); border-color: var(--ok); background: var(--ok-bg); }
 .chip.hint { color: var(--accent); border-color: var(--accent); }
+.card.wait-amber { border-left: 4px solid var(--high); }
+.card.wait-red { border-left: 4px solid var(--crit); }
+.wait { font-size: 13px; font-weight: 600; }
+.wait-amber .wait { color: var(--high); } .wait-red .wait { color: var(--crit); }
 .quote { background: var(--card2); border-radius: 10px; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .quote.machine { border-left: 3px solid var(--accent); }
 .form { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
@@ -251,6 +255,14 @@ function reasonChip(r) {
   const kind = code.startsWith("held_") ? "chip crit" : code.startsWith("flag_") ? "chip warn" : "chip";
   return el("span", { class: kind }, text + (word ? " - '" + word.split("+").join("' + '") + "'" : ""));
 }
+// Waiting-time warning (Omar 26 Nov 2026): amber after 30 min, red after 2 h (backend decides).
+function waitLine(card, x) {
+  if (!x || !x.waiting_level || tab === "background" || tab === "confirmed") return null;
+  const m = x.waiting_minutes, h = Math.floor(m / 60);
+  const span = h ? h + " h " + (m % 60) + " min" : m + " min";
+  if (x.waiting_level !== "ok") card.classList.add("wait-" + x.waiting_level);
+  return el("div", { class: "wait" }, "⏱ waiting " + span + (x.waiting_level === "red" ? " — overdue" : ""));
+}
 // Moderator hints (Omar 26 Nov 2026): what else the backend knows. Help only, never a decision.
 function hintChips(hints) {
   if (!hints || !hints.length) return null;
@@ -331,7 +343,9 @@ function nowCard(it) {
       String(it.score)),
     el("span", { class: "muted" }, "why: " + it.reasons.map((r) => r.text + " " + (r.points > 0 ? "+" : "") + r.points).join(" · ")));
   const card = it.kind === "group" ? groupCard(it.group) : taskCard(it.task);
+  const nw = waitLine(card, it);
   card.prepend(why);
+  if (nw) card.prepend(nw);
   return card;
 }
 
@@ -359,6 +373,8 @@ function groupCard(g) {
     g.public_text && !g.text_hidden ? el("div", { class: "quote" }, g.public_text) : null,
     flags.length ? el("div", { class: "row" }, el("span", { class: "muted" }, "Please check:"), flags.map(reasonChip)) : null,
     hintChips(g.hints));
+  const gw = waitLine(card, g);
+  if (gw) card.prepend(gw);
   const slot = el("div");
   const open = g.status !== "confirmed";
   const actions = el("div", { class: "row" },
@@ -423,6 +439,8 @@ function taskCard(t) {
       el("span", { class: "muted" }, ago(t.created_at))),
     el("div", { class: "row" }, t.reasons.map(reasonChip)),
     hintChips(t.hints));
+  const tw = waitLine(card, t);
+  if (tw) card.prepend(tw);
   const textSlot = el("div", { class: "quote muted" }, "Loading…");
   card.append(textSlot);
   eventOf(t.event_id).then((d) => {
