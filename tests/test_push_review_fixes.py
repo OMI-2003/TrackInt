@@ -76,14 +76,16 @@ def test_plain_404_is_not_device_gone():
 
 # 2. Two tabs signing up together: no error, one row; database errors never log parameters.
 def test_two_tabs_same_token(ps):
-    def post(_):
-        with TestClient(create_app(ps)) as client:
+    # One app, as in real life (one server, many requests at once). Building 8 apps in parallel
+    # threads made FastAPI/Pydantic print a harmless schema warning (26 Nov 2026).
+    with TestClient(create_app(ps)) as client:
+        def post(_):
             return client.post(URL, json=body()).status_code
-    for _ in range(2):                       # 16 sign-ups: below the 20/hour limit
-        with ThreadPoolExecutor(8) as pool:
-            codes = list(pool.map(post, range(8)))
-        assert set(codes) <= {200, 201}, codes
-        assert len(subs(ps)) == 1
+        for _ in range(2):                   # 16 sign-ups: below the 20/hour limit
+            with ThreadPoolExecutor(8) as pool:
+                codes = list(pool.map(post, range(8)))
+            assert set(codes) <= {200, 201}, codes
+            assert len(subs(ps)) == 1
 
 
 def test_engine_hides_sql_parameters(settings):
