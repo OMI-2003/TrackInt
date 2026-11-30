@@ -6,6 +6,7 @@ from apiutil import MOD, event_id_for
 from fastapi.testclient import TestClient
 from test_fast_alert_followup import decide
 from test_fast_alert_gate import report
+from test_needs_me_now import card_for
 
 from cheqworld.main import create_app
 
@@ -59,12 +60,13 @@ def test_no_reporter_no_chip(fa):
 def test_needs_me_now_points(fa):
     s = fa.model_copy(update={"reward_demo_levels": True})
     confirmed_reports(s, 3)
-    report(s, "Landslide near the village, road blocked", lat=30.9, reporter=A, ip="10.0.5.9")
+    rid = report(s, "Landslide near the village, road blocked", lat=30.9, reporter=A,
+                 ip="10.0.5.9")
     with TestClient(create_app(s)) as client:
         items = client.get("/v1/review/now", headers=MOD).json()
-    # A single report or an UNVERIFIED group card, whichever the report became.
-    [card] = [i for i in items if any(h["code"] == "reporter_reliable"
-                                      for h in i[i["kind"]]["hints"])]
+    # The new report's own card (a single report or an UNVERIFIED group, whichever it became);
+    # the earlier groups wait for their incidents to be published and carry the chip too.
+    card = card_for(items, event_id_for(s, rid))
     [reason] = [r for r in card["reasons"] if r["text"].startswith("Reliable reporter")]
     assert reason["points"] == 5
 

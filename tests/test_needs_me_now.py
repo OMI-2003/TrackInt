@@ -3,6 +3,7 @@ Help only: it orders and explains, never decides. Held reports are in it, ranked
 Background (news, satellite) is not."""
 
 import asyncio
+import copy
 from datetime import timedelta
 
 import pytest
@@ -161,7 +162,9 @@ def test_newest_items_keep_their_hint_points_beyond_the_cap(s, monkeypatch):
     real = config_files.load_alert_rules
 
     def capped(d):
-        rules = real(d)
+        # A copy: load_alert_rules is cached, so changing its result would set the cap for
+        # every later test in the run (found 30 Nov 2026: a reward test passed only because).
+        rules = copy.deepcopy(real(d))
         rules.raw["moderator_hints"]["max_cards"] = 1
         return rules
     monkeypatch.setattr("cheqworld.main.load_alert_rules", capped)
