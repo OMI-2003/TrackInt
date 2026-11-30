@@ -8,7 +8,7 @@ guard, spam signals) are in intake.py. Admins can block the sender of a report.
 from datetime import datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, File, Form, Header, HTTPException, Request, UploadFile, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
@@ -94,6 +94,11 @@ async def submit_report(
                    "other"] | None = Form(None, description="Reporter's topic (one of the 8)"),
     title: str | None = Form(None, max_length=120, description="Reporter's short title"),
     file: UploadFile | None = File(None),
+    x_reporter_id: str | None = Header(
+        None, alias="X-Reporter-Id",
+        description="Random reporter ID made once by the app and kept on the device (16-128 of "
+        "A-Z a-z 0-9 - _). Stored only as a keyed hash; lets moderators see the reporter's "
+        "points and tag (reporter rewards). A missing or malformed ID is ignored."),
 ):
     s = ctx.settings
     if report_type == ReportType.FEED_ITEM:
@@ -109,7 +114,7 @@ async def submit_report(
 
     now = utcnow()
     sender = intake.sender_hash(intake.client_ip(request, s), s)
-    reporter_id = intake.valid_reporter_id(request.headers.get("x-reporter-id"))
+    reporter_id = intake.valid_reporter_id(x_reporter_id)
     try:
         async with ctx.engine.connect() as conn:  # before saving any file
             await intake.check_sender(conn, s, sender, now)

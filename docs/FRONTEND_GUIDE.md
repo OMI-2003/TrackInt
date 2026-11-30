@@ -83,8 +83,18 @@ These come from the project's approved alert rules. They are not optional.
 | `topic` | no | The user's pick of the 8 topics: `weather`, `land`, `fire`, `traffic`, `infrastructure`, `health`, `security`, `other` (a hint for the moderator) |
 | `title` | no | Short title, ≤ 120 characters (for the moderator; the public title is generated) |
 
+**Header `X-Reporter-Id` (NEW 30 Nov 2026, please add):** a random ID that the app makes **once**
+(e.g. `crypto.randomUUID()`), keeps on the phone or in the browser (e.g. `localStorage`) and sends
+with **every** report. 16–128 characters, letters, digits, `-` and `_` only. It is not a login and
+holds no name or number; the backend stores only a keyed hash of it. It lets the moderator see how
+reliable a reporter has been (points and a tag from the moderator's own decisions; the reporter
+and the public never see them in the MVP). A missing or malformed ID is simply ignored (the
+report is still accepted). If the user clears the app data, a new ID starts at 0 points. Later,
+when citizen login exists, the ID will be linked to the account so the points are kept.
+
 ```
 POST /v1/reports
+X-Reporter-Id: 3f6b2a10-9c1e-4b7a-8d2e-55aa01c0ffee
 report_type=text
 text=Landslide near Joshimath, Badrinath highway blocked
 lat=30.555   lon=79.565   accuracy_m=20   timing_hint=LIVE
@@ -455,8 +465,11 @@ unsure". `released_by_moderator` = a moderator released it from a hold.
 `GET /v1/review/tasks?held=only|exclude&flagged=only|exclude` filters them; flagged tasks are
 listed right after urgent ones. `POST /v1/review/tasks/{id}/release` shows a held report as
 UNVERIFIED (not a confirmation, no push; 409 if it is not held). When rejecting, send
-`reject_reason` (`fake` | `abusive` | `outside_area` | `old` | `duplicate` | `other`): only
-`fake` and `abusive` count toward holding the sender's next reports.
+`reject_reason` (`fake` | `abusive` | `not_true` | `outside_area` | `old` | `duplicate` |
+`other`): only `fake` and `abusive` count toward holding the sender's next reports and cost
+reward points. `not_true` (30 Nov 2026) = "Not true (honest mistake)": the report was wrong but
+not made up; it costs nothing. `POST /v1/review/unverified/{id}/reject` takes the same optional
+`reject_reason` for every report of the group.
 
 **Hints (26 Nov 2026, help only, never a decision):** every queue card
 (`GET /v1/review/tasks`, both modes), every UNVERIFIED group (`GET /v1/review/unverified`) and
@@ -464,10 +477,26 @@ the event detail carry `hints`: a list of `{"code", "text", "text_hi", "count", 
 [{"event_id", "title", "distance_km", "at"}]}` for community reports (feed items get `[]`).
 Codes: `official_warning`, `satellite_fire_nearby`, `earthquake_nearby`, `in_the_news`,
 `several_people`, `sender_history` (confirmed and fake/abusive counts only, never who the
-sender is). Groups: hints of their first report, active groups only. At most 100 reports per
+sender is), and the reporter chip (30 Nov 2026, below). Groups: hints of their first report, active groups only. At most 100 reports per
 request get hints (`max_cards`). Show `text` (or
 `text_hi`) as a chip; `items` open with `GET /v1/events/{event_id}`. Rules:
 `config/alert_rules.yaml` → `moderator_hints`.
+
+**Reporter rewards (30 Nov 2026, help only, never a decision):** a report sent with
+`X-Reporter-Id` gets a reporter chip in `hints`: code `reporter_new`, `reporter_reliable`,
+`reporter_trusted`, `reporter_watch` (show it red: "check carefully") or `reporter` (no tag yet),
+text e.g. "Reliable reporter · 45 pts · 3 of 3 correct", plus `tag`, `points`, `correct`,
+`judged`, `confirmed`. Points come only from moderator decisions: +10 per confirmed incident,
++5 first to report it, +2 photo/voice proof, -15 fake or abusive, 0 for every other reason;
+several reports about one incident count once; a reopened/changed decision changes the points.
+Tags: Watch (fake/abusive in the last 30 days, or under 50 % correct), New (under 5 decided),
+Trusted (50 confirmed, 90 %, 3 hazard types, 30 days), Reliable (10 confirmed, 80 %).
+`GET /v1/events/{event_id}/reporter` (moderator) returns the profile: `tag`, `points`,
+`confirmed`, `first_reports`, `proof`, `rejected` (per reason), `fake`, `decided`, `correct`,
+`judged`, `correct_pct`, `hazards`, `reports_sent`, `first_seen_at`, `last_seen_at` and
+`reports` (latest 50: `event_id`, `received_at`, `title`, `report_type`, `decision`,
+`reject_reason`, `incident_id`, `points`); 404 when the report has no reporter ID. Never the ID
+or its hash. Rules: `config/alert_rules.yaml` → `rewards`.
 
 **Needs me now (26 Nov 2026, help only):** `GET /v1/review/now` returns one list, most urgent
 first: active UNVERIFIED groups and pending tasks except Background (held reports included,
@@ -476,7 +505,7 @@ ranked lower). Each item: `{"kind": "group"|"task", "score", "reasons": [{"text"
 to the score. Tasks: pending only (like the queue's default). Groups: waiting time and hints
 from their oldest open report; a group takes the flagged / all-held state of its open reports.
 Show the score, the reasons ("why"), then the usual card and buttons. Points:
-`config/alert_rules.yaml` → `needs_me_now`.
+`config/alert_rules.yaml` → `needs_me_now` (a Trusted reporter adds 10, a Reliable one 5).
 
 **Waiting time (26 Nov 2026):** cards of `GET /v1/review/tasks`, `GET /v1/review/unverified`
 (active groups; decided groups `null`) and `GET /v1/review/now` carry `waiting_minutes` and

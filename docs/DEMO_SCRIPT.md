@@ -97,12 +97,25 @@ see is what the official feeds say right now."* Then show what the backend does 
 | 16 | Optional, in http://127.0.0.1:8000/docs: `POST /v1/routes` with Dehradun (30.3165, 78.0322) to Rishikesh (30.0869, 78.2676) | Routes with the known hazards within 2 km (often 0 on a quiet day) and the notice "No flag does NOT mean the route is safe" | "Route checks with hazards on the way, on free OpenStreetMap roads. The trip planner comes next." |
 | 17 | On a quiet day: the NDMA items in /docs (see "On a quiet day") | Real stored warnings, their chain and why they are no longer shown | "Official warnings go straight to the map while valid, and leave it when they expire." |
 
+**Reporter rewards (30 Nov 2026; needs the demo running on the `feature/rewards` branch).**
+Before the demo, put `REWARD_DEMO_LEVELS=true` in `.env` and restart (Reliable after 3
+confirmed reports); remove it again after the demo.
+
+| # | Do | They see | Say |
+|---|---|---|---|
+| R1 | **/demo**: note "You send as reporter …" and send a report | Moderator card: chip **New reporter · 0 pts · nothing decided yet** | "The app sends a random ID, no name or phone. Only the moderator sees points." |
+| R2 | Confirm 3 reports from this reporter (different places) | Chip turns **Reliable reporter · 45 pts · 3 of 3 correct**; in **Now** it gets +5 | "Points come only from my decisions: +10 confirmed, +5 first to report, +2 photo or voice." |
+| R3 | **Open** a report: section **Reporter profile** | Tag, points, correct, confirmed, rejected, latest reports with points | "Help only: a trusted reporter is checked faster, never published automatically." |
+| R4 | **/demo**: **Act as a new reporter**, send a report, reject it as **Not true (honest mistake)** | Points stay 0 | "An honest mistake costs nothing; only fake or abusive costs -15 and gives a red Watch chip." |
+
 **Notes:**
 - Reports from this laptop all come from **one sender** (the sender is recognised by internet
   address). "Reported by 2 people" therefore cannot be shown live from one computer, and there
   is no sample data in this demo: explain it.
 - **Don't reject your rehearsal reports as "Fake" or "Abusive"**: two of those would hold every
-  later report from this laptop (sender history). Reject them with "Other", or leave them.
+  later report from this laptop (sender history). Reject them with "Other" or "Not true (honest
+  mistake)", or leave them. To show the red Watch chip, reject only ONE report as Fake.
+- The demo page keeps its reporter ID in memory only: reloading the page = a new reporter.
 - **Don't use "Block sender"** on a report you sent yourself: it blocks this laptop for 7 days.
 - Push notifications are built and passed a live test, but stay off until going online. Say so.
 - Everything runs on this Mac at ₹0. Going online is step 10 (January).

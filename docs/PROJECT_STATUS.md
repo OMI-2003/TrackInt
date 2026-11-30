@@ -77,7 +77,7 @@ shown at once (`UNVERIFIED_DISPLAY_ENABLED=true`), all AI helpers on.
 | "Needs me now": one ranked list with reasons and points (default Now tab) | done on branch | `GET /v1/review/now` |
 | Waiting-time warning (amber 30 min, red 2 h; health page critical) | done on branch | `waiting_level` on cards |
 | Close old Background items in one tap (6 / 12 / 24 h, reopenable) | done on branch | `/v1/review/background/*` |
-| Reporter points and tags (rewards) | **next** (needs a reporter ID sent by the app) | – |
+| Reporter points and tags (rewards): profile without login, points from decisions, New / Reliable / Trusted / Watch, honest-mistake reject reason | done on branch `feature/rewards` (frontend must send `X-Reporter-Id`) | chip in `hints`, `GET /v1/events/{id}/reporter`, moderator detail |
 
 ### For the public
 | Feature | Status | Where |
@@ -113,8 +113,10 @@ shown at once (`UNVERIFIED_DISPLAY_ENABLED=true`), all AI helpers on.
 - Every change: design note → plan → tests first → full test suite → fresh review → merge.
 
 ## Roadmap (agreed order, team split of 23 Nov 2026)
-1. **Now:** reporter rewards (backend owner's part). Moderator items 1-4 are done on branch
-   `feature/moderator-hints` (merged into `main` when the MVP code is ready).
+1. **Now:** reporter rewards are built on branch `feature/rewards` (on top of the moderator items
+   1-4 of `feature/moderator-hints`); both are merged into `main` when the MVP code is ready.
+   The frontend adds the `X-Reporter-Id` header. Later: the reporter's own "My points" and the
+   full profile with login.
 2. **Dec 2026:** local moderators; follow up the NDMA permission (public display of SACHET
    warnings); fine-tuning the AI models on reviewed examples (Part F).
 3. **Jan 2027:** step 10 going online (hosting choice, https, Supabase plan from the frontend

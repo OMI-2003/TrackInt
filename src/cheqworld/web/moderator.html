@@ -69,6 +69,7 @@ a { color: var(--accent); }
 .chip.warn { color: var(--high); border-color: var(--high); background: var(--warn-bg); }
 .chip.ok { color: var(--ok); border-color: var(--ok); background: var(--ok-bg); }
 .chip.hint { color: var(--accent); border-color: var(--accent); }
+.chip.hint.watch { color: var(--crit); border-color: var(--crit); background: var(--crit-bg); }
 .card.wait-amber { border-left: 4px solid var(--high); }
 .card.wait-red { border-left: 4px solid var(--crit); }
 .wait { font-size: 13px; font-weight: 600; }
@@ -267,13 +268,15 @@ function waitLine(card, x) {
 // Moderator hints (Omar 26 Nov 2026): what else the backend knows. Help only, never a decision.
 function hintChips(hints) {
   if (!hints || !hints.length) return null;
+  // Reporter rewards (30 Nov 2026): a "Watch" reporter gets a red chip (check carefully).
   return el("div", { class: "row" }, hints.map((h) => el("span", {
-    class: "chip hint", title: [h.text_hi, ...(h.items || []).map((i) => "• " + i.title +
+    class: h.code === "reporter_watch" ? "chip hint watch" : "chip hint", title: [h.text_hi, ...(h.items || []).map((i) => "• " + i.title +
       (i.distance_km ? " (" + i.distance_km + " km)" : ""))].join("\n") }, "⚑ " + h.text)));
 }
 const BASIS = [["saw_myself", "Seen it myself"], ["called_officials", "Checked with police or officials"],
                ["official_warning", "Matches an official warning"], ["several_reports", "Several independent reports"]];
-const REJECT = [["fake", "Fake"], ["abusive", "Abusive"], ["outside_area", "Outside the area"],
+const REJECT = [["fake", "Fake"], ["abusive", "Abusive"], ["not_true", "Not true (honest mistake)"],
+                ["outside_area", "Outside the area"],
                 ["old", "Old"], ["duplicate", "Duplicate"], ["other", "Other"]];
 const LEVELS = ["critical", "high", "moderate", "low"];
 
@@ -445,10 +448,14 @@ function confirmForm(g) {
 
 function rejectGroupForm(g) {
   const reason = el("input", { placeholder: "Why? (e.g. fake, called police: nothing there)", minlength: "3", required: true });
+  const sel = el("select", null, [el("option", { value: "" }, "No reason chosen")]
+    .concat(REJECT.map(([v, l]) => el("option", { value: v }, l))));
   return el("form", { class: "form", onsubmit: (ev) => {
       ev.preventDefault();
-      act("/v1/review/unverified/" + g.id + "/reject", { reason: reason.value }, "Rejected: removed from the map");
-    } }, reason, el("div", { class: "row" }, el("button", { class: "danger", type: "submit" }, "Reject every report")));
+      act("/v1/review/unverified/" + g.id + "/reject", { reason: reason.value, reject_reason: sel.value || null },
+          "Rejected: removed from the map");
+    } }, reason, el("label", null, "Reason for every report (only Fake and Abusive cost points)", sel),
+    el("div", { class: "row" }, el("button", { class: "danger", type: "submit" }, "Reject every report")));
 }
 
 function updateForm(incidentId) {
@@ -511,7 +518,7 @@ function rejectTaskForm(t) {
   return el("form", { class: "form", onsubmit: (ev) => {
       ev.preventDefault();
       decide(t, { decision: "reject", reject_reason: sel.value, notes: notes.value || null }, "Rejected");
-    } }, el("label", null, "Reason (only Fake and Abusive count against the sender)", sel), notes,
+    } }, el("label", null, "Reason (only Fake and Abusive count against the sender and cost points)", sel), notes,
     el("div", { class: "row" }, el("button", { class: "danger", type: "submit" }, "Reject")));
 }
 
@@ -580,6 +587,28 @@ async function openEvent(eventId) {
         el("span", { class: "muted" }, h.text.replace(/ \(\d+\)$/, "") + ":"),
         el("button", { class: "small", onclick: () => openEvent(i.event_id) },
           i.title + (i.distance_km ? " · " + i.distance_km + " km" : "")))))));
+  }
+  if ((d.hints || []).some((h) => h.code.startsWith("reporter"))) {
+    // Reporter rewards (Omar 30 Nov 2026): points from your decisions only. Help, never a decision.
+    const box = el("section", { class: "card" }, el("h2", null, "Reporter profile"), el("div", { class: "muted" }, "Loading…"));
+    sections.push(box);
+    api("/v1/events/" + eventId + "/reporter").then((p) => {
+      const tagName = { new: "New", reliable: "Reliable", trusted: "Trusted", watch: "Watch: check carefully" }[p.tag] || "No tag yet";
+      const rejected = Object.entries(p.rejected).filter(([, n]) => n).map(([k, n]) => n + " " + k.replaceAll("_", " ")).join(", ") || "none";
+      box.replaceChildren(el("h2", null, "Reporter profile (anonymous, help only)"), el("dl", { class: "kv" },
+        el("dt", null, "Tag"), el("dd", null, tagName),
+        el("dt", null, "Points"), el("dd", null, String(p.points)),
+        el("dt", null, "Correct"), el("dd", null, p.judged ? p.correct + " of " + p.judged + " (" + p.correct_pct + "%)" : "nothing decided yet"),
+        el("dt", null, "Confirmed incidents"), el("dd", null, p.confirmed + " (first to report: " + p.first_reports + ", with photo/voice: " + p.proof + ")"),
+        el("dt", null, "Rejected"), el("dd", null, rejected),
+        el("dt", null, "Reports sent"), el("dd", null, String(p.reports_sent)),
+        el("dt", null, "First report"), el("dd", null, new Date(p.first_seen_at).toLocaleString())),
+        el("h2", null, "Latest reports"),
+        p.reports.map((r) => el("div", { class: "row" },
+          el("button", { class: "small", onclick: () => openEvent(r.event_id) }, r.title || "(no words)"),
+          el("span", { class: "muted" }, (r.decision ? r.decision.replaceAll("_", " ") + (r.reject_reason ? " (" + r.reject_reason.replaceAll("_", " ") + ")" : "") : "waiting") +
+            " · " + (r.points > 0 ? "+" : "") + r.points + " pts"))));
+    }).catch(() => {});
   }
   if (raw.media && raw.media.length) {
     const box = el("section", { class: "card media" }, el("h2", null, "Files"));

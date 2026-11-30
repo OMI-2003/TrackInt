@@ -55,7 +55,8 @@ def test_moderator_page_uses_the_moderation_api(settings):
     for part in ("/v1/auth/login", "/v1/auth/logout", "/v1/review/unverified", "held=only",
                  "flagged=only", "background=only", "background=exclude", "/release",
                  "/decision", "/confirm", "/hide-text", "/show-text", "/updates", "/v1/events/",
-                 "/sender", "/media/", "reject_reason", "/block-sender", "/monitor"):
+                 "/sender", "/media/", "reject_reason", "/block-sender", "/monitor",
+                 "/reporter", "not_true", "reporter_watch"):
         assert part in text, part
 
 
@@ -81,7 +82,8 @@ def test_demo_page_uses_public_api_and_pinned_map(settings):
     text = res.text
     assert "https://*.tile.openstreetmap.org" in res.headers["content-security-policy"]
     for part in ("/v1/alerts", "lang=", "/v1/reports", "/trace", "message_hi", "/v1/risk/districts",
-                 "OpenStreetMap contributors", "leaflet/1.9.4/leaflet.min.js"):
+                 "OpenStreetMap contributors", "leaflet/1.9.4/leaflet.min.js",
+                 "X-Reporter-Id", 'id="newRep"'):
         assert part in text, part
 
 

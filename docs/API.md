@@ -32,7 +32,7 @@ Every login, failed login, lock and account change is in the audit log.
 |---|---|---|
 | GET | `/health` | Liveness, version, mock-mode flag |
 | GET | `/health/ready` | 200 only if PostgreSQL is reachable, PostGIS present and migrations at head; 503 otherwise. Also shows background-queue counts and a warning when work has waited over 5 minutes (worker not running?) |
-| POST | `/v1/reports` | Submit a community report (multipart form); processed in the background. Safe intake: per sender 5 per 10 min and 30 per day (429 + `Retry-After`), the same report again returns `already_received`, files checked by content and size (photo 15 / voice 20 / document 15 / video 50 MB), 503 for files when the disk is low |
+| POST | `/v1/reports` | Submit a community report (multipart form); processed in the background. Optional header `X-Reporter-Id` (random ID made once by the app, 16-128 of `A-Z a-z 0-9 - _`; stored only as a keyed hash; a bad one is ignored) for reporter rewards. Safe intake: per sender 5 per 10 min and 30 per day (429 + `Retry-After`), the same report again returns `already_received`, files checked by content and size (photo 15 / voice 20 / document 15 / video 50 MB), 503 for files when the disk is low |
 | GET | `/v1/reports/{report_id}` | Processing status of a submitted report (status only) |
 | GET | `/v1/alerts?lat=&lon=&min_severity=&topic=&lang=` | Published incidents + permitted official/satellite items + UNVERIFIED groups (Part A), **with source freshness and coverage notice**. Every item has `severity` {level, source}, `risk` {score 0-100, band, band_name, reasons with points}, `topic` {id, name}, `distance_m`. `min_severity=high` = the "Alerts" tab; `lat`+`lon` sort nearest first; `lang=en|hi` one language (absent: texts as before) |
 | GET | `/v1/alerts/{id}` | One public item (any kind) with `description` and a public timeline; 404 unknown, 410 no longer shown; a confirmed group's id opens its incident (`replaced_by`) |
@@ -76,6 +76,7 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 | GET | `/v1/review/tasks?status=pending&held=&flagged=&background=` | Review queue (urgent first, then flagged, then by priority); `held=only\|exclude` for reports held by the report filter (`held_*` reasons), `flagged=only\|exclude` for flagged ones (`flag_*`, shown but please check), `background=only\|exclude` for news and satellite items (closed automatically after 48 h). Every card has `hints` (26 Nov 2026, help only; see FRONTEND_GUIDE 4.2) |
 | GET | `/v1/reports/{report_id}/trace` | "Behind the scenes" (moderator): each step the backend took with the report and its result; `processing: true` while waiting for the worker |
 | GET | `/v1/events/{event_id}/sender` | Sender history (admin): reports in 30 days, rejected by reason, confirmed, held now, blocked; never the address |
+| GET | `/v1/events/{event_id}/reporter` | Reporter profile (moderator, 30 Nov 2026; help only): points, tag, counts and the latest 50 reports with decision and points; 404 without a reporter ID; never the ID or its hash |
 | POST | `/v1/review/tasks/{id}/release` | Release a held report: shown as UNVERIFIED (no confirmation, no push); 409 if not held |
 | POST | `/v1/review/tasks/{id}/claim` | Claim a task |
 | POST | `/v1/review/tasks/{id}/decision` | `create_incident` / `link_to_incident` / `acknowledge` / `reject` / `needs_info` (+ `timing_override`, `confirmed_categories`, `location_lat/lon`, `title`, `notes`, `stance`; Part A: `severity`, `summary`; 20 Nov: `reject_reason` = fake / abusive / outside_area / old / duplicate / other, reject only) |
@@ -91,7 +92,7 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 | GET | `/v1/review/now` | Needs me now: one list, most urgent first (groups + tasks, not Background; held ranked lower), each with `score`, `reasons` (points) and the usual card (26 Nov 2026, help only) |
 | GET | `/v1/review/unverified?status=active\|expired\|all` | UNVERIFIED groups with their reports (Part A); active groups carry `hints` from their first report |
 | POST | `/v1/review/unverified/{id}/confirm` | ONE call: incident (or the one a report is linked to) → Verified with the reason chip (`basis`: saw_myself / called_officials / official_warning / several_reports; `note` private) → published → CONFIRMED push if it was pushed. 409 if already confirmed/cancelled or timing UNCLEAR without `timing` |
-| POST | `/v1/review/unverified/{id}/reject` | Reject every open report of the group (`reason` required); CANCELLED push only if it was pushed |
+| POST | `/v1/review/unverified/{id}/reject` | Reject every open report of the group (`reason` required, optional `reject_reason` as for one decision); CANCELLED push only if it was pushed |
 | POST | `/v1/review/unverified/{id}/hide-text`, `/show-text` | Hide/show the reporter's (cleaned) words; the title stays |
 | POST | `/v1/incidents/{id}/updates` | Public update line on the timeline (`text`, optional `text_hi`) |
 | POST | `/v1/incidents/{id}/details` | Change `severity` and/or public `summary` |

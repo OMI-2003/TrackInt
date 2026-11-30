@@ -405,6 +405,22 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   fresh fire cannot be closed by accident); count first, then confirm. Closed as `acknowledge` by
   the moderator, audited, reopenable. Never reports, alerts, held or flagged items.
 
+## Reporter rewards (Omar 30 Nov 2026; branch until MVP-ready)
+
+- Each reporter gets a **profile without login**: the app makes a random reporter ID once and
+  sends it with every report (`X-Reporter-Id`); only a keyed hash is stored, long-term (not
+  deleted after 30 days like the IP sender code). No name or phone. Later: a full profile with
+  login, linked to this one so the points are kept (after the moderator and reward work).
+- **Points only from moderator decisions:** +10 per confirmed incident, +5 first reporter,
+  +2 photo/voice proof, -15 fake or abusive; an **honest mistake costs nothing** (new reject
+  reason "Not true (honest mistake)" = `not_true`, 0 points); other reasons 0. Several reports
+  about one incident count once. Worked out from the decisions every time.
+- **Tags** New / Reliable / Trusted / Watch (thresholds in `config/alert_rules.yaml` →
+  `rewards`; `REWARD_DEMO_LEVELS` for low demo thresholds). Option A: **only the moderator
+  sees them** (chip, profile, a little higher in Needs me now: Trusted +10, Reliable +5; Watch
+  red chip). Hints only, never verification; the public never sees them. Badges, "My points"
+  for the reporter and leaderboards: later.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

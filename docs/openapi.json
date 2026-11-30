@@ -51,15 +51,35 @@
         ],
         "summary": "Submit a community report (multipart form)",
         "operationId": "submit_report_v1_reports_post",
+        "parameters": [
+          {
+            "name": "X-Reporter-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Random reporter ID made once by the app and kept on the device (16-128 of A-Z a-z 0-9 - _). Stored only as a keyed hash; lets moderators see the reporter's points and tag (reporter rewards). A missing or malformed ID is ignored.",
+              "title": "X-Reporter-Id"
+            },
+            "description": "Random reporter ID made once by the app and kept on the device (16-128 of A-Z a-z 0-9 - _). Stored only as a keyed hash; lets moderators see the reporter's points and tag (reporter rewards). A missing or malformed ID is ignored."
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/Body_submit_report_v1_reports_post"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "202": {
@@ -848,6 +868,55 @@
         "summary": "Event detail with original raw item (moderator)",
         "description": "`hints`: what else the backend knows about a community report (help only).",
         "operationId": "get_event_v1_events__event_id__get",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/events/{event_id}/reporter": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Reporter profile: points, tag and past reports (moderator; help only)",
+        "description": "Reporter rewards (Omar 30 Nov 2026) for a report sent with a reporter ID: points, tag\n(new / reliable / trusted / watch / null), counts and the latest reports with the decision\nand points. Points come only from moderator decisions. HINT ONLY. Never the reporter ID or\nits hash. 404 when the report was sent without a reporter ID.",
+        "operationId": "event_reporter_v1_events__event_id__reporter_get",
         "security": [
           {
             "Login token": []
@@ -3474,6 +3543,7 @@
                 "enum": [
                   "fake",
                   "abusive",
+                  "not_true",
                   "outside_area",
                   "old",
                   "duplicate",
@@ -3485,7 +3555,7 @@
               }
             ],
             "title": "Reject Reason",
-            "description": "reject only: why. Only 'fake' and 'abusive' count toward holding the sender's next reports (2 in 30 days)"
+            "description": "reject only: why. Only 'fake' and 'abusive' count toward holding the sender's next reports (2 in 30 days) and cost reward points (-15); 'not_true' = an honest mistake (0 points)"
           }
         },
         "type": "object",
@@ -3744,6 +3814,27 @@
             "maxLength": 2000,
             "minLength": 3,
             "title": "Reason"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "fake",
+                  "abusive",
+                  "not_true",
+                  "outside_area",
+                  "old",
+                  "duplicate",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Reason",
+            "description": "Why, for every report of the group (as in a single decision): only 'fake' and 'abusive' cost reward points; 'not_true' = honest mistake (0 points)"
           }
         },
         "type": "object",

@@ -125,6 +125,10 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
             <option value="LIVE">Happening now</option><option value="PRE">Expected</option>
             <option value="POST">Over</option><option value="">Not sure</option>
           </select></label>
+        <div class="row">
+          <span class="muted"><span id="t-reporter">You send as reporter</span> <b id="repId"></b></span>
+          <button type="button" id="newRep"><span id="t-newrep">Act as a new reporter</span></button>
+        </div>
         <button class="primary" type="submit" id="sendBtn"><span id="t-sendbtn">Send report</span></button>
       </form>
       <div id="reply" class="quote" hidden></div>
@@ -178,12 +182,14 @@ const UI = {
   en: { "t-title": "Travex · Uttarakhand safety map", "t-sub": "Demo window on the CheqWorld backend (not the real app). Data refreshes every 5 seconds.",
         "t-mod": "Moderator page", "t-topic": "Topic", "t-alerts": "Alerts", "t-send": "Send a report", "t-what": "What is happening?",
         "t-file": "Photo, voice note or document (optional)", "t-gps": "Use my location", "t-when": "When?", "t-sendbtn": "Send report",
+        "t-reporter": "You send as reporter", "t-newrep": "Act as a new reporter", newrep: "New reporter: points start at 0",
         "t-behind": "Behind the scenes", "t-behind-help": "What the backend did with the report you just sent. Needs a moderator login (it shows internal details).",
         "t-risk": "District risk", all: "All topics", none: "No known alerts. This does NOT mean the area is safe.", items: " alerts",
         open: "Close", tapped: "Report place set on the map", nopl: "Add a place: use your location or tap the map." },
   hi: { "t-title": "ट्रैवेक्स · उत्तराखंड सुरक्षा नक्शा", "t-sub": "CheqWorld बैकएंड का डेमो (असली ऐप नहीं)। जानकारी हर 5 सेकंड में अपडेट होती है।",
         "t-mod": "मॉडरेटर पेज", "t-topic": "विषय", "t-alerts": "अलर्ट", "t-send": "सूचना भेजें", "t-what": "क्या हो रहा है?",
         "t-file": "फोटो, वॉयस नोट या दस्तावेज़ (वैकल्पिक)", "t-gps": "मेरी जगह इस्तेमाल करें", "t-when": "कब?", "t-sendbtn": "सूचना भेजें",
+        "t-reporter": "आप इस रिपोर्टर के रूप में भेज रहे हैं", "t-newrep": "नए रिपोर्टर के रूप में भेजें", newrep: "नया रिपोर्टर: अंक 0 से शुरू",
         "t-behind": "पर्दे के पीछे", "t-behind-help": "आपकी भेजी सूचना के साथ बैकएंड ने क्या किया। इसके लिए मॉडरेटर लॉगिन चाहिए।",
         "t-risk": "ज़िले का जोखिम", all: "सभी विषय", none: "कोई ज्ञात अलर्ट नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।", items: " अलर्ट",
         open: "बंद करें", tapped: "सूचना की जगह नक्शे पर चुनी गई", nopl: "जगह जोड़ें: अपनी जगह इस्तेमाल करें या नक्शे पर टैप करें।" },
@@ -304,6 +310,19 @@ async function loadRisk() {
 }
 
 // --------------------------------------------------------------------------- send a report
+// Reporter rewards (Omar 30 Nov 2026): like the real app, this page makes a random reporter ID
+// and sends it with every report (header X-Reporter-Id). The real app keeps it on the phone; this
+// demo page keeps it in memory only (it never uses browser storage), so reloading the page = a
+// new reporter. Only the moderator sees points and tags. "Act as a new reporter" = a second person.
+function newReporterId() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();   // https / localhost
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+let reporterId = "";
+function setReporter(id) { reporterId = id; $("repId").textContent = id.slice(0, 8); }
+setReporter(newReporterId());
+$("newRep").addEventListener("click", () => { setReporter(newReporterId()); toast(UI[lang].newrep); });
+
 $("gps").addEventListener("click", () => {
   if (!navigator.geolocation) { toast("Location is not available in this browser."); return; }
   navigator.geolocation.getCurrentPosition(
@@ -328,7 +347,7 @@ $("reportForm").addEventListener("submit", async (ev) => {
   if ($("timing").value) form.append("timing_hint", $("timing").value);
   $("sendBtn").disabled = true;
   try {
-    const res = await fetch("/v1/reports", { method: "POST", body: form });
+    const res = await fetch("/v1/reports", { method: "POST", body: form, headers: { "X-Reporter-Id": reporterId } });
     const d = await res.json().catch(() => ({}));
     $("reply").hidden = false;
     if (!res.ok) { $("reply").textContent = typeof d.detail === "string" ? d.detail : "Not sent (" + res.status + ")"; return; }
