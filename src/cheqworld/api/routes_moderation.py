@@ -73,15 +73,35 @@ async def list_events(
 
 @router.get("/events/{event_id}", summary="Event detail with original raw item (moderator)")
 async def get_event(event_id: str, engine: DB, rules: Rules, registry: Registry,
-                    actor: Actor = ModeratorActor):
+                    settings: SettingsDep, actor: Actor = ModeratorActor):
     """`hints`: what else the backend knows about a community report (help only)."""
     async with engine.connect() as conn:
         ev = await repo.get_event(conn, event_id)
         if not ev:
             raise HTTPException(404, "Event not found")
         raw = await repo.get_raw_item(conn, ev.raw_item_id)
-        hints = (await hints_for_events(conn, rules, registry, [event_id])).get(event_id, [])
+        hints = (await hints_for_events(conn, rules, registry, [event_id],
+                                        demo=settings.reward_demo_levels)).get(event_id, [])
     return {"event": ev, "raw_item": raw, "hints": hints}
+
+
+@router.get("/events/{event_id}/reporter",
+            summary="Reporter profile: points, tag and past reports (moderator; help only)")
+async def event_reporter(event_id: str, engine: DB, rules: Rules, settings: SettingsDep,
+                         actor: Actor = ModeratorActor):
+    """Reporter rewards (Omar 30 Nov 2026) for a report sent with a reporter ID: points, tag
+    (new / reliable / trusted / watch / null), counts and the latest reports with the decision
+    and points. Points come only from moderator decisions. HINT ONLY. Never the reporter ID or
+    its hash. 404 when the report was sent without a reporter ID."""
+    from cheqworld.review.rewards import reporter_profile
+
+    async with engine.connect() as conn:
+        found = await reporter_profile(conn, rules, settings.reward_demo_levels, event_id)
+    if found is None:
+        raise HTTPException(404, "No reporter ID for this report.")
+    found.pop("recent_fake", None)
+    found.pop("active_days", None)
+    return found
 
 
 @router.get("/events/{event_id}/sender",
@@ -179,13 +199,15 @@ async def list_tasks(engine: DB, settings: SettingsDep, rules: Rules, registry: 
     async with engine.connect() as conn:
         if not grouped:
             tasks = [repo.task_from(r) for r in (await conn.execute(q.limit(limit))).mappings()]
-            hints = await hints_for_events(conn, rules, registry, [x.event_id for x in tasks])
+            hints = await hints_for_events(conn, rules, registry, [x.event_id for x in tasks],
+                                           demo=settings.reward_demo_levels)
             now, cfg = utcnow(), rules.needs_me_now
             return [{**x.model_dump(mode="json"), "hints": hints.get(x.event_id, []),
                      **waiting_fields(now, x.created_at, cfg, str(x.status))} for x in tasks]
         rows = [dict(r) for r in (await conn.execute(q.limit(5000))).mappings()]
         cards = (await queue_tools.grouped_cards(conn, rows))[:limit]
-        hints = await hints_for_events(conn, rules, registry, [c["event_id"] for c in cards])
+        hints = await hints_for_events(conn, rules, registry, [c["event_id"] for c in cards],
+                                       demo=settings.reward_demo_levels)
     now, cfg = utcnow(), rules.needs_me_now
     return [{**repo.task_from(c).model_dump(mode="json"),
              "related_task_ids": c["related_task_ids"], "report_count": c["report_count"],
@@ -433,7 +455,7 @@ async def review_now(engine: DB, settings: SettingsDep, rules: Rules, registry: 
 
 
 @router.get("/review/unverified", summary="Unverified groups with their reports (moderator)")
-async def list_unverified(engine: DB, rules: Rules, registry: Registry,
+async def list_unverified(engine: DB, rules: Rules, registry: Registry, settings: SettingsDep,
                           actor: Actor = ModeratorActor,
                           status: Literal["active", "confirmed", "expired", "all"] = "active"):
     """Each ACTIVE group carries `hints` from its first report (help only); confirmed and
@@ -442,7 +464,8 @@ async def list_unverified(engine: DB, rules: Rules, registry: Registry,
         groups = await unverified.list_groups(conn, status)
         firsts = {g["id"]: g["reports"][0]["event_id"] for g in groups
                   if g["reports"] and g["status"] == "active"}
-        hints = await hints_for_events(conn, rules, registry, list(firsts.values()))
+        hints = await hints_for_events(conn, rules, registry, list(firsts.values()),
+                                       demo=settings.reward_demo_levels)
         members = await open_members(conn, list(firsts))
     now, cfg = utcnow(), rules.needs_me_now
 
@@ -501,6 +524,9 @@ async def confirm_task(task_id: str, body: ConfirmIn, engine: DB, rules: Rules,
 
 class RejectIn(BaseModel):
     reason: str = Field(..., min_length=3, max_length=2000)
+    reject_reason: RejectReason | None = Field(
+        None, description="Why, for every report of the group (as in a single decision): only "
+        "'fake' and 'abusive' cost reward points; 'not_true' = honest mistake (0 points)")
 
 
 @router.post("/review/unverified/{group_id}/reject", summary="Reject every report of a group")
@@ -509,7 +535,8 @@ async def reject_unverified(group_id: str, body: RejectIn, engine: DB, rules: Ru
     try:
         async with engine.begin() as conn:
             return await unverified.reject_group(conn, rules, group_id, actor,
-                                                 reason=body.reason)
+                                                 reason=body.reason,
+                                                 reject_reason=body.reject_reason)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 

@@ -18,16 +18,22 @@ from cheqworld.core.enums import ReportType
 from cheqworld.db import Conn
 from cheqworld.db import tables as t
 from cheqworld.db.types import geog_point
+from cheqworld.review.rewards import chip as reporter_chip
+from cheqworld.review.rewards import summaries_for_events
 from cheqworld.review.senders import sender_summary
 
 
 async def hints_for_events(conn: Conn, rules: AlertRules, registry: dict[str, SourceConfig],
-                           event_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
-    """Hints per community-report event id (feed items get none)."""
+                           event_ids: list[str], *, demo: bool = False
+                           ) -> dict[str, list[dict[str, Any]]]:
+    """Hints per community-report event id (feed items get none). `demo`: the reporter tag uses
+    the low demo thresholds (REWARD_DEMO_LEVELS)."""
     cfg = rules.moderator_hints
     out: dict[str, list[dict[str, Any]]] = {}
-    reports = await _reports(conn, event_ids)
-    for rep in reports[:cfg.get("max_cards", 100)]:      # bounded work per request
+    reports = (await _reports(conn, event_ids))[:cfg.get("max_cards", 100)]  # bounded work
+    # Reporter rewards (30 Nov 2026): tag + points of reports sent with a reporter ID.
+    reporters = await summaries_for_events(conn, rules, demo, [rep["id"] for rep in reports])
+    for rep in reports:
         found: list[dict[str, Any]] = []
         for rule in cfg["rules"]:
             sources = [sid for sid, sc in registry.items()
@@ -48,6 +54,8 @@ async def hints_for_events(conn: Conn, rules: AlertRules, registry: dict[str, So
         history = await _sender_history(conn, rep["id"], cfg)
         if history:
             found.append(history)
+        if rep["id"] in reporters:
+            found.append(reporter_chip(rules, reporters[rep["id"]]))
         out[rep["id"]] = found
     return out
 

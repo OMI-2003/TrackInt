@@ -72,7 +72,8 @@ async def needs_me_now(conn: Conn, settings: Settings, rules: AlertRules,
     for c in cands:
         c["base"] = sum(r["points"] for r in score(c, []))
     cands.sort(key=lambda c: (-c["base"], -c["waiting"]))
-    hints = await hints_for_events(conn, rules, registry, [c["event"] for c in cands if c["event"]])
+    hints = await hints_for_events(conn, rules, registry, [c["event"] for c in cands if c["event"]],
+                                   demo=settings.reward_demo_levels)
 
     items = []
     for c in cands:

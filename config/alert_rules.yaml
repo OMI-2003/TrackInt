@@ -315,6 +315,8 @@ needs_me_now:
     held: -25           # held by the report filter (not public): ranked lower
   hint_points:
     official_warning: 15
+    reporter_trusted: 10     # reporter rewards (30 Nov 2026): a little higher, never decides
+    reporter_reliable: 5     # (Watch adds no points; it shows a red "check carefully" chip)
   waiting:              # the highest band reached counts
     - {minutes: 15, points: 5}
     - {minutes: 30, points: 10}

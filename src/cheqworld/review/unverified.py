@@ -185,7 +185,7 @@ async def confirm_task(conn: Conn, rules: AlertRules, task_id: str, actor: Actor
 
 
 async def reject_group(conn: Conn, rules: AlertRules, group_id: str, actor: Actor, *,
-                       reason: str) -> dict[str, Any]:
+                       reason: str, reject_reason: str | None = None) -> dict[str, Any]:
     group = await _lock_group(conn, group_id)
     if group["status"] in ("confirmed", "cancelled"):
         raise Conflict(f"This group is already {group['status']}.")
@@ -195,7 +195,8 @@ async def reject_group(conn: Conn, rules: AlertRules, group_id: str, actor: Acto
             await service.decide(conn, rules, m["task_id"], actor,
                                  decision=ReviewDecision.REJECT, notes=reason, incident_id=None,
                                  stance="supports", title=None, timing_override=None,
-                                 confirmed_categories=None, location_override=None)
+                                 confirmed_categories=None, location_override=None,
+                                 reject_reason=reject_reason)
             rejected.append(m["task_id"])
     await audit.record(conn, actor, "unverified.rejected", "fast_alert", group_id,
                        reason=reason, tasks=",".join(rejected))
