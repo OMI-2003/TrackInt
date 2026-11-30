@@ -59,12 +59,12 @@ def test_no_reporter_no_chip(fa):
 def test_needs_me_now_points(fa):
     s = fa.model_copy(update={"reward_demo_levels": True})
     confirmed_reports(s, 3)
-    rid = report(s, "Landslide near the village, road blocked", lat=30.9, reporter=A,
-                 ip="10.0.5.9")
+    report(s, "Landslide near the village, road blocked", lat=30.9, reporter=A, ip="10.0.5.9")
     with TestClient(create_app(s)) as client:
         items = client.get("/v1/review/now", headers=MOD).json()
-    card = next(i for i in items if i["kind"] == "task"
-                and i["task"]["event_id"] == event_id_for(s, rid))
+    # A single report or an UNVERIFIED group card, whichever the report became.
+    [card] = [i for i in items if any(h["code"] == "reporter_reliable"
+                                      for h in i[i["kind"]]["hints"])]
     [reason] = [r for r in card["reasons"] if r["text"].startswith("Reliable reporter")]
     assert reason["points"] == 5
 
