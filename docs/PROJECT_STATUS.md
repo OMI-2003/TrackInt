@@ -73,8 +73,11 @@ shown at once (`UNVERIFIED_DISPLAY_ENABLED=true`), all AI helpers on.
 | Incident lifecycle: preliminary → verified → updated / corrected / resolved / retracted; publish / unpublish; public updates | done | `/v1/incidents/*` |
 | Audit trail of every action | done | `GET /v1/audit` |
 | Fast UNVERIFIED push alerts with CONFIRMED / CANCELLED follow-up; low-priority noise closed after 6 h | built, **off** | `FAST_ALERTS_ENABLED` |
-| Moderator hints (matches official warning, fire/quake nearby, N people, needs-me-now) | **next** | – |
-| Reporter points and tags (rewards) | **next** | – |
+| Moderator hint chips (official warning, fire/quake nearby, news, N people, sender history) | done on branch `feature/moderator-hints` | cards, `hints` in the queue API |
+| "Needs me now": one ranked list with reasons and points (default Now tab) | done on branch | `GET /v1/review/now` |
+| Waiting-time warning (amber 30 min, red 2 h; health page critical) | done on branch | `waiting_level` on cards |
+| Close old Background items in one tap (6 / 12 / 24 h, reopenable) | done on branch | `/v1/review/background/*` |
+| Reporter points and tags (rewards) | **next** (needs a reporter ID sent by the app) | – |
 
 ### For the public
 | Feature | Status | Where |
@@ -110,7 +113,8 @@ shown at once (`UNVERIFIED_DISPLAY_ENABLED=true`), all AI helpers on.
 - Every change: design note → plan → tests first → full test suite → fresh review → merge.
 
 ## Roadmap (agreed order, team split of 23 Nov 2026)
-1. **Now:** moderator hints + reporter rewards (backend owner's part).
+1. **Now:** reporter rewards (backend owner's part). Moderator items 1-4 are done on branch
+   `feature/moderator-hints` (merged into `main` when the MVP code is ready).
 2. **Dec 2026:** local moderators; follow up the NDMA permission (public display of SACHET
    warnings); fine-tuning the AI models on reviewed examples (Part F).
 3. **Jan 2027:** step 10 going online (hosting choice, https, Supabase plan from the frontend
