@@ -88,7 +88,9 @@ uv run cheqworld demo stop
 ```
 
 Pages: http://127.0.0.1:8000/docs (API), `/moderator`, `/demo`, `/monitor`.
-Tests: `CHEQWORLD_REQUIRE_DB=1 uv run pytest -q` (needs the database running).
+Tests: `CHEQWORLD_REQUIRE_DB=1 uv run pytest -q` (needs the database running). The moderator
+page script tests (`tests/test_moderator_page_js.py`) run in JavaScriptCore on a Mac or in
+Node.js elsewhere; on Linux/WSL without Node.js they are skipped (install Node.js for 0 skipped).
 More: [DEMO.md](DEMO.md), [SETUP.md](SETUP.md).
 
 ## Differences from the owner's copy (on purpose)

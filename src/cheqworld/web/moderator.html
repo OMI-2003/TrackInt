@@ -235,9 +235,17 @@ function logout(expired) {
 }
 $("logoutBtn").addEventListener("click", () => logout(false));
 // Bug audit 30 Nov 2026: never a browser refresh (it would end the login). The Refresh button
-// fetches and draws at once (it closes an open form); coming back to this tab fetches at once.
-$("refreshBtn").addEventListener("click", () => refresh(true));
-document.addEventListener("visibilitychange", () => { if (!document.hidden && token) refresh(); });
+// fetches and draws at once (it asks first when a form is open: drawing closes it); coming back
+// to this tab fetches at once.
+function refreshClicked() {
+  if (formOpen() && !window.confirm("Close the open form and show the newest list?")) return;
+  refresh(true);
+}
+function tabShown() {
+  if (!document.hidden && token) refresh();
+}
+$("refreshBtn").addEventListener("click", refreshClicked);
+document.addEventListener("visibilitychange", tabShown);
 
 // ------------------------------------------------------------------------ words for codes
 const REASONS = {
@@ -291,6 +299,16 @@ const LEVELS = ["critical", "high", "moderate", "low"];
 // --------------------------------------------------------------------------------- the data
 let tab = "now";
 let data = { now: [], alerts: [], held: [], flagged: [], other: [], background: [], confirmed: [] };
+// What the list shows (review fixes 30 Nov 2026): a regular refresh draws the list again only
+// when that changed, or once a minute for the waiting times. Drawing every 5 s dropped keyboard
+// focus, text selection and tooltips. A click on a button just after the list changed is
+// stopped: it was aimed at the old list (a one-tap button could hit the card that slid there).
+const LABEL_MS = 60000;
+const CLICK_GUARD_MS = 800;
+let drawn = { key: "", at: 0 };
+let changedAt = 0;
+let refreshSeq = 0;
+let polling = false;
 const eventCache = new Map();
 const HELP = {
   now: "Most urgent first, from every tab except Background. The reasons and points only help you choose: you still decide.",
@@ -310,15 +328,32 @@ function formOpen() {
 function cancelForm(button) {
   const form = button.closest("form");
   if (form) form.remove();
-  render();
+  if (!formOpen()) render();   // another open form keeps what was typed (the list stays paused)
 }
 function cancelButton() {
   return el("button", { class: "small", type: "button",
     onclick: (ev) => cancelForm(ev.currentTarget || ev.target) }, "Cancel");
 }
+// The current tab's items (group cards also show the Flagged tab's chips), without the waiting
+// minutes, which change every minute by themselves.
+function shownKey() {
+  const shown = tab === "now" || tab === "alerts" || tab === "confirmed" ? [data[tab], data.flagged] : [data[tab]];
+  return tab + JSON.stringify(shown, (k, v) => (k === "waiting_minutes" ? undefined : v));
+}
+function guardClick(ev) {
+  if (Date.now() - changedAt >= CLICK_GUARD_MS || !ev.target.closest("button")) return;
+  ev.stopPropagation(); ev.preventDefault();
+  toast("The list just changed. Check the card and click again.");
+}
+$("list").addEventListener("click", guardClick, true);
 
 async function refresh(force) {
   if (!token) return;
+  // One regular refresh at a time and none while this tab is hidden; a newer refresh's answer
+  // always wins over an older one (review fixes 30 Nov 2026).
+  if (!force && (polling || document.hidden)) return;
+  const seq = ++refreshSeq;
+  polling = true;
   try {
     const [now, groups, held, flagged, rest, background, confirmed] = await Promise.all([
       tab === "now" ? api("/v1/review/now") : Promise.resolve(data.now),   // only while open
@@ -329,6 +364,7 @@ async function refresh(force) {
       api("/v1/review/tasks?background=only&limit=200"),
       api("/v1/review/unverified?status=confirmed"),
     ]);
+    if (seq !== refreshSeq) return;   // a newer refresh started meanwhile: its answer wins
     const inGroup = new Set(groups.flatMap((g) => g.reports.map((r) => r.event_id)));
     const sev = (g) => LEVELS.indexOf(g.severity || "low");
     groups.sort((a, b) => (b.pushed - a.pushed) || (sev(a) - sev(b)) ||
@@ -340,8 +376,12 @@ async function refresh(force) {
     $("updated").textContent = "Updated " + new Date().toLocaleTimeString() +
       (paused ? " · list paused while a form is open (Cancel shows new items)" : "");
     if (paused) return;
+    const key = shownKey();
+    if (!force && key === drawn.key && Date.now() - drawn.at < LABEL_MS) return;   // nothing new
+    if (key !== drawn.key) changedAt = Date.now();
     render();
   } catch (e) { /* the api() helper already told the user */ }
+  finally { if (seq === refreshSeq) polling = false; }
 }
 
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
@@ -352,6 +392,7 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
 }));
 
 function render() {
+  drawn = { key: shownKey(), at: Date.now() };
   $("tabHelp").textContent = HELP[tab];
   const list = $("list");
   const items = data[tab];
@@ -369,7 +410,7 @@ function bulkCloseBox() {
     el("button", { class: "small", onclick: () => slot.replaceChildren(bulkCloseForm()) }, "Close old items…"), slot);
 }
 function bulkCloseForm() {
-  const box = el("form", { class: "form", onsubmit: (ev) => ev.preventDefault() }, el("div", { class: "muted" }, "Loading…"));
+  const box = el("form", { class: "form", onsubmit: (ev) => ev.preventDefault() }, el("div", { class: "muted" }, "Loading…"), cancelButton());
   (bulkOptions ? Promise.resolve(bulkOptions) : api("/v1/review/background/options")).then((o) => {
     bulkOptions = o;
     const answer = el("div");   // cleared whenever a choice changes: confirm = what was counted
@@ -393,7 +434,7 @@ function bulkCloseForm() {
       } catch (e) { /* already shown */ }
     } }, "Count");
     box.replaceChildren(el("div", { class: "muted" }, "Close:"), kindRow, hourRow, el("div", { class: "row" }, count, cancelButton()), answer);
-  }).catch(() => {});
+  }).catch(() => box.replaceChildren(el("div", { class: "muted" }, "Could not load the choices."), cancelButton()));
   return box;
 }
 

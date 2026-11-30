@@ -431,6 +431,13 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   only PRE / LIVE incidents.
 - Hard rule 3 enforced everywhere: a public incident place is rounded to about 1 km (feed, alert
   page, route hazards incl. the distance, push); moderators see the exact point.
+- Review fixes (same day): the moderator list is drawn again only when something on it changed
+  (or once a minute for the waiting times), so focus, selected text and tooltips stay; a click on
+  a button within 0.8 s after the list changed is stopped with a note (it was aimed at the old
+  list); one regular refresh at a time, none while the tab is hidden, and an older answer never
+  replaces a newer list; Cancel keeps other open forms; Refresh asks before closing a form.
+  No push about a past event, even one published before the POST check (state changes,
+  CONFIRMED follow-ups); confirm refuses a linked incident that is over (409).
 
 ## Open items (need a decision or approval)
 

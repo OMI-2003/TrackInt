@@ -12,16 +12,13 @@ from cheqworld.alerts.items import add_distance, event_item, incident_item
 from cheqworld.alerts.severity import LEVELS
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, SourceConfig, Taxonomy, load_taxonomy
-from cheqworld.core.enums import ACTIVE_STATES, EventTiming
+from cheqworld.core.enums import ACTIVE_STATES, PUBLIC_TIMINGS
 from cheqworld.core.timeutil import IST, utcnow
 from cheqworld.db import Conn, mock_clause, repo
 from cheqworld.db import tables as t
 from cheqworld.db.types import geog_point
 from cheqworld.fast_alerts.display import feed_items as fast_alert_feed_items
 from cheqworld.sources.service import source_statuses
-
-# CLAUDE.md hard rule 2: only present (LIVE) and expected (PRE) events are ever public.
-PUBLIC_TIMINGS = (EventTiming.PRE.value, EventTiming.LIVE.value)
 
 
 def displayable_feed_filter(settings: Settings, rules: AlertRules):
@@ -119,7 +116,7 @@ def _feed_reason(settings: Settings, row) -> str | None:
 async def _late_feed_reason(conn: Conn, settings: Settings, row) -> str:
     """The reasons checked after the moderator step: timing, CAP chain, copies, age."""
     c = t.cap_messages
-    if row.timing_classification not in (EventTiming.PRE.value, EventTiming.LIVE.value):
+    if row.timing_classification not in PUBLIC_TIMINGS:
         return "not current or upcoming"
     cap = (await conn.execute(select(c.c.superseded_by, c.c.withdrawn, c.c.msg_type)
                               .where(c.c.raw_item_id == row.raw_id))).first()

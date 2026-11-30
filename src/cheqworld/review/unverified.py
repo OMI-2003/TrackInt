@@ -134,6 +134,8 @@ async def _verify_and_publish(conn: Conn, rules: AlertRules, incident_id: str, a
                               basis: str, note: str | None) -> None:
     """Verified with the reason chip as the written basis (spec rule kept), then published."""
     incident = await service.get_incident(conn, incident_id)
+    if incident.timing == EventTiming.POST:   # e.g. one published before 30 Nov (rule 2)
+        raise Conflict(service.PAST_EVENT)
     chip = pick(rules.basis_chips[basis], "en")
     if incident.state != LifecycleState.VERIFIED:
         await service.transition(

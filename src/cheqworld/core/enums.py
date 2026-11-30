@@ -44,6 +44,10 @@ ACTIVE_STATES = {
     LifecycleState.CORRECTED,
 }
 
+# Hard rule 2: only present and future calamities are public (feed, alert page, risk, route
+# hazards, pushes). Past events (POST) are never published; they may feed history later.
+PUBLIC_TIMINGS = (EventTiming.PRE.value, EventTiming.LIVE.value)
+
 
 class ReviewStatus(StrEnum):
     PENDING = "pending"

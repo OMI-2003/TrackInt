@@ -14,7 +14,7 @@ from cheqworld.auth import SYSTEM_ACTOR, Actor
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules
 from cheqworld.core import audit
-from cheqworld.core.enums import ACTIVE_STATES
+from cheqworld.core.enums import ACTIVE_STATES, EventTiming
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn
 from cheqworld.db import tables as t
@@ -26,7 +26,10 @@ OPEN_TASK = ("pending", "in_review", "needs_info")
 
 async def on_incident_published(conn: Conn, rules: AlertRules, incident_id: str,
                                  actor: Actor) -> list[str]:
-    fa, fe, ev = t.fast_alerts, t.fast_alert_events, t.incident_evidence
+    i, fa, fe, ev = t.incidents, t.fast_alerts, t.fast_alert_events, t.incident_evidence
+    timing = (await conn.execute(select(i.c.timing).where(i.c.id == incident_id))).scalar()
+    if timing == EventTiming.POST:   # hard rule 2: a past event is never CONFIRMED in public
+        return []
     # Also a CANCELLED alert whose report was later proven true: people heard "cancelled",
     # so they must now hear "confirmed".
     ids = list((await conn.execute(

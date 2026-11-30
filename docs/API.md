@@ -84,14 +84,14 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 | GET | `/v1/incidents/{id}` | Incident with evidence and full state history |
 | POST | `/v1/incidents/{id}/evidence` | Link another event (`supports` / `contradicts` / `context`) |
 | POST | `/v1/incidents/{id}/transition` | Lifecycle change; `verified` needs `verification_basis` + ≥1 evidence |
-| POST | `/v1/incidents/{id}/publish` | Show in public alerts with the state label |
+| POST | `/v1/incidents/{id}/publish` | Show in public alerts with the state label; 409 for a past event (timing POST: only current or expected events are public, 30 Nov 2026) |
 | POST | `/v1/incidents/{id}/unpublish` | Remove from public alerts (reason required) |
 | – | waiting time | Queue cards, groups and Now items carry `waiting_minutes` + `waiting_level` (ok / amber ≥ 30 min / red ≥ 2 h; 26 Nov 2026) |
 | GET | `/v1/review/background/options` | Kinds (news, satellite) and hours (6, 12, 24) for closing old Background items |
 | POST | `/v1/review/background/close` | `{kinds, older_than_hours, dry_run}` → `{count}`; closes pending old Background items as `acknowledge` (reopenable, audited `review.bulk_closed`) |
 | GET | `/v1/review/now` | Needs me now: one list, most urgent first (groups + tasks, not Background; held ranked lower), each with `score`, `reasons` (points) and the usual card (26 Nov 2026, help only) |
 | GET | `/v1/review/unverified?status=active\|expired\|all` | UNVERIFIED groups with their reports (Part A); active groups carry `hints` from their first report |
-| POST | `/v1/review/unverified/{id}/confirm` | ONE call: incident (or the one a report is linked to) → Verified with the reason chip (`basis`: saw_myself / called_officials / official_warning / several_reports; `note` private) → published → CONFIRMED push if it was pushed. 409 if already confirmed/cancelled or timing UNCLEAR without `timing` |
+| POST | `/v1/review/unverified/{id}/confirm` | ONE call: incident (or the one a report is linked to) → Verified with the reason chip (`basis`: saw_myself / called_officials / official_warning / several_reports; `note` private) → published → CONFIRMED push if it was pushed. 409 if already confirmed/cancelled, timing UNCLEAR without `timing`, or a past event (`timing` POST, or a linked incident that is over; 30 Nov 2026) |
 | POST | `/v1/review/unverified/{id}/reject` | Reject every open report of the group (`reason` required, optional `reject_reason` as for one decision); CANCELLED push only if it was pushed |
 | POST | `/v1/review/unverified/{id}/hide-text`, `/show-text` | Hide/show the reporter's (cleaned) words; the title stays |
 | POST | `/v1/incidents/{id}/updates` | Public update line on the timeline (`text`, optional `text_hi`) |

@@ -24,11 +24,10 @@ from typing import Any
 
 from sqlalchemy import and_, func, or_, select
 
-from cheqworld.alerts.service import PUBLIC_TIMINGS
 from cheqworld.auth import SYSTEM_ACTOR
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, SourceConfig
-from cheqworld.core.enums import LifecycleState
+from cheqworld.core.enums import PUBLIC_TIMINGS, LifecycleState
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, mock_clause
 from cheqworld.db import tables as t

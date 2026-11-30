@@ -197,7 +197,8 @@ def test_needs_me_now_is_the_first_and_default_tab(settings):
 
 
 def test_now_list_is_fetched_only_while_its_tab_is_open(settings):
-    """Review 26 Nov: the 15 s refresh skips the ranked list when another tab is open."""
+    """Review 26 Nov: the regular refresh (every 5 s since 30 Nov) skips the ranked list when
+    another tab is open."""
     text = page(settings, "/moderator").text
     assert 'tab === "now" ? api("/v1/review/now") : Promise.resolve(data.now)' in text
 

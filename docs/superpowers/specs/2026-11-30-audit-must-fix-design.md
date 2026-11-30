@@ -50,3 +50,26 @@ and incident push messages return it unrounded. UNVERIFIED groups are already ro
   with A, so the 20 Nov rule stands.
 - For 3, rounding only GPS-based points would need a new column and a migration. Rejected as
   more work for no public benefit.
+
+## Review fixes (fresh review of the three fixes, 30 Nov 2026)
+The review found no critical issue and one important one: the 5 s refresh drew every card
+again even when nothing had changed. That dropped keyboard focus, selected text and the hint
+tooltips, and when something did change, a card could slide under the pointer just before a
+one-tap button (Release, Show text, Acknowledge) was clicked. Fixed, with the small ones:
+- The list is drawn again only when what the open tab shows changed (the waiting minutes,
+  which change every minute by themselves, do not count), or once a minute so the waiting
+  times stay current. The tab counts and "Updated ..." still change on every refresh.
+- A click on a button within 0.8 s after the list changed is stopped with the note "The list
+  just changed. Check the card and click again." (Claude's call: this guards one-tap buttons
+  without pausing the list, so the list never freezes again.)
+- One regular refresh at a time, none while the tab is hidden, and a newer refresh's answer
+  always wins (a refresh started before a decision can no longer show the decided card again).
+- Cancel keeps other open forms (only the last Cancel draws the list); the Refresh button asks
+  before it closes an open form; the "Close old items" form has Cancel while loading and when
+  its choices fail to load.
+- No push about a past event, even one published before the POST check: state-change messages
+  and CONFIRMED follow-ups stay silent for timing POST, and confirm refuses to reuse a linked
+  incident that is over (409). Omar's demo database has no such incident (checked).
+- `PUBLIC_TIMINGS` moved next to `ACTIVE_STATES` in `core/enums.py`.
+- Page script tests run in JavaScriptCore on a Mac or in Node.js elsewhere (skipped without
+  either; noted in TEAMMATE_SETUP).

@@ -161,7 +161,7 @@ see section 7).
       "state": "verified",
       "timing": "LIVE",
       "categories": ["landslide", "road_blockage"],
-      "location": {"type": "Point", "coordinates": [79.565, 30.555]},
+      "location": {"type": "Point", "coordinates": [79.56, 30.55]},
       "place_name": null,
       "updated_at": "2026-11-16T10:36:41.560454+00:00",
       "evidence_count": 1,
