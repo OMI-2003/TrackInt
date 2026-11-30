@@ -11,6 +11,7 @@ from cheqworld.alerts.severity import suggest_for_report
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, Taxonomy, load_taxonomy
 from cheqworld.core.enums import AlertKind
+from cheqworld.core.geo import coarse_point
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, mock_clause
 from cheqworld.db import tables as t
@@ -70,7 +71,7 @@ async def group_item(conn: Conn, rules: AlertRules, taxonomy: Taxonomy, a: dict,
         "hazard": a["hazard"],
         "categories": [a["hazard"]],
         # Coarse (about 1 km): never the anonymous reporter's exact GPS position.
-        "location": coarse(a["location"]),
+        "location": coarse_point(a["location"]),
         "radius_m": a["radius_m"],
         "place_name": a["place_name"],
         "district": a["district"],
@@ -84,11 +85,6 @@ async def group_item(conn: Conn, rules: AlertRules, taxonomy: Taxonomy, a: dict,
                      unconfirmed_hours=hours, timing="LIVE", lang=lang or "en"),
         "topic": topic_obj(taxonomy, a["topic"] or taxonomy.topic_of(a["hazard"]), lang),
     }
-
-
-def coarse(point: dict, places: int = 2) -> dict:
-    lon, lat = point["coordinates"]
-    return {"type": "Point", "coordinates": [round(lon, places), round(lat, places)]}
 
 
 def risk_reason(rules: AlertRules, alert: dict) -> dict[str, Any]:

@@ -7,6 +7,19 @@ EARTH_RADIUS_M = 6_371_008.8
 # Approximate Uttarakhand bounding box (lon_min, lat_min, lon_max, lat_max).
 UTTARAKHAND_BBOX = (77.5, 28.7, 81.1, 31.5)
 
+# CLAUDE.md hard rule 3: the public never sees a place more exactly than about 1 km.
+PUBLIC_DECIMALS = 2
+
+
+def coarse_point(point) -> dict | None:
+    """A point (GeoPoint or GeoJSON dict) rounded to about 1 km for public output, as GeoJSON.
+    Every public place of a report or incident goes through this (bug audit 30 Nov 2026)."""
+    if point is None:
+        return None
+    lon, lat = point["coordinates"] if isinstance(point, dict) else point.coordinates
+    return {"type": "Point",
+            "coordinates": [round(lon, PUBLIC_DECIMALS), round(lat, PUBLIC_DECIMALS)]}
+
 
 def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     p1, p2 = math.radians(lat1), math.radians(lat2)

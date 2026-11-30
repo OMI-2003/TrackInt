@@ -155,13 +155,14 @@ async def test_route_hazard_overlay(ctx):
                         created_at=now, updated_at=now)
 
     async with ctx.engine.begin() as conn:
-        await repo.insert_incident(conn, incident("near route", 30.005, 78.05))
+        # Public places are rounded to about 1 km (bug audit 30 Nov 2026): 30.006 -> 30.01.
+        await repo.insert_incident(conn, incident("near route", 30.006, 78.05))
         await repo.insert_incident(conn, incident("far from route", 30.2, 78.05))
         await repo.insert_incident(conn, incident("unpublished", 30.001, 78.05, published=False))
         line = [[78.0, 30.0], [78.1, 30.0]]
         hazards = await hazards_near_route(conn, ctx.settings, rules_for(), line)
     assert [h["title"] for h in hazards] == ["near route"]
-    assert 500 < hazards[0]["distance_from_route_m"] < 600
+    assert 1100 < hazards[0]["distance_from_route_m"] < 1125   # from the rounded point
 
 
 def rules_for():

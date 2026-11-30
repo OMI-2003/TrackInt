@@ -421,6 +421,17 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   red chip). Hints only, never verification; the public never sees them. Badges, "My points"
   for the reporter and leaderboards: later.
 
+## Bug audit fixes (Omar 30 Nov 2026; branch until MVP-ready)
+
+- Moderator page: only an open form pauses the list; every form has Cancel; new items every 5 s
+  and when the tab is shown again; a Refresh button (no browser refresh, so the login stays).
+  The login is still kept in the page only (20 Nov rule unchanged; option A).
+- Hard rule 2 enforced everywhere: an incident with timing POST cannot be published, a group
+  cannot be confirmed as "over", and the feed, alert page, route hazards and district risk show
+  only PRE / LIVE incidents.
+- Hard rule 3 enforced everywhere: a public incident place is rounded to about 1 km (feed, alert
+  page, route hazards incl. the distance, push); moderators see the exact point.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

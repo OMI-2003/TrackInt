@@ -177,7 +177,13 @@ see section 7).
   display.
 - `state` (incidents): `preliminary`, `verified`, `updated`, `corrected`. Resolved, expired and
   retracted incidents leave the feed.
-- `timing`: `PRE` (expected), `LIVE` (happening), `POST` (over).
+- `timing`: `PRE` (expected) or `LIVE` (happening). A past event (`POST`) is never in the feed
+  (30 Nov 2026).
+- `location` of a `moderated_incident` is rounded to about 1 km (two decimals), like
+  `unverified_report`: an incident starts at its first report's GPS point, which is never public
+  (30 Nov 2026). The same applies to `/v1/alerts/{id}`, route hazards (`point` and
+  `distance_from_route_m` are measured from the rounded point) and push messages. Moderators
+  see the exact point in `/v1/incidents/{id}`.
 - `categories`: hazard types. Current list: `heavy_rain`, `thunderstorm_lightning`,
   `cloudburst`, `flood`, `dam_break`, `snow_avalanche`, `fog`, `landslide`, `earthquake`, `fire`,
   `road_blockage`, `accident`, `crime`, `protest`, `infrastructure_outage`, `wildlife_attack`,
@@ -580,7 +586,10 @@ timing `POST` (over: only current or expected events are published), or outside 
 The item's own words are never public: not as the summary, not on the alert page.
 
 **5. Publish** – `POST /v1/incidents/{incident_id}/publish` → it appears in `/v1/alerts` as
-*"Preliminary - reported and under moderator review. Not yet verified."*
+*"Preliminary - reported and under moderator review. Not yet verified."* An incident whose
+timing is `POST` (over) cannot be published: `409 "This event is over: only current or expected
+events are published."` (30 Nov 2026). The group confirm (`/v1/review/unverified/{id}/confirm`)
+refuses `timing: "POST"` the same way, before anything is saved.
 
 **6. Verify** – `POST /v1/incidents/{incident_id}/transition`:
 ```json

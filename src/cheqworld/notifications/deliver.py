@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 
 from cheqworld.config import Settings
 from cheqworld.config_files import load_alert_rules
+from cheqworld.core.geo import coarse_point
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn
 from cheqworld.db import tables as t
@@ -66,7 +67,6 @@ async def message_for(conn: Conn, settings: Settings, row: dict,
                       district_hint: str | None = None) -> PushMessage:
     kind = row["kind"]
     if row["fast_alert_id"]:
-        from cheqworld.fast_alerts.display import coarse
         from cheqworld.fast_alerts.gate import people_count
 
         fa = (await conn.execute(select(t.fast_alerts).where(
@@ -76,7 +76,7 @@ async def message_for(conn: Conn, settings: Settings, row: dict,
                  "fast_alert_cancelled": "cancelled"}[kind]
         text = messages.parts(rules, which, hazard=fa["hazard"], place=fa["place_name"],
                               count=await people_count(conn, fa["id"]))
-        lon, lat = coarse(fa["location"])["coordinates"]
+        lon, lat = coarse_point(fa["location"])["coordinates"]
         return PushMessage(kind=kind, ref_id=fa["id"], label=SHORT_LABEL[which],
                            district=fa["district"], lat=lat, lon=lon, radius_m=fa["radius_m"],
                            url=f"/alerts/{fa['id']}", is_mock=row["is_mock"], **text)
@@ -89,7 +89,8 @@ async def message_for(conn: Conn, settings: Settings, row: dict,
         lat = lon = district = None
         if point:
             lon, lat = point["coordinates"]
-            district = await district_at(conn, lat, lon)
+            district = await district_at(conn, lat, lon)    # exact: only the name leaves
+            lon, lat = coarse_point(point)["coordinates"]   # the message: about 1 km
         return PushMessage(kind="incident", ref_id=inc["id"], title_en=row["message_title"],
                            title_hi=row["message_title"], body_en=row["message_body"],
                            body_hi=row["message_body"], label=inc["publish_label"] or "",

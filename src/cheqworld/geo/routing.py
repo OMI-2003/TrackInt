@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from cheqworld.alerts.service import active_published_incidents, displayable_feed_filter
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules
+from cheqworld.core.geo import coarse_point, point_to_polyline_m
 from cheqworld.db import Conn, repo
 from cheqworld.db import tables as t
 from cheqworld.db.types import geog_linestring
@@ -89,6 +90,11 @@ def waypoint_warnings(waypoints: list[dict]) -> list[str]:
     return warnings
 
 
+# Rounding a place to about 1 km moves it at most ~0.8 km: incidents are first looked up this
+# much wider, then checked and measured from the rounded point (see hazards_near_route).
+ROUNDING_MARGIN_M = 1_000
+
+
 async def hazards_near_route(conn: Conn, settings: Settings, rules: AlertRules,
                              coords: list[list[float]]) -> list[dict[str, Any]]:
     """Known hazards within the buffer of the route line, nearest first (PostGIS)."""
@@ -96,17 +102,24 @@ async def hazards_near_route(conn: Conn, settings: Settings, rules: AlertRules,
     buffer_m = settings.route_hazard_buffer_m
     hazards: list[dict[str, Any]] = []
 
+    # Incidents: "near the route?" and the distance both use the place rounded to about 1 km,
+    # exactly as the public sees it, so repeated route queries can never pin down a reporter's
+    # exact place (bug audit 30 Nov 2026; one rounding, in Python, for every public output).
     i = t.incidents
-    inc_dist = func.ST_Distance(i.c.location, line).label("distance_m")
-    q = (select(i.c.id, inc_dist)
+    q = (select(i.c.id)
          .where(active_published_incidents(settings), i.c.location.isnot(None),
-                func.ST_DWithin(i.c.location, line, buffer_m)))
-    dist_by_id = {r.id: float(r.distance_m) for r in await conn.execute(q)}
-    for inc in await repo.load_incidents(conn, select(i).where(i.c.id.in_(list(dist_by_id)))):
+                func.ST_DWithin(i.c.location, line, buffer_m + ROUNDING_MARGIN_M)))
+    ids = list((await conn.execute(q)).scalars())
+    for inc in await repo.load_incidents(conn, select(i).where(i.c.id.in_(ids))):
+        point = coarse_point(inc.location)
+        lon, lat = point["coordinates"]
+        distance = point_to_polyline_m(lat, lon, coords)
+        if distance > buffer_m:
+            continue
         hazards.append({"kind": "moderated_incident", "id": inc.id, "title": inc.title,
                         "label": inc.publish_label, "categories": inc.categories,
-                        "point": inc.location, "is_mock": inc.is_mock,
-                        "distance_from_route_m": round(dist_by_id[inc.id])})
+                        "point": point, "is_mock": inc.is_mock,
+                        "distance_from_route_m": round(distance)})
 
     e = t.events
     ev_dist = func.ST_Distance(e.c.location, line).label("distance_m")

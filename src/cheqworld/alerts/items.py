@@ -17,7 +17,7 @@ from cheqworld.alerts.severity import (
 )
 from cheqworld.config_files import AlertRules, Taxonomy
 from cheqworld.core.enums import AlertKind
-from cheqworld.core.geo import haversine_m
+from cheqworld.core.geo import coarse_point, haversine_m
 
 VERIFIED_STATES = ("verified", "updated", "corrected")
 
@@ -51,7 +51,8 @@ def incident_item(inc, rules: AlertRules, taxonomy: Taxonomy, lang: str | None) 
         "state": inc.state,
         "timing": inc.timing,
         "categories": inc.categories,
-        "location": inc.location,
+        # About 1 km: an incident starts at its first report's exact GPS point (audit 30 Nov).
+        "location": coarse_point(inc.location),
         "place_name": inc.place_name,
         "updated_at": inc.updated_at,
         "evidence_count": len(inc.evidence),
