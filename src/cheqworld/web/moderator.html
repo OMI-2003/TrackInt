@@ -604,11 +604,14 @@ async function openEvent(eventId) {
         el("dt", null, "Reports sent"), el("dd", null, String(p.reports_sent)),
         el("dt", null, "First report"), el("dd", null, new Date(p.first_seen_at).toLocaleString())),
         el("h2", null, "Latest reports"),
-        p.reports.map((r) => el("div", { class: "row" },
+        // Wrapped: the browser's replaceChildren does not flatten arrays (el() does).
+        el("div", null, p.reports.map((r) => el("div", { class: "row" },
           el("button", { class: "small", onclick: () => openEvent(r.event_id) }, r.title || "(no words)"),
           el("span", { class: "muted" }, (r.decision ? r.decision.replaceAll("_", " ") + (r.reject_reason ? " (" + r.reject_reason.replaceAll("_", " ") + ")" : "") : "waiting") +
-            " · " + (r.points > 0 ? "+" : "") + r.points + " pts"))));
-    }).catch(() => {});
+            " · " + (r.points > 0 ? "+" : "") + r.points + " pts")))));
+    }).catch(() => {
+      box.replaceChildren(el("h2", null, "Reporter profile"), el("div", { class: "muted" }, "Profile not available"));
+    });
   }
   if (raw.media && raw.media.length) {
     const box = el("section", { class: "card media" }, el("h2", null, "Files"));

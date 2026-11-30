@@ -79,7 +79,7 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 | GET | `/v1/events/{event_id}/reporter` | Reporter profile (moderator, 30 Nov 2026; help only): points, tag, counts and the latest 50 reports with decision and points; 404 without a reporter ID; never the ID or its hash |
 | POST | `/v1/review/tasks/{id}/release` | Release a held report: shown as UNVERIFIED (no confirmation, no push); 409 if not held |
 | POST | `/v1/review/tasks/{id}/claim` | Claim a task |
-| POST | `/v1/review/tasks/{id}/decision` | `create_incident` / `link_to_incident` / `acknowledge` / `reject` / `needs_info` (+ `timing_override`, `confirmed_categories`, `location_lat/lon`, `title`, `notes`, `stance`; Part A: `severity`, `summary`; 20 Nov: `reject_reason` = fake / abusive / outside_area / old / duplicate / other, reject only) |
+| POST | `/v1/review/tasks/{id}/decision` | `create_incident` / `link_to_incident` / `acknowledge` / `reject` / `needs_info` (+ `timing_override`, `confirmed_categories`, `location_lat/lon`, `title`, `notes`, `stance`; Part A: `severity`, `summary`; 20 Nov: `reject_reason` = fake / abusive / not_true (30 Nov: honest mistake, 0 points) / outside_area / old / duplicate / other, reject only) |
 | GET | `/v1/incidents?state=&published=` | Incidents |
 | GET | `/v1/incidents/{id}` | Incident with evidence and full state history |
 | POST | `/v1/incidents/{id}/evidence` | Link another event (`supports` / `contradicts` / `context`) |

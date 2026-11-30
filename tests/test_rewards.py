@@ -195,3 +195,42 @@ def test_demo_levels_reliable_after_three(fa):
                    confirmed_categories=["flood"])
     assert summary(fa, rids[0])["tag"] == "new"
     assert summary(fa, rids[0], demo=True)["tag"] == "reliable"
+
+
+def test_confirm_group_counts_once_per_reporter(fa):
+    """Review: the one-tap group confirm (all reports of an UNVERIFIED group at once): A's two
+    reports count once (+15 as first reporter), B's later report +10."""
+    a1 = report(fa, LANDSLIDE, reporter=A, ip="10.0.6.1")
+    a2 = report(fa, "Landslide again here, more debris on the road", lat=30.5005,
+                reporter=A, ip="10.0.6.1")
+    b = report(fa, "Landslide here too, boulders on the road", lat=30.501, reporter=B,
+               ip="10.0.6.2")
+    with TestClient(create_app(fa)) as client:
+        groups = client.get("/v1/review/unverified", headers=MOD).json()
+        [group] = [g for g in groups if g["status"] == "active"]
+        assert len(group["reports"]) == 3
+        res = client.post(f"/v1/review/unverified/{group['id']}/confirm", headers=MOD,
+                          json={"basis": "several_reports"})
+        assert res.status_code == 200, res.text
+    sa, sb = summary(fa, a2), summary(fa, b)
+    assert (sa["points"], sa["confirmed"], sa["first_reports"]) == (15, 1, 1)
+    assert (sb["points"], sb["confirmed"], sb["first_reports"]) == (10, 1, 0)
+    assert summary(fa, a1) == sa
+
+
+def test_related_bundle_counts_once(settings):
+    """Review: one decision for a bundle of 'possibly the same event' reports
+    (apply_to_related) gives the reporter +15 once (setup as test_review_queue_grouping)."""
+    first = report(settings, "Landslide blocks the road", lat=30.50, timing=None, reporter=A)
+    report(settings, "Big landslide, debris on road", lat=30.51, timing=None, reporter=A)
+    report(settings, "Landslide near the bridge", lat=30.52, timing=None, reporter=B)
+    with TestClient(create_app(settings)) as client:
+        [card] = client.get("/v1/review/tasks", headers=MOD,
+                            params={"grouped": "true"}).json()
+        assert len(card["related_task_ids"]) == 2
+        res = client.post(f"/v1/review/tasks/{card['id']}/decision", headers=MOD, json={
+            "decision": "create_incident", "title": "Landslide", "timing_override": "LIVE",
+            "confirmed_categories": ["landslide"], "apply_to_related": True})
+        assert res.status_code == 200, res.text
+    s = summary(settings, first)
+    assert (s["points"], s["confirmed"], s["first_reports"]) == (15, 1, 1)

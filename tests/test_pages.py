@@ -222,3 +222,11 @@ def test_bulk_close_confirms_exactly_what_was_counted(settings):
     form = form[:form.index("\n}\n")]
     assert "const chosen = body()" in form and "act(\"/v1/review/background/close\", chosen" in form
     assert "onchange" in form
+
+
+def test_reporter_profile_list_is_wrapped(settings):
+    """Review fix (30 Nov 2026): the browser's replaceChildren does not flatten arrays, so the
+    'Latest reports' rows must be wrapped in an element (else '[object HTMLDivElement]')."""
+    text = page(settings, "/moderator").text
+    assert 'el("div", null, p.reports.map(' in text
+    assert "Profile not available" in text

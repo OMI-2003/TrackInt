@@ -65,7 +65,8 @@ def client_ip(request: Request, settings: Settings) -> str:
 def _hash_key(settings: Settings) -> bytes:
     if settings.intake_hash_secret:
         return settings.intake_hash_secret.encode("utf-8")
-    log.warning("INTAKE_HASH_SECRET is not set: sender hashes change on every restart")
+    log.warning("INTAKE_HASH_SECRET is not set: sender hashes and reporter points reset on "
+                "every restart")
     return _FALLBACK_SECRET
 
 
