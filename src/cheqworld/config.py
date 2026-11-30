@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     # 26 Nov 2026 (Omar): `demo start` lets other computers on the same Wi-Fi reach the API
     # (frontend team, team demo). Plain http, no internet exposure. Off = this Mac only.
     demo_wifi_access: bool = False
+    # Reporter rewards (30 Nov 2026): low tag thresholds (config/alert_rules.yaml rewards.demo_tags)
+    # so a tag changes after a few decisions in a demo. Off = the real thresholds.
+    reward_demo_levels: bool = False
     max_text_chars: int = 10_000
 
     live_window_hours: float = 24

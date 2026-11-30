@@ -327,3 +327,41 @@ needs_me_now:
     waiting: {en: "Waiting over {minutes} min", hi: "{minutes} मिनट से ज़्यादा से इंतज़ार"}
     sender_fake: {en: "Sender had {count} fake or abusive report(s)", hi: "भेजने वाले की {count} झूठी या अपमानजनक सूचना"}
     held: {en: "Held by the report filter (not public)", hi: "फ़िल्टर ने रोका (सार्वजनिक नहीं)"}
+
+# Reporter rewards (Omar 30 Nov 2026; design docs/superpowers/specs/2026-11-30-reporter-rewards-design.md).
+# HINTS ONLY: points and tags never verify, publish, hide or refuse anything, and the public never
+# sees them. Points come only from moderator decisions and are worked out from them every time
+# (a reopened or changed decision changes the points). Several reports by one person about the
+# same incident count once. Omar checks the Hindi texts.
+rewards:
+  points:
+    confirmed: 10           # per incident the reporter's report supports (not retracted)
+    first_reporter: 5       # the first community report of that incident
+    proof: 2                # a photo or voice report among the reporter's reports of it
+    rejected: {fake: -15, abusive: -15}   # every other reason (not_true, outside_area, ...) = 0
+  proof_report_types: [photo, voice]
+  profile_reports: 50       # latest reports listed in the profile
+  # Tags, checked in this order: watch, new, trusted, reliable (none matches = no tag).
+  # "correct" = confirmed incidents / (confirmed incidents + fake + abusive) in %.
+  tags:
+    watch: {recent_days: 30, below_correct_pct: 50}   # fake/abusive decided in the last 30 days, or < 50 %
+    new: {below_decided: 5}
+    trusted: {min_confirmed: 50, min_correct_pct: 90, min_hazards: 3, min_active_days: 30}
+    reliable: {min_confirmed: 10, min_correct_pct: 80}
+  # REWARD_DEMO_LEVELS=true (demo only): low thresholds, so a tag can change live.
+  demo_tags:
+    watch: {recent_days: 30, below_correct_pct: 50}
+    new: {below_decided: 1}
+    trusted: {min_confirmed: 5, min_correct_pct: 90, min_hazards: 2, min_active_days: 0}
+    reliable: {min_confirmed: 3, min_correct_pct: 80}
+  texts:
+    tags:
+      new: {en: "New reporter", hi: "नया रिपोर्टर"}
+      reliable: {en: "Reliable reporter", hi: "भरोसेमंद रिपोर्टर"}
+      trusted: {en: "Trusted reporter", hi: "विश्वसनीय रिपोर्टर"}
+      watch: {en: "Check carefully (Watch)", hi: "ध्यान से जाँचें (निगरानी)"}
+      none: {en: "Reporter", hi: "रिपोर्टर"}
+    chip: {en: "{tag} · {points} pts · {correct} of {judged} correct",
+           hi: "{tag} · {points} अंक · {judged} में से {correct} सही"}
+    chip_undecided: {en: "{tag} · {points} pts · nothing decided yet",
+                     hi: "{tag} · {points} अंक · अभी कोई फ़ैसला नहीं"}
