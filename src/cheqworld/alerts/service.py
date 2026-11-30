@@ -20,6 +20,9 @@ from cheqworld.db.types import geog_point
 from cheqworld.fast_alerts.display import feed_items as fast_alert_feed_items
 from cheqworld.sources.service import source_statuses
 
+# CLAUDE.md hard rule 2: only present (LIVE) and expected (PRE) events are ever public.
+PUBLIC_TIMINGS = (EventTiming.PRE.value, EventTiming.LIVE.value)
+
 
 def displayable_feed_filter(settings: Settings, rules: AlertRules):
     """SQL condition (events JOIN raw_items) for feed events shown without moderator review.
@@ -42,7 +45,7 @@ def displayable_feed_filter(settings: Settings, rules: AlertRules):
         r.c.source_type.in_([rule["source_type"] for rule in rules.auto_display]),
         e.c.review_required.is_(False),
         e.c.location_quality != "outside_coverage",  # outside Uttarakhand: never shown
-        e.c.timing_classification.in_([EventTiming.PRE.value, EventTiming.LIVE.value]),
+        e.c.timing_classification.in_(PUBLIC_TIMINGS),
         or_(and_(~is_cap, e.c.duplicate_of.is_(None)), current_cap),
         permission,
         or_(r.c.expires_at > now,
@@ -151,9 +154,12 @@ async def warnings_covering(conn: Conn, lat: float, lon: float) -> list[str]:
 
 
 def active_published_incidents(settings: Settings):
+    """Incidents the public may see: published, active, and present or expected - a past
+    event (timing POST) is never public, even if it was published before (bug audit 30 Nov
+    2026). Used by the feed, the alert page and route hazards."""
     i = t.incidents
     return and_(i.c.published.is_(True), i.c.state.in_([s.value for s in ACTIVE_STATES]),
-                mock_clause(i.c.is_mock, settings.mock_mode))
+                i.c.timing.in_(PUBLIC_TIMINGS), mock_clause(i.c.is_mock, settings.mock_mode))
 
 
 async def current_alerts(

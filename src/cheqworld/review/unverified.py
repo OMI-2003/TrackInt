@@ -88,6 +88,8 @@ async def confirm_group(conn: Conn, rules: AlertRules, group_id: str, actor: Act
                         timing: EventTiming | None) -> dict[str, Any]:
     if basis not in BASIS:
         raise Conflict(f"Unknown basis '{basis}'.")
+    if timing == EventTiming.POST:      # hard rule 2: checked before anything is written
+        raise Conflict(service.PAST_EVENT_CHOOSE)
     group = await _lock_group(conn, group_id)
     if group["status"] in ("confirmed", "cancelled"):
         raise Conflict(f"This group is already {group['status']}.")
@@ -161,8 +163,7 @@ async def confirm_task(conn: Conn, rules: AlertRules, task_id: str, actor: Actor
     if event.location.quality == "outside_coverage":
         raise Conflict("This item is outside Uttarakhand; it is not published.")
     if (timing or event.timing.classification) == EventTiming.POST:
-        raise Conflict("This event is over: only current or expected events are published. "
-                       "Choose 'Happening now' or 'Expected' if it is not over.")
+        raise Conflict(service.PAST_EVENT_CHOOSE)
     fa, fe = t.fast_alerts, t.fast_alert_events
     in_group = (await conn.execute(select(fa.c.id).join(fe, fe.c.fast_alert_id == fa.c.id).where(
         fe.c.event_id == event.id, fa.c.status.not_in(("confirmed", "cancelled"))).limit(1))

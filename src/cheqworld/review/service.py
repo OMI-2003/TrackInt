@@ -58,6 +58,9 @@ class Conflict(ValueError):
 
 
 EVIDENCE_UNIQUE = "uq_incident_evidence_incident_id_event_id"
+# CLAUDE.md hard rule 2: a past event (timing POST) is never published.
+PAST_EVENT = "This event is over: only current or expected events are published."
+PAST_EVENT_CHOOSE = PAST_EVENT + " Choose 'Happening now' or 'Expected' if it is not over."
 
 
 def is_unique_violation(exc: IntegrityError, constraint: str) -> bool:
@@ -399,6 +402,8 @@ async def publish(conn: Conn, rules: AlertRules, incident_id: str, actor: Actor)
     incident = await get_incident(conn, incident_id, lock=True)
     if incident.state not in ACTIVE_STATES:
         raise Conflict(f"Only active incidents can be published (state is '{incident.state}').")
+    if incident.timing == EventTiming.POST:
+        raise Conflict(PAST_EVENT)
     now = utcnow()
     label = rules.publish_labels.get(str(incident.state))
     await repo.update_incident(conn, incident_id, published=True, publish_label=label,

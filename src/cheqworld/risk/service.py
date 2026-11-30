@@ -24,6 +24,7 @@ from typing import Any
 
 from sqlalchemy import and_, func, or_, select
 
+from cheqworld.alerts.service import PUBLIC_TIMINGS
 from cheqworld.auth import SYSTEM_ACTOR
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, SourceConfig
@@ -122,6 +123,7 @@ async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
         .join(b, and_(b.c.admin_level == 5, b.c.state_name == STATE,
                       func.ST_Covers(b.c.area, i.c.location)))
         .where(i.c.published.is_(True), i.c.updated_at >= since,
+               i.c.timing.in_(PUBLIC_TIMINGS),       # never a past event (audit 30 Nov 2026)
                i.c.state.in_([s for s in (*VERIFIED_STATES, LifecycleState.PRELIMINARY.value)]),
                mock_clause(i.c.is_mock, settings.mock_mode)))
     serious = set(cfg["serious_categories"])
