@@ -102,6 +102,7 @@ dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; overflow-wrap: anywhere;
     <div class="row">
       <a href="/demo" target="_blank" rel="noopener">Demo</a>
       <a href="/monitor" target="_blank" rel="noopener" id="monitorLink" hidden>Health</a>
+      <button class="small" id="refreshBtn" hidden>Refresh</button>
       <button class="small" id="logoutBtn" hidden>Log out</button>
     </div>
   </header>
@@ -171,6 +172,7 @@ function toast(text, kind) {
 let token = null;          // kept in memory only: never stored, never in the address bar
 let me = null;
 let timer = null;
+const POLL_MS = 5000;      // bug audit 30 Nov 2026: new reports show within ~5 s (was 15 s)
 
 async function api(path, opts) {
   opts = opts || {};
@@ -213,9 +215,10 @@ $("loginForm").addEventListener("submit", async (ev) => {
     $("password").value = "";
     $("who").textContent = me.display_name + " (" + me.role + ")";
     $("loginBox").hidden = true; $("app").hidden = false; $("logoutBtn").hidden = false;
+    $("refreshBtn").hidden = false;
     $("monitorLink").hidden = me.role !== "admin";
     await refresh();
-    timer = setInterval(refresh, 15000);
+    timer = setInterval(refresh, POLL_MS);
   } catch (e) {
     toast("Cannot reach the server.", "crit");
   } finally { $("loginBtn").disabled = false; }
@@ -226,10 +229,15 @@ function logout(expired) {
   token = null; me = null; clearInterval(timer);
   if (old && !expired) fetch("/v1/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + old } }).catch(() => {});
   $("app").hidden = true; $("detail").hidden = true; $("loginBox").hidden = false; $("logoutBtn").hidden = true;
+  $("refreshBtn").hidden = true;
   $("monitorLink").hidden = true; $("who").textContent = "Not logged in";
   if (expired) toast("Your login ended. Please log in again.", "crit");
 }
 $("logoutBtn").addEventListener("click", () => logout(false));
+// Bug audit 30 Nov 2026: never a browser refresh (it would end the login). The Refresh button
+// fetches and draws at once (it closes an open form); coming back to this tab fetches at once.
+$("refreshBtn").addEventListener("click", () => refresh(true));
+document.addEventListener("visibilitychange", () => { if (!document.hidden && token) refresh(); });
 
 // ------------------------------------------------------------------------ words for codes
 const REASONS = {
@@ -293,10 +301,20 @@ const HELP = {
   background: "News and satellite items; closed automatically after 48 h (kept, reopenable).",
   confirmed: "Alerts you confirmed: add public updates (e.g. road open again).",
 };
-// True while the moderator is filling in a form: the 15 s refresh must not wipe it.
+// True while a form is open in the list: the regular refresh must not wipe it. A focused button
+// alone never pauses the list (bug audit 30 Nov 2026: a clicked button kept focus and the list
+// stopped updating for good). Every form has Cancel, which draws the newest list at once.
 function formOpen() {
-  const list = $("list");
-  return !!list.querySelector("form") || list.contains(document.activeElement);
+  return !!$("list").querySelector("form");
+}
+function cancelForm(button) {
+  const form = button.closest("form");
+  if (form) form.remove();
+  render();
+}
+function cancelButton() {
+  return el("button", { class: "small", type: "button",
+    onclick: (ev) => cancelForm(ev.currentTarget || ev.target) }, "Cancel");
 }
 
 async function refresh(force) {
@@ -318,8 +336,10 @@ async function refresh(force) {
     confirmed.sort((a, b) => new Date(b.last_report_at || b.created_at) - new Date(a.last_report_at || a.created_at));
     data = { now, alerts: groups, held, flagged, other: rest.filter((t) => !inGroup.has(t.event_id)), background, confirmed };
     for (const k of Object.keys(data)) $("c-" + k).textContent = data[k].length;
-    $("updated").textContent = "Updated " + new Date().toLocaleTimeString();
-    if (!force && formOpen()) return;
+    const paused = !force && formOpen();
+    $("updated").textContent = "Updated " + new Date().toLocaleTimeString() +
+      (paused ? " · list paused while a form is open (Cancel shows new items)" : "");
+    if (paused) return;
     render();
   } catch (e) { /* the api() helper already told the user */ }
 }
@@ -372,7 +392,7 @@ function bulkCloseForm() {
           : el("div", { class: "muted" }, "Nothing that old."));
       } catch (e) { /* already shown */ }
     } }, "Count");
-    box.replaceChildren(el("div", { class: "muted" }, "Close:"), kindRow, hourRow, el("div", { class: "row" }, count), answer);
+    box.replaceChildren(el("div", { class: "muted" }, "Close:"), kindRow, hourRow, el("div", { class: "row" }, count, cancelButton()), answer);
   }).catch(() => {});
   return box;
 }
@@ -443,7 +463,7 @@ function confirmForm(g) {
     el("div", { class: "muted" }, "Why are you sure?"),
     el("div", { class: "chips" }, BASIS.map(([v, t]) => el("label", null, el("input", { type: "radio", name, value: v }), t))),
     el("label", null, "Severity", sevSel), note,
-    el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Confirm and publish")));
+    el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Confirm and publish"), cancelButton()));
 }
 
 function rejectGroupForm(g) {
@@ -455,7 +475,7 @@ function rejectGroupForm(g) {
       act("/v1/review/unverified/" + g.id + "/reject", { reason: reason.value, reject_reason: sel.value || null },
           "Rejected: removed from the map");
     } }, reason, el("label", null, "Reason for every report (only Fake and Abusive cost points)", sel),
-    el("div", { class: "row" }, el("button", { class: "danger", type: "submit" }, "Reject every report")));
+    el("div", { class: "row" }, el("button", { class: "danger", type: "submit" }, "Reject every report"), cancelButton()));
 }
 
 function updateForm(incidentId) {
@@ -464,7 +484,7 @@ function updateForm(incidentId) {
   return el("form", { class: "form", onsubmit: (ev) => {
       ev.preventDefault();
       act("/v1/incidents/" + incidentId + "/updates", { text: text.value, text_hi: textHi.value || null }, "Update published");
-    } }, text, textHi, el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Publish update")));
+    } }, text, textHi, el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Publish update"), cancelButton()));
 }
 
 async function act(path, json, done) {
@@ -519,7 +539,7 @@ function rejectTaskForm(t) {
       ev.preventDefault();
       decide(t, { decision: "reject", reject_reason: sel.value, notes: notes.value || null }, "Rejected");
     } }, el("label", null, "Reason (only Fake and Abusive count against the sender and cost points)", sel), notes,
-    el("div", { class: "row" }, el("button", { class: "danger", type: "submit" }, "Reject")));
+    el("div", { class: "row" }, el("button", { class: "danger", type: "submit" }, "Reject"), cancelButton()));
 }
 
 function confirmTaskForm(t) {
@@ -552,7 +572,7 @@ function confirmTaskForm(t) {
     el("div", { class: "muted" }, "Why are you sure?"),
     el("div", { class: "chips" }, BASIS.map(([v, l]) => el("label", null, el("input", { type: "radio", name, value: v }), l))),
     title, summary, el("label", null, "Severity", sevSel), el("label", null, "Timing", timingSel), note,
-    el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Confirm and publish")));
+    el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Confirm and publish"), cancelButton()));
 }
 
 // ---------------------------------------------------------------------------- detail screen

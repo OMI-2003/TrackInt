@@ -113,9 +113,11 @@ def test_map_tiles_get_a_referrer(settings):
 
 
 def test_refresh_never_wipes_an_open_form(settings):
-    """Review I5: the 15 s refresh waits while the moderator is filling in a form."""
+    """Review I5: the regular refresh waits while a form is open (behaviour of formOpen and
+    Cancel: tests/test_moderator_page_js.py, bug audit 30 Nov 2026)."""
     text = page(settings, "/moderator").text
-    assert "if (!force && formOpen()) return" in text and "refresh(true)" in text
+    assert "const paused = !force && formOpen();" in text and "if (paused) return;" in text
+    assert "refresh(true)" in text
 
 
 def test_decisions_do_not_leave_tasks_claimed(settings):
