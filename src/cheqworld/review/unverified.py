@@ -78,7 +78,8 @@ async def _active_incident(conn: Conn, members: list[dict]) -> str | None:
         return None
     i = t.incidents
     return (await conn.execute(select(i.c.id).where(
-        i.c.id.in_(ids), i.c.state.in_([s.value for s in ACTIVE_STATES])).limit(1))
+        i.c.id.in_(ids), i.c.state.in_([s.value for s in ACTIVE_STATES]),
+        i.c.timing != EventTiming.POST.value).limit(1))   # a past one is never published
     ).scalar_one_or_none()
 
 

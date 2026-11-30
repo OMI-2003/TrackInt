@@ -69,13 +69,14 @@ async def on_incident_closed(conn: Conn, rules: AlertRules, incident_id: str,
 async def _cancel_if_finished(conn: Conn, rules: AlertRules, alert_id: str,
                               actor: Actor) -> bool:
     """Cancel when no report of the alert waits for review and none belongs to an incident
-    that is still active (an active incident can still be published -> CONFIRMED)."""
+    that can still be published -> CONFIRMED (active, and not a past event)."""
     fe, rt, ev, i = t.fast_alert_events, t.review_tasks, t.incident_evidence, t.incidents
     members = select(fe.c.event_id).where(fe.c.fast_alert_id == alert_id)
     still_open = (await conn.execute(select(
         exists().where(rt.c.event_id.in_(members), rt.c.status.in_(OPEN_TASK))
         | exists().where(ev.c.event_id.in_(members), ev.c.incident_id == i.c.id,
-                         i.c.state.in_([s.value for s in ACTIVE_STATES]))))).scalar_one()
+                         i.c.state.in_([s.value for s in ACTIVE_STATES]),
+                         i.c.timing != EventTiming.POST.value)))).scalar_one()
     if still_open:
         return False
     await _resolve(conn, rules, alert_id, "cancelled", actor)

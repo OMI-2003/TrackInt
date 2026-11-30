@@ -227,6 +227,7 @@ $("loginForm").addEventListener("submit", async (ev) => {
 function logout(expired) {
   const old = token;
   token = null; me = null; clearInterval(timer);
+  refreshSeq += 1; polling = false; drawn = { key: "", at: 0 };   // drop any answer still coming
   if (old && !expired) fetch("/v1/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + old } }).catch(() => {});
   $("app").hidden = true; $("detail").hidden = true; $("loginBox").hidden = false; $("logoutBtn").hidden = true;
   $("refreshBtn").hidden = true;
@@ -303,12 +304,16 @@ let data = { now: [], alerts: [], held: [], flagged: [], other: [], background: 
 // when that changed, or once a minute for the waiting times. Drawing every 5 s dropped keyboard
 // focus, text selection and tooltips. A click on a button just after the list changed is
 // stopped: it was aimed at the old list (a one-tap button could hit the card that slid there).
+// One regular refresh at a time, but one that has not answered after 20 s (e.g. the Wi-Fi
+// dropped) never blocks the next. Times use performance.now(): a clock change cannot stop them.
 const LABEL_MS = 60000;
 const CLICK_GUARD_MS = 800;
+const POLL_STUCK_MS = 20000;
 let drawn = { key: "", at: 0 };
 let changedAt = 0;
 let refreshSeq = 0;
 let polling = false;
+let pollStarted = 0;
 const eventCache = new Map();
 const HELP = {
   now: "Most urgent first, from every tab except Background. The reasons and points only help you choose: you still decide.",
@@ -334,14 +339,15 @@ function cancelButton() {
   return el("button", { class: "small", type: "button",
     onclick: (ev) => cancelForm(ev.currentTarget || ev.target) }, "Cancel");
 }
-// The current tab's items (group cards also show the Flagged tab's chips), without the waiting
-// minutes, which change every minute by themselves.
+// The current tab's items (group cards also show the reasons of flagged reports), without the
+// waiting minutes, which change every minute by themselves.
 function shownKey() {
-  const shown = tab === "now" || tab === "alerts" || tab === "confirmed" ? [data[tab], data.flagged] : [data[tab]];
+  const flags = data.flagged.map((t) => [t.event_id, t.reasons]);
+  const shown = tab === "now" || tab === "alerts" || tab === "confirmed" ? [data[tab], flags] : [data[tab]];
   return tab + JSON.stringify(shown, (k, v) => (k === "waiting_minutes" ? undefined : v));
 }
 function guardClick(ev) {
-  if (Date.now() - changedAt >= CLICK_GUARD_MS || !ev.target.closest("button")) return;
+  if (performance.now() - changedAt >= CLICK_GUARD_MS || !ev.target.closest("button")) return;
   ev.stopPropagation(); ev.preventDefault();
   toast("The list just changed. Check the card and click again.");
 }
@@ -349,11 +355,11 @@ $("list").addEventListener("click", guardClick, true);
 
 async function refresh(force) {
   if (!token) return;
-  // One regular refresh at a time and none while this tab is hidden; a newer refresh's answer
-  // always wins over an older one (review fixes 30 Nov 2026).
-  if (!force && (polling || document.hidden)) return;
+  // One regular refresh at a time (unless it is stuck); a newer refresh's answer always wins
+  // over an older one. A hidden or covered window keeps refreshing: it may be shared on screen.
+  if (!force && polling && performance.now() - pollStarted < POLL_STUCK_MS) return;
   const seq = ++refreshSeq;
-  polling = true;
+  polling = true; pollStarted = performance.now();
   try {
     const [now, groups, held, flagged, rest, background, confirmed] = await Promise.all([
       tab === "now" ? api("/v1/review/now") : Promise.resolve(data.now),   // only while open
@@ -377,8 +383,8 @@ async function refresh(force) {
       (paused ? " · list paused while a form is open (Cancel shows new items)" : "");
     if (paused) return;
     const key = shownKey();
-    if (!force && key === drawn.key && Date.now() - drawn.at < LABEL_MS) return;   // nothing new
-    if (key !== drawn.key) changedAt = Date.now();
+    if (!force && key === drawn.key && performance.now() - drawn.at < LABEL_MS) return;   // nothing new
+    if (key !== drawn.key) changedAt = performance.now();
     render();
   } catch (e) { /* the api() helper already told the user */ }
   finally { if (seq === refreshSeq) polling = false; }
@@ -392,7 +398,7 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
 }));
 
 function render() {
-  drawn = { key: shownKey(), at: Date.now() };
+  drawn = { key: shownKey(), at: performance.now() };
   $("tabHelp").textContent = HELP[tab];
   const list = $("list");
   const items = data[tab];

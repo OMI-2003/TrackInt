@@ -95,8 +95,10 @@ function eventOf() {
 # For refresh(): the page's real refresh() and render() with a fake API and clock; the cards
 # are stand-ins and `draws` counts how often the list is drawn.
 REFRESH_STUBS = """
-let token = "t", draws = 0, calls = 0, gate = null, clock = 1000000;
-Date.now = () => clock;
+let token = "t", me = null, timer = null, draws = 0, calls = 0, gate = null, clock = 1000000;
+const performance = { now: () => clock };
+function fetch() { return Promise.resolve({}); }
+function clearInterval() {}
 const drawList = list.replaceChildren.bind(list);
 list.replaceChildren = (...kids) => { draws += 1; drawList(...kids); };
 function nowCard() { return new FakeEl("article"); }
@@ -104,6 +106,7 @@ function groupCard() { return new FakeEl("article"); }
 function taskCard() { return new FakeEl("article"); }
 function bulkCloseBox() { return new FakeEl("section"); }
 const U = "/v1/review/unverified";
+const F = "/v1/review/tasks?flagged=only&held=exclude&limit=200";
 const responses = {};
 function group(id, waiting) {
   return { id, status: "active", severity: "high", pushed: false, reports: [],
@@ -120,9 +123,9 @@ function api(path) {
 
 def refresh_harness() -> str:
     return FAKE_DOM + REFRESH_STUBS + page_code(
-        "el", "LEVELS", "HELP", "LABEL_MS", "CLICK_GUARD_MS", "tab", "data", "drawn",
-        "changedAt", "refreshSeq", "polling", "formOpen", "shownKey", "render", "refresh",
-        "guardClick")
+        "el", "LEVELS", "HELP", "LABEL_MS", "CLICK_GUARD_MS", "POLL_STUCK_MS", "tab", "data",
+        "drawn", "changedAt", "refreshSeq", "polling", "pollStarted", "formOpen", "shownKey",
+        "render", "refresh", "guardClick", "logout")
 
 
 def run_js(code: str, tmp_path: Path) -> str:
@@ -202,6 +205,8 @@ let bulkOptions = null;
 const slot = new FakeEl("div"); list.append(slot);
 const form = bulkCloseForm(); slot.append(form);
 Promise.resolve().then(() => Promise.resolve()).then(() => {
+  check(form.find((n) => n.tag === "button" && n.textContent === "Count") !== null,
+        "the choices loaded");
   const cancel = form.find((n) => n.tag === "button" && n.textContent === "Cancel");
   check(cancel !== null, "the close-old-items form has a Cancel button");
   cancel.on.click({ target: cancel, preventDefault() {} });
@@ -327,9 +332,7 @@ responses[U] = [group("old")];
   open(); await slow;                              // the older answer arrives last
   check(data.alerts[0].id === "new", "an older answer never replaces a newer one");
   document.hidden = true; const n = calls; await refresh();
-  check(calls === n, "no regular refresh while the tab is hidden");
-  document.hidden = false; await refresh();
-  check(calls > n, "refreshes again once the tab is shown");
+  check(calls > n, "a hidden or covered window keeps refreshing (it may be shared on screen)");
   say("PASS");
 })().catch((e) => say(String(e)));
 """
@@ -369,6 +372,74 @@ check(calls.length === 1, "still hidden: nothing");
 document.hidden = false; token = null; tabShown();
 check(calls.length === 1, "logged out: nothing");
 say("PASS");
+"""
+    out = run_js(js, tmp_path)
+    assert "PASS" in out, out
+
+
+def test_a_hung_refresh_never_freezes_the_list(tmp_path):
+    """2nd review 30 Nov (Important): one request that never answers (e.g. the Wi-Fi dropped)
+    blocked every later tick: the list froze until Refresh was pressed."""
+    js = refresh_harness() + """
+tab = "alerts";
+responses[U] = [group("old")];
+(async () => {
+  gate = new Promise(() => {});                    // this answer never comes
+  refresh();
+  const asked = calls;
+  clock += 5000; await refresh();
+  check(calls === asked, "while a refresh is running, the next tick waits");
+  gate = null; responses[U] = [group("new")];
+  clock += 16000; await refresh();                 // more than 20 s after the stuck one began
+  check(calls === 2 * asked && data.alerts[0].id === "new", "after 20 s the next tick fetches");
+  clock += 5000; await refresh();
+  check(calls === 3 * asked, "and the ticks after it keep working");
+  say("PASS");
+})().catch((e) => say(String(e)));
+"""
+    out = run_js(js, tmp_path)
+    assert "PASS" in out, out
+
+
+def test_logging_in_again_is_never_blocked_by_an_old_refresh(tmp_path):
+    js = refresh_harness() + """
+tab = "alerts";
+responses[U] = [group("g1")];
+(async () => {
+  await refresh();
+  const before = draws;
+  gate = new Promise(() => {});
+  refresh();                                       // hangs, then the moderator logs out
+  logout(false);
+  token = "t2"; gate = null;
+  await refresh();                                 // the first refresh after logging in again
+  check(draws === before + 1, "after logging in again the list is fetched and drawn");
+  say("PASS");
+})().catch((e) => say(String(e)));
+"""
+    out = run_js(js, tmp_path)
+    assert "PASS" in out, out
+
+
+def test_flagged_details_that_no_card_shows_do_not_redraw(tmp_path):
+    """2nd review 30 Nov: group cards show only the flagged reports' reasons; their waiting
+    colour or hints changing must not redraw the Alerts tab (and stop clicks)."""
+    js = refresh_harness() + """
+tab = "alerts";
+responses[U] = [group("g1")];
+responses[F] = [{ id: "t9", event_id: "e9", reasons: ["flag_chain"], waiting_level: "ok",
+                  hints: [] }];
+(async () => {
+  await refresh();
+  const before = draws;
+  responses[F][0].waiting_level = "amber"; responses[F][0].hints = [{ code: "news" }];
+  clock += 5000; await refresh();
+  check(draws === before, "a flagged report's waiting colour or hints alone: no redraw");
+  responses[F][0].reasons = ["flag_chain", "flag_sensitive"];
+  clock += 5000; await refresh();
+  check(draws === before + 1, "its Please-check reasons changed: drawn again");
+  say("PASS");
+})().catch((e) => say(String(e)));
 """
     out = run_js(js, tmp_path)
     assert "PASS" in out, out

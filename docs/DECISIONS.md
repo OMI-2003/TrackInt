@@ -434,10 +434,13 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
 - Review fixes (same day): the moderator list is drawn again only when something on it changed
   (or once a minute for the waiting times), so focus, selected text and tooltips stay; a click on
   a button within 0.8 s after the list changed is stopped with a note (it was aimed at the old
-  list); one regular refresh at a time, none while the tab is hidden, and an older answer never
-  replaces a newer list; Cancel keeps other open forms; Refresh asks before closing a form.
-  No push about a past event, even one published before the POST check (state changes,
-  CONFIRMED follow-ups); confirm refuses a linked incident that is over (409).
+  list); one regular refresh at a time (one that has not answered after 20 s never blocks the
+  next; logging out drops it), a newer answer always wins, and a hidden or covered window keeps
+  refreshing (it may be shared on screen); Cancel keeps other open forms; Refresh asks before
+  closing a form. No push about a past event, even one published before the POST check (state
+  changes, CONFIRMED follow-ups). Every UNVERIFIED alert still ends CONFIRMED or CANCELLED
+  (17 Nov rule): a report linked to a past event ends its alert CANCELLED once nothing else of
+  it is open, and a group confirm never reuses a past incident (the open reports make a new one).
 
 ## Open items (need a decision or approval)
 

@@ -118,6 +118,8 @@ def test_refresh_never_wipes_an_open_form(settings):
     text = page(settings, "/moderator").text
     assert "const paused = !force && formOpen();" in text and "if (paused) return;" in text
     assert "refresh(true)" in text
+    # review 30 Nov: a click aimed at the old list is stopped (tests/test_moderator_page_js.py)
+    assert '$("list").addEventListener("click", guardClick, true);' in text
 
 
 def test_decisions_do_not_leave_tasks_claimed(settings):

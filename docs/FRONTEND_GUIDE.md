@@ -589,7 +589,9 @@ The item's own words are never public: not as the summary, not on the alert page
 *"Preliminary - reported and under moderator review. Not yet verified."* An incident whose
 timing is `POST` (over) cannot be published: `409 "This event is over: only current or expected
 events are published."` (30 Nov 2026). The group confirm (`/v1/review/unverified/{id}/confirm`)
-refuses `timing: "POST"` the same way, before anything is saved.
+refuses `timing: "POST"` the same way, before anything is saved. It never reuses an incident
+that is over: the group's open reports make a new one. A report linked to a past event ends its
+UNVERIFIED alert (CANCELLED, as after a reject) once none of the alert's other reports is open.
 
 **6. Verify** – `POST /v1/incidents/{incident_id}/transition`:
 ```json

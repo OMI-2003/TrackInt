@@ -62,14 +62,34 @@ one-tap button (Release, Show text, Acknowledge) was clicked. Fixed, with the sm
 - A click on a button within 0.8 s after the list changed is stopped with the note "The list
   just changed. Check the card and click again." (Claude's call: this guards one-tap buttons
   without pausing the list, so the list never freezes again.)
-- One regular refresh at a time, none while the tab is hidden, and a newer refresh's answer
-  always wins (a refresh started before a decision can no longer show the decided card again).
+- One regular refresh at a time and a newer refresh's answer always wins (a refresh started
+  before a decision can no longer show the decided card again).
 - Cancel keeps other open forms (only the last Cancel draws the list); the Refresh button asks
   before it closes an open form; the "Close old items" form has Cancel while loading and when
   its choices fail to load.
 - No push about a past event, even one published before the POST check: state-change messages
-  and CONFIRMED follow-ups stay silent for timing POST, and confirm refuses to reuse a linked
-  incident that is over (409). Omar's demo database has no such incident (checked).
+  and CONFIRMED follow-ups stay silent for timing POST. Omar's demo database has no such
+  incident (checked).
 - `PUBLIC_TIMINGS` moved next to `ACTIVE_STATES` in `core/enums.py`.
 - Page script tests run in JavaScriptCore on a Mac or in Node.js elsewhere (skipped without
   either; noted in TEAMMATE_SETUP).
+
+## Second review (30 Nov 2026)
+No critical issue; one important one, fixed test-first with the small ones:
+- **A hung request froze the list again.** The "one refresh at a time" rule had no time limit, so
+  one request that never answered (e.g. the Wi-Fi dropped) stopped every later tick until
+  Refresh was pressed, even after logging in again. Now a refresh that has not answered after
+  20 s never blocks the next one, and logging out drops any answer still coming.
+- A hidden or covered window keeps refreshing (the rule "none while hidden" is gone): browsers
+  can call a covered window hidden, and a moderator window shared on screen must stay live.
+- The list key holds only what group cards show of flagged reports (their reasons), so a flagged
+  report's waiting colour or hints alone no longer redraw the Alerts list.
+- The page's timers use `performance.now()`, so a clock change cannot keep buttons blocked.
+- Every UNVERIFIED alert still ends CONFIRMED or CANCELLED (Omar, 17 Nov). A past event can
+  never be CONFIRMED, so a report linked to one ends its alert CANCELLED (as after a reject,
+  with the CANCELLED push only if the alert was pushed) once none of its other reports is open
+  or in an incident that can still be published. A group confirm never reuses a past incident:
+  the open reports make a new, current one. (Before, such a group stayed UNVERIFIED and could
+  not be cleared; it needs the API or old data, since the page never makes a past incident.)
+- Known limitation (unchanged from before the branch): a one-tap action or a tab switch draws
+  the list again and closes any other open form. Cancel and Refresh now keep or ask first.

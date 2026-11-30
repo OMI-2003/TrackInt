@@ -219,7 +219,11 @@ async def decide(
                             location_quality="approximate")
     await conn.execute(update(t.events).where(t.events.c.id == event.id).values(**event_update))
 
-    if decision in (ReviewDecision.REJECT, ReviewDecision.ACKNOWLEDGE):
+    if decision in (ReviewDecision.REJECT, ReviewDecision.ACKNOWLEDGE) or (
+            decision == ReviewDecision.LINK_TO_INCIDENT
+            and (await get_incident(conn, incident_id)).timing == EventTiming.POST):
+        # A report linked to a past event can never be CONFIRMED (hard rule 2), so its
+        # UNVERIFIED alert ends like after a reject (2nd review 30 Nov 2026).
         await on_event_closed(conn, rules, event.id, actor)  # may send CANCELLED
 
     if decision != ReviewDecision.NEEDS_INFO:
