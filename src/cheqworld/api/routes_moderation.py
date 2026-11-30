@@ -204,6 +204,9 @@ async def claim(task_id: str, engine: DB, actor: Actor = ModeratorActor):
         raise _http(exc) from exc
 
 
+# Why a report was rejected. not_true = "Not true (honest mistake)" (Omar 30 Nov 2026).
+RejectReason = Literal["fake", "abusive", "not_true", "outside_area", "old", "duplicate", "other"]
+
 class DecisionIn(BaseModel):
     decision: ReviewDecision
     notes: str | None = Field(None, max_length=2000)
@@ -221,9 +224,10 @@ class DecisionIn(BaseModel):
         None, description="create_incident: severity (default: the rules' suggestion)")
     summary: str | None = Field(None, max_length=2000,
                                 description="create_incident: public description")
-    reject_reason: Literal["fake", "abusive", "outside_area", "old", "duplicate", "other"] | \
-        None = Field(None, description="reject only: why. Only 'fake' and 'abusive' count toward "
-                     "holding the sender's next reports (2 in 30 days)")
+    reject_reason: RejectReason | None = Field(
+        None, description="reject only: why. Only 'fake' and 'abusive' count toward holding the "
+        "sender's next reports (2 in 30 days) and cost reward points (-15); 'not_true' = an "
+        "honest mistake (0 points)")
 
     @model_validator(mode="after")
     def _reason_only_with_reject(self):

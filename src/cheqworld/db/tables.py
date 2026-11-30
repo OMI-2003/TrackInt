@@ -34,7 +34,8 @@ metadata = MetaData(naming_convention={
     "pk": "pk_%(table_name)s",
 })
 
-REJECT_REASONS = "('fake','abusive','outside_area','old','duplicate','other')"
+# not_true = "Not true (honest mistake)", added 30 Nov 2026: costs no reward points.
+REJECT_REASONS = "('fake','abusive','not_true','outside_area','old','duplicate','other')"
 TIMING = "('PRE','LIVE','POST','UNCLEAR')"
 BORDER_CHECKS = "('unchecked','inside','outside','near_border')"
 SEVERITIES = "('low','moderate','high','critical')"
@@ -592,6 +593,28 @@ report_senders = Table(
 )
 Index("ix_report_senders_sender_hash_received_at", report_senders.c.sender_hash,
       report_senders.c.received_at)
+
+# Reporter rewards (Omar 30 Nov 2026): a profile without login. Only a keyed hash of the random
+# reporter ID the app sends (X-Reporter-Id) is stored, long-term; account_id is for a later
+# login. Points are worked out from the moderator's decisions (review/rewards.py).
+reporters = Table(
+    "reporters", metadata,
+    Column("reporter_hash", Text, primary_key=True),
+    ts("first_seen_at", nullable=False),
+    ts("last_seen_at", nullable=False),
+    Column("account_id", Text),
+)
+
+report_reporters = Table(
+    "report_reporters", metadata,
+    Column("raw_item_id", Text, ForeignKey("raw_items.id", ondelete="CASCADE"),
+           primary_key=True),
+    Column("reporter_hash", Text, ForeignKey("reporters.reporter_hash", ondelete="CASCADE"),
+           nullable=False),
+    ts("received_at", nullable=False),
+)
+Index("ix_report_reporters_reporter_hash_received_at", report_reporters.c.reporter_hash,
+      report_reporters.c.received_at)
 
 blocked_senders = Table(
     "blocked_senders", metadata,

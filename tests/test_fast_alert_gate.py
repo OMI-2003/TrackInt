@@ -20,8 +20,11 @@ from cheqworld.review.service import get_event
 
 
 def report(s, text, *, lat=30.5, lon=79.5, acc=20, timing="LIVE", ip="10.0.0.1",
-           extra=None) -> str:
+           extra=None, reporter=None) -> str:
     data = {"report_type": "text", "text": text}
+    headers = {"X-Forwarded-For": ip}
+    if reporter is not None:                       # reporter rewards (30 Nov 2026)
+        headers["X-Reporter-Id"] = reporter
     if lat is not None:
         data.update(lat=str(lat), lon=str(lon))
     if acc is not None:
@@ -30,7 +33,7 @@ def report(s, text, *, lat=30.5, lon=79.5, acc=20, timing="LIVE", ip="10.0.0.1",
         data["timing_hint"] = timing
     data.update(extra or {})
     with TestClient(create_app(s)) as client:
-        res = client.post("/v1/reports", data=data, headers={"X-Forwarded-For": ip})
+        res = client.post("/v1/reports", data=data, headers=headers)
         assert res.status_code == 202, res.text
         rid = res.json()["report_id"]
     drain_worker(s)

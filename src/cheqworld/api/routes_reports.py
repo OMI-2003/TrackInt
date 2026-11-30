@@ -109,6 +109,7 @@ async def submit_report(
 
     now = utcnow()
     sender = intake.sender_hash(intake.client_ip(request, s), s)
+    reporter_id = intake.valid_reporter_id(request.headers.get("x-reporter-id"))
     try:
         async with ctx.engine.connect() as conn:  # before saving any file
             await intake.check_sender(conn, s, sender, now)
@@ -165,6 +166,8 @@ async def submit_report(
                                  **_message(REPEAT_MESSAGE)})
         await repo.insert_raw_item(conn, raw)
         await intake.record_sender(conn, raw.id, sender, now)
+        if reporter_id:   # reporter rewards (30 Nov 2026): only its keyed hash is stored
+            await intake.record_reporter(conn, raw.id, intake.reporter_hash(reporter_id, s), now)
         await queue.enqueue(conn, PROCESS_REPORT, raw_item_id=raw.id)
     return {"report_id": raw.id, "status": "received",
             **_message(SUBMIT_MESSAGES[ctx.settings.unverified_display_enabled])}

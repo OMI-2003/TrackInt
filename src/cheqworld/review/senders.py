@@ -12,7 +12,8 @@ from cheqworld.db import Conn
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts.queue_tools import starts_with_reason
 
-REJECT_REASONS = ("fake", "abusive", "outside_area", "old", "duplicate", "other")
+REJECT_REASONS = ("fake", "abusive", "not_true", "outside_area", "old", "duplicate",
+                  "other")
 
 
 async def sender_summary(conn: Conn, event_id: str, days: int = 30) -> dict[str, Any] | None:

@@ -19,6 +19,7 @@ from pathlib import Path
 
 from fastapi import Request
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
 
 from cheqworld.config import Settings
 from cheqworld.core.enums import ReportType
@@ -35,6 +36,7 @@ LOW_DISK_MESSAGE = ("Files cannot be accepted right now. Please send your report
 SPAM_LINKS_REASON = "possible_spam_links"
 _LINK = re.compile(r"https?://|www\.", re.IGNORECASE)
 _FALLBACK_SECRET = secrets.token_bytes(32)  # only when INTAKE_HASH_SECRET is not set
+_REPORTER_ID = re.compile(r"[A-Za-z0-9_-]{16,128}")
 
 
 class IntakeRefused(Exception):
@@ -60,13 +62,41 @@ def client_ip(request: Request, settings: Settings) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def sender_hash(ip: str, settings: Settings) -> str:
+def _hash_key(settings: Settings) -> bytes:
     if settings.intake_hash_secret:
-        key = settings.intake_hash_secret.encode("utf-8")
-    else:
-        log.warning("INTAKE_HASH_SECRET is not set: sender hashes change on every restart")
-        key = _FALLBACK_SECRET
-    return hmac.new(key, ip.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+        return settings.intake_hash_secret.encode("utf-8")
+    log.warning("INTAKE_HASH_SECRET is not set: sender hashes change on every restart")
+    return _FALLBACK_SECRET
+
+
+def sender_hash(ip: str, settings: Settings) -> str:
+    return hmac.new(_hash_key(settings), ip.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+
+# ------------------------------------------------- reporter ID (reporter rewards, 30 Nov 2026)
+# The app makes a random ID once, keeps it on the device and sends it as X-Reporter-Id. Only a
+# keyed hash is stored (another prefix than the IP hash, so the two cannot be matched), and it
+# is kept long-term: points and tags are worked out from it (review/rewards.py). A missing or
+# malformed ID is ignored; a report is never refused because of it.
+
+def valid_reporter_id(value: str | None) -> str | None:
+    value = (value or "").strip()
+    return value if _REPORTER_ID.fullmatch(value) else None
+
+
+def reporter_hash(reporter_id: str, settings: Settings) -> str:
+    message = b"reporter:" + reporter_id.encode("utf-8")
+    return hmac.new(_hash_key(settings), message, hashlib.sha256).hexdigest()[:32]
+
+
+async def record_reporter(conn: Conn, raw_item_id: str, reporter: str, now: datetime) -> None:
+    r = t.reporters
+    await conn.execute(insert(r).values(reporter_hash=reporter, first_seen_at=now,
+                                        last_seen_at=now)
+                       .on_conflict_do_update(index_elements=[r.c.reporter_hash],
+                                              set_={"last_seen_at": now}))
+    await conn.execute(t.report_reporters.insert().values(
+        raw_item_id=raw_item_id, reporter_hash=reporter, received_at=now))
 
 
 async def check_sender(conn: Conn, settings: Settings, sender: str, now: datetime) -> None:

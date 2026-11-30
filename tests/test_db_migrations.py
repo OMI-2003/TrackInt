@@ -106,12 +106,14 @@ INTAKE = {"report_senders", "blocked_senders"}
 FAST = {"fast_alerts", "fast_alert_events"}
 PUSH = {"push_subscriptions", "push_deliveries"}
 PART_A = {"incident_updates"}
-LATER = FAST | PUSH | PART_A
+REPORTERS = {"reporters", "report_reporters"}       # reporter rewards (0012, 30 Nov 2026)
+LATER = FAST | PUSH | PART_A | REPORTERS
 
 
 @pytest.mark.parametrize("target, removed", [
-    ("0010", PART_A),
-    ("0009", PUSH | PART_A),
+    ("0011", REPORTERS),
+    ("0010", PART_A | REPORTERS),
+    ("0009", PUSH | PART_A | REPORTERS),
     ("0008", LATER),
     ("0007", INTAKE | LATER),
     ("0006", STAFF | INTAKE | LATER),

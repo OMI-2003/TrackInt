@@ -90,7 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             CORSMiddleware,
             allow_origins=sorted(settings.cors_origin_list),
             allow_methods=["GET", "POST", "PATCH", "DELETE"],
-            allow_headers=["Authorization", "Content-Type", "X-API-Key"],
+            allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-Reporter-Id"],
             expose_headers=["Retry-After"],
             allow_credentials=False,  # login token travels in a header, never in cookies
         )
