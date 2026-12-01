@@ -34,6 +34,14 @@ def test_page_served_with_security_headers(settings, path):
 @pytest.mark.parametrize("path", ["/moderator", "/demo"])
 def test_page_never_builds_html_from_data_or_stores_the_token(settings, path):
     text = page(settings, path).text
+    if path == "/demo":
+        # 1 Dec 2026 (Omar, option A): the demo page remembers only its random reporter ID,
+        # in exactly these two places; the login token is never stored.
+        allowed = ("localStorage.getItem(REPORTER_KEY)", "localStorage.setItem(REPORTER_KEY, id)")
+        assert text.count("localStorage") == 2
+        for use in allowed:
+            assert text.count(use) == 1, use
+            text = text.replace(use, "")
     for word in FORBIDDEN:
         assert word not in text, word
 
@@ -85,6 +93,13 @@ def test_demo_page_uses_public_api_and_pinned_map(settings):
                  "OpenStreetMap contributors", "leaflet/1.9.4/leaflet.min.js",
                  "X-Reporter-Id", 'id="newRep"'):
         assert part in text, part
+
+
+def test_demo_page_says_the_reporter_is_remembered_in_both_languages(settings):
+    text = page(settings, "/demo").text
+    assert "travex-demo-reporter-id" in text
+    assert 'id="t-remembered"' in text
+    assert text.count('"t-remembered":') == 2      # English and Hindi texts
 
 
 def test_demo_page_asks_for_login_before_behind_the_scenes(settings):

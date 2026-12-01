@@ -115,7 +115,10 @@ confirmed reports); remove it again after the demo.
 - **Don't reject your rehearsal reports as "Fake" or "Abusive"**: two of those would hold every
   later report from this laptop (sender history). Reject them with "Other" or "Not true (honest
   mistake)", or leave them. To show the red Watch chip, reject only ONE report as Fake.
-- The demo page keeps its reporter ID in memory only: reloading the page = a new reporter.
+- The demo page remembers its reporter in this browser (since 1 Dec 2026): reloads and new days
+  keep the same reporter. Each browser (Chrome / Safari), each link (127.0.0.1 / localhost /
+  Wi-Fi address) and a private window is a different reporter. "Act as a new reporter" starts
+  a second person, who is then remembered instead.
 - **Don't use "Block sender"** on a report you sent yourself: it blocks this laptop for 7 days.
 - Push notifications are built and passed a live test, but stay off until going online. Say so.
 - Everything runs on this Mac at ₹0. Going online is step 10 (January).

@@ -411,6 +411,12 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   sends it with every report (`X-Reporter-Id`); only a keyed hash is stored, long-term (not
   deleted after 30 days like the IP sender code). No name or phone. Later: a full profile with
   login, linked to this one so the points are kept (after the moderator and reward work).
+- **Demo page remembers the reporter (Omar, 1 Dec 2026, option A):** `/demo` keeps its random
+  reporter ID in the browser's local storage (key `travex-demo-reporter-id`, nothing else is
+  stored; the login token never is), so the same browser and link stay the same reporter
+  across reloads and days. Different browsers, links or a private window = different
+  reporters; only a real login can join them (later: option C, the frontend team's login
+  checked by the backend, after asking the team who owns citizen login).
 - **Points only from moderator decisions:** +10 per confirmed incident, +5 first reporter,
   +2 photo/voice proof, -15 fake or abusive; an **honest mistake costs nothing** (new reject
   reason "Not true (honest mistake)" = `not_true`, 0 points); other reasons 0. Several reports
