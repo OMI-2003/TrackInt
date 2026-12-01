@@ -13,6 +13,7 @@ from cheqworld.config_files import load_taxonomy
 from cheqworld.core.text import nfc
 from cheqworld.db import mock_clause, repo
 from cheqworld.db import tables as t
+from cheqworld.geo.boundaries import coverage_area
 from cheqworld.geo.facilities import FACILITY_KINDS, nearby_facilities
 from cheqworld.geo.routing import (
     ROUTE_NOTICE,
@@ -69,6 +70,17 @@ async def alert_detail(alert_id: str, engine: DB, settings: SettingsDep, rules: 
 async def sources(engine: DB, settings: SettingsDep, registry: Registry):
     async with engine.connect() as conn:
         return await source_statuses(conn, settings, registry)
+
+
+@router.get("/map/coverage", summary="Uttarakhand border and districts for the map")
+async def map_coverage(engine: DB):
+    """The area this service covers: the Uttarakhand border and its districts (EN/HI names) as
+    simplified GeoJSON, the same lines the backend checks reports against (OpenStreetMap,
+    approximate, not the official Survey of India lines). Reports inside are shown; within
+    `border_margin_m` of the border a moderator decides first; outside are not shown. Show
+    `attribution`. `state` is null when no boundaries are loaded."""
+    async with engine.connect() as conn:
+        return await coverage_area(conn)
 
 
 @router.get("/risk/districts", summary="Rule-based risk level for every Uttarakhand district")

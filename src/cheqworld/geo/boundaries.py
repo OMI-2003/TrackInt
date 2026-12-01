@@ -168,3 +168,41 @@ async def check_point(conn: Conn, lat: float, lon: float,
         status = "inside" if inside else "outside"
     return BorderResult(status=status, district=district if inside else None,
                         distance_to_border_m=round(edge_m, 1))
+
+
+# ------------------------------------------- the covered area on a map (Omar 1 Dec 2026)
+COVERAGE_NOTICE = {
+    "en": "Reports from inside the line are shown on the map. Within about 1 km of the border "
+          "a moderator decides first. Reports from outside Uttarakhand are not shown.",
+    "hi": "रेखा के अंदर की सूचनाएँ नक्शे पर दिखती हैं। सीमा के लगभग 1 किमी पास की सूचना पर पहले "
+          "मॉडरेटर फ़ैसला करता है। उत्तराखंड के बाहर की सूचनाएँ नहीं दिखतीं।",
+}
+
+
+async def coverage_area(conn: Conn) -> dict[str, Any]:
+    """The covered state and its districts as simplified GeoJSON: the same lines check_point
+    uses (OSM, approximate). state None when no boundaries are loaded."""
+    state = (await conn.execute(text("""
+        SELECT name, name_hi,
+               ST_AsGeoJSON(ST_SimplifyPreserveTopology(area::geometry, 0.005), 4) AS geom,
+               ST_XMin(area::geometry) AS w, ST_YMin(area::geometry) AS s,
+               ST_XMax(area::geometry) AS e, ST_YMax(area::geometry) AS n
+        FROM admin_boundaries WHERE admin_level = 4 AND iso_code = :iso LIMIT 1
+    """), {"iso": COVERAGE_STATE_ISO})).mappings().first()
+    districts = [] if state is None else (await conn.execute(text("""
+        SELECT name, name_hi,
+               ST_AsGeoJSON(ST_SimplifyPreserveTopology(area::geometry, 0.003), 4) AS geom
+        FROM admin_boundaries WHERE admin_level = 5 AND state_name = :state ORDER BY name
+    """), {"state": state["name"]})).mappings().all()
+    return {
+        "state": None if state is None else {
+            "name": state["name"], "name_hi": state["name_hi"],
+            "bbox": [round(state[k], 4) for k in ("w", "s", "e", "n")],
+            "geometry": json.loads(state["geom"])},
+        "districts": [{"name": d["name"], "name_hi": d["name_hi"],
+                       "geometry": json.loads(d["geom"])} for d in districts],
+        "border_margin_m": BORDER_MARGIN_M,
+        "notice": COVERAGE_NOTICE,
+        "attribution": ATTRIBUTION,
+        "licence": LICENCE,
+    }
