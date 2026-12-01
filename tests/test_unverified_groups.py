@@ -128,6 +128,16 @@ def test_report_matching_a_confirmed_group_joins_quietly(ug):
     report(ug, "Landslide near the village, road blocked", ip="10.0.0.1")
     [g] = alerts(ug)
     _set_status(ug, g["id"], "confirmed")
+    # ... while its incident is live on the map (since 1 Dec 2026 an ended one is not joined)
+    from test_no_past_public import published_incident
+
+    from cheqworld.core.enums import EventTiming
+    inc = published_incident(ug, "Landslide", EventTiming.LIVE, 30.5)
+
+    async def link(conn):
+        await conn.execute(update(t.fast_alerts).where(t.fast_alerts.c.id == g["id"])
+                           .values(incident_id=inc))
+    asyncio.run(run(ug, link))
     rid = report(ug, "Landslide still blocking the road", lat=30.502, ip="10.0.0.2")
     [g2] = alerts(ug)
     assert (g2["id"], g2["status"], g2["report_count"]) == (g["id"], "confirmed", 2)

@@ -146,3 +146,63 @@ def test_moderator_can_mark_an_alert_over_or_take_it_down(fa):
     assert r2.status_code in (409, 422)                     # a reason is required
     assert r3.status_code == 200, r3.text
     assert _public_ids(fa) == []
+
+
+# ------------------------------------------------------------- Task 2: the live list
+def _live(s, headers=MOD):
+    with TestClient(create_app(s)) as client:
+        return client.get("/v1/review/live", headers=headers)
+
+
+def test_live_list_shows_every_live_alert_with_its_end_time(ug):  # noqa: F811
+    three(ug)
+    [g] = alerts(ug)
+    grouped = post(ug, f"/v1/review/unverified/{g['id']}/confirm",
+                   {"basis": "called_officials"}).json()["incident_id"]
+    lone = published_incident(ug, "Flood near the bridge", EventTiming.LIVE, 30.6)
+    res = _live(ug)
+    assert res.status_code == 200, res.text
+    items = {x["incident_id"]: x for x in res.json()}
+    assert set(items) == {grouped, lone}
+    assert items[grouped]["group_id"] == g["id"] and items[lone]["group_id"] is None
+    assert items[grouped]["report_count"] == 3
+    from datetime import datetime, timedelta
+    for x in items.values():
+        ends = datetime.fromisoformat(x["ends_at"])
+        last = datetime.fromisoformat(x["last_activity_at"])
+        assert ends - last == timedelta(hours=24)
+        assert {"title", "place_name", "severity", "state", "published_at", "is_mock"} <= set(x)
+
+
+def test_live_list_leaves_out_ended_past_and_mock(fa):
+    live = published_incident(fa, "Landslide on the road", EventTiming.LIVE, 30.5)
+    over = published_incident(fa, "Flood near the bridge", EventTiming.LIVE, 30.6)
+    past = published_incident(fa, "Old flood", EventTiming.POST, 30.7)
+    mock = published_incident(fa, "Sample fire", EventTiming.LIVE, 30.8)
+    _sql(fa, "UPDATE incidents SET state = 'resolved' WHERE id = :i", i=over)
+    _sql(fa, "UPDATE incidents SET is_mock = true WHERE id = :i", i=mock)
+    assert [x["incident_id"] for x in _live(fa).json()] == [live]
+    assert past and mock
+
+
+def test_live_list_needs_a_moderator(fa):
+    assert _live(fa, headers={}).status_code == 401
+
+
+def test_a_report_after_the_alert_ended_starts_a_new_unverified_group(ug):  # noqa: F811
+    from test_fast_alert_gate import report
+    three(ug)
+    [g] = alerts(ug)
+    inc = post(ug, f"/v1/review/unverified/{g['id']}/confirm",
+               {"basis": "called_officials"}).json()["incident_id"]
+    res = post(ug, f"/v1/incidents/{inc}/transition",
+               {"to_state": "resolved", "reason": "Road open again"})
+    assert res.status_code == 200, res.text
+    report(ug, "Landslide again near the village, road blocked", lat=30.501, ip="10.0.0.9")
+    groups = {a["id"]: a for a in alerts(ug)}
+    assert len(groups) == 2 and groups[g["id"]]["status"] == "confirmed"
+    [new] = [a for a in groups.values() if a["id"] != g["id"]]
+    assert new["status"] == "active" and new["incident_id"] is None
+    with TestClient(create_app(ug)) as client:
+        kinds = [a["kind"] for a in client.get("/v1/alerts").json()["alerts"]]
+    assert kinds == ["unverified_report"]

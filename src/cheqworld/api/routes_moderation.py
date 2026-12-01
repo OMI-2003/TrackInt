@@ -454,6 +454,18 @@ async def review_now(engine: DB, settings: SettingsDep, rules: Rules, registry: 
         return await needs_me_now(conn, settings, rules, registry)
 
 
+@router.get("/review/live", summary="Alerts live on the public map, with their end time")
+async def review_live(engine: DB, settings: SettingsDep, rules: Rules,
+                      actor: Actor = ModeratorActor):
+    """Every confirmed alert the public sees now (also those without a report group), newest
+    activity first. `ends_at`: it ends by itself then unless something happens (a change, a
+    public update, a new report in its group); setting `confirmed_alerts` in alert_rules.yaml.
+    End one now with `POST /v1/incidents/{id}/transition`: `resolved` (over) or `retracted`
+    (taken down, reason required)."""
+    async with engine.connect() as conn:
+        return await service.list_live(conn, settings, rules)
+
+
 @router.get("/review/unverified", summary="Unverified groups with their reports (moderator)")
 async def list_unverified(engine: DB, rules: Rules, registry: Registry, settings: SettingsDep,
                           actor: Actor = ModeratorActor,

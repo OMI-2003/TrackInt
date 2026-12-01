@@ -16,14 +16,14 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import exists, func, or_, select, update
 
 from cheqworld.alerts.severity import LEVELS, main_category, suggest_for_report
 from cheqworld.auth import SYSTEM_ACTOR
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, Taxonomy
 from cheqworld.core import audit
-from cheqworld.core.enums import SourceType
+from cheqworld.core.enums import ACTIVE_STATES, SourceType
 from cheqworld.core.public_text import clean_public_text
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn
@@ -101,10 +101,16 @@ async def _partner_group(conn: Conn, event: Event) -> dict | None:
         partners.append(event.duplicate.duplicate_of)
     if not partners:
         return None
-    fa, fe = t.fast_alerts, t.fast_alert_events
+    fa, fe, i = t.fast_alerts, t.fast_alert_events, t.incidents
+    # A confirmed group is joined only while its incident is still live on the map; once it
+    # has ended (over, taken down, or 24 h quiet) a new report starts a new UNVERIFIED group
+    # instead of joining silently (Omar 1 Dec 2026).
+    still_live = exists().where(i.c.id == fa.c.incident_id, i.c.published.is_(True),
+                                i.c.state.in_([s.value for s in ACTIVE_STATES]))
     rows = (await conn.execute(
         select(fa).join(fe, fe.c.fast_alert_id == fa.c.id)
-        .where(fe.c.event_id.in_(partners), fa.c.status.in_(JOINABLE))
+        .where(fe.c.event_id.in_(partners), fa.c.status.in_(JOINABLE),
+               or_(fa.c.status != "confirmed", still_live))
         .order_by(fa.c.created_at.desc()))).mappings().all()
     # An active group first, then a confirmed one, then an expired one.
     for status in ("active", "confirmed", "expired"):

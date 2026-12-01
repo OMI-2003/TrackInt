@@ -473,3 +473,30 @@ async def end_quiet_incidents(conn: Conn, settings, rules: AlertRules, now) -> l
         await audit.record(conn, SYSTEM_ACTOR, "incident.expired_quietly", "incident",
                            incident_id, from_state=state, hours=hours)
     return [r[0] for r in rows]
+
+
+async def list_live(conn: Conn, settings, rules: AlertRules) -> list[dict[str, Any]]:
+    """Every alert live on the public map, newest activity first, with the time it ends by
+    itself unless something happens (moderator page, Confirmed tab)."""
+    from datetime import timedelta
+
+    from sqlalchemy import func, select
+
+    from cheqworld.alerts.service import active_published_incidents
+
+    i, fa, ev = t.incidents, t.fast_alerts, t.incident_evidence
+    last = last_activity_expr().label("last_activity_at")
+    group = select(fa.c.id).where(fa.c.incident_id == i.c.id) \
+        .order_by(fa.c.created_at.desc()).limit(1).scalar_subquery().label("group_id")
+    reports = select(func.count()).select_from(ev).where(ev.c.incident_id == i.c.id) \
+        .scalar_subquery().label("report_count")
+    rows = (await conn.execute(
+        select(i.c.id, i.c.title, i.c.place_name, i.c.severity, i.c.state, i.c.published_at,
+               i.c.is_mock, last, group, reports)
+        .where(active_published_incidents(settings)).order_by(last.desc()))).mappings()
+    hours = timedelta(hours=end_after_hours(rules))
+    return [{"incident_id": r["id"], "title": r["title"], "place_name": r["place_name"],
+             "severity": r["severity"], "state": r["state"], "published_at": r["published_at"],
+             "last_activity_at": r["last_activity_at"],
+             "ends_at": r["last_activity_at"] + hours, "group_id": r["group_id"],
+             "report_count": r["report_count"], "is_mock": r["is_mock"]} for r in rows]
