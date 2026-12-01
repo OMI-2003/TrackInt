@@ -109,10 +109,13 @@ async def claim_task(conn: Conn, task_id: str, actor: Actor) -> ReviewTask:
 def default_title(rules: AlertRules, categories: list[str], place: str | None) -> str:
     """System title when the moderator typed none (20 Nov 2026): hazard + place, never the
     reporter's own words."""
+    from cheqworld.alerts.severity import main_category
     from cheqworld.fast_alerts import messages
 
-    hazard = next((c for c in categories if c != "other"), categories[0] if categories
-                  else "other")
+    # The leading (most serious) category names the incident, like its public topic
+    # (Omar 1 Dec 2026: several categories, the most serious leads).
+    hazard = main_category(rules, [c for c in categories if c != "other"]) or (
+        categories[0] if categories else "other")
     return messages.text(rules, "incident_title", "en", place=place or "Uttarakhand",
                          **messages.hazard_names(rules, hazard))
 

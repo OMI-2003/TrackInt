@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 
+from cheqworld.alerts.categories import category_list
 from cheqworld.alerts.page import Gone, NotFound, alert_page
 from cheqworld.alerts.service import current_alerts
 from cheqworld.api.deps import DB, Registry, Rules, SettingsDep
@@ -70,6 +71,15 @@ async def alert_detail(alert_id: str, engine: DB, settings: SettingsDep, rules: 
 async def sources(engine: DB, settings: SettingsDep, registry: Registry):
     async with engine.connect() as conn:
         return await source_statuses(conn, settings, registry)
+
+
+@router.get("/categories", summary="Every category and topic, with English and Hindi names")
+async def categories(settings: SettingsDep, rules: Rules):
+    """The categories a report or alert can have (an item may have several, the most serious
+    leads), each with its topic, names (en, hi) and default seriousness `level`; plus the 8
+    topics and `max_per_item`. Built from the config files: a new category appears here
+    without code changes."""
+    return category_list(rules, load_taxonomy(settings.config_dir))
 
 
 @router.get("/map/coverage", summary="Uttarakhand border and districts for the map")
