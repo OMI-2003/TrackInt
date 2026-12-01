@@ -106,7 +106,7 @@ confirmed reports); remove it again after the demo.
 | R1 | **/demo**: note "You send as reporter …" and send a report | Moderator card: chip **New reporter · 0 pts · nothing decided yet** | "The app sends a random ID, no name or phone. Only the moderator sees points." |
 | R2 | Confirm 3 reports from this reporter (different places, far apart), then send a **4th** report from the same reporter | The 4th card shows **Reliable reporter · 45 pts · 3 of 3 correct**; in **Now** it gets +5 | "Points come only from my decisions: +10 confirmed, +5 first to report, +2 photo or voice." |
 | R3 | **Open** a report: section **Reporter profile** | Tag, points, correct, confirmed, rejected, latest reports with points | "Help only: a trusted reporter is checked faster, never published automatically." |
-| R4 | **/demo**: **Act as a new reporter**, send a report, reject it as **Not true (honest mistake)** | Points stay 0 | "An honest mistake costs nothing; only fake or abusive costs -15 and gives a red Watch chip." |
+| R4 | **/demo in a private (incognito) window** (a second person; the normal window keeps your Reliable reporter, the button "Act as a new reporter" would replace it for good): send a report, reject it as **Not true (honest mistake)** | Points stay 0 | "An honest mistake costs nothing; only fake or abusive costs -15 and gives a red Watch chip." |
 
 **Notes:**
 - Reports from this laptop all come from **one sender** (the sender is recognised by internet
