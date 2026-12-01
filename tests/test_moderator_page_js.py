@@ -92,6 +92,11 @@ function eventOf() {
 }
 """
 
+# The category picker inside the confirm forms (1 Dec 2026); without a loaded list it keeps the
+# suggested categories.
+PICKER_NAMES = ("CAT_LEVELS", "catInfo", "catName", "catTopic", "topicName", "itemCategories",
+                "modelPickChip", "leadOf", "categoryPicker")
+
 # For refresh(): the page's real refresh() and render() with a fake API and clock; the cards
 # are stand-ins and `draws` counts how often the list is drawn.
 REFRESH_STUBS = """
@@ -125,7 +130,10 @@ def refresh_harness() -> str:
     return FAKE_DOM + REFRESH_STUBS + page_code(
         "el", "LEVELS", "HELP", "LABEL_MS", "CLICK_GUARD_MS", "POLL_STUCK_MS", "tab", "data",
         "drawn", "changedAt", "refreshSeq", "polling", "pollStarted", "formOpen", "shownKey",
-        "render", "refresh", "guardClick", "logout")
+        "render", "refresh", "guardClick", "logout",
+        # categories (1 Dec 2026): render draws the topic filter (no list loaded here = hidden)
+        "CAT_LEVELS", "catInfo", "topicFilter", "catTopic", "itemCategories", "itemTopics",
+        "matchesTopic", "topicCounts", "renderTopics")
 
 
 def run_js(code: str, tmp_path: Path) -> str:
@@ -159,6 +167,8 @@ say("PASS");
 def test_every_form_has_a_cancel_that_closes_it_and_redraws(tmp_path, builder):
     js = FORMS + page_code(
         "el", "BASIS", "REJECT", "LEVELS", "formOpen", "cancelButton", "cancelForm",
+        # the category picker inside the confirm forms (1 Dec 2026; no list loaded here)
+        *PICKER_NAMES,
         "confirmForm", "rejectGroupForm", "updateForm", "rejectTaskForm",
         "confirmTaskForm") + f"""
 const slot = new FakeEl("div"); list.append(slot);
@@ -180,6 +190,7 @@ say("PASS");
 def test_cancel_keeps_another_open_form(tmp_path):
     """Review 30 Nov: Cancel on one form must not wipe what was typed into another one."""
     js = FORMS + page_code("el", "BASIS", "REJECT", "LEVELS", "formOpen", "cancelButton",
+                           *PICKER_NAMES,
                            "cancelForm", "confirmForm", "rejectGroupForm") + """
 const a = new FakeEl("div"), b = new FakeEl("div"); list.append(a, b);
 const first = confirmForm({ id: "g1", severity: "high" }); a.append(first);
@@ -463,7 +474,11 @@ function button(card, label) {
 
 
 def live_code() -> str:
-    return LIVE + page_code("el", "ago", "endsAround", "liveCard", "overForm", "takeDownForm")
+    return LIVE + page_code("el", "ago", "endsAround", "liveCard", "overForm", "takeDownForm",
+                            # categories on the live card (1 Dec 2026)
+                            "CAT_LEVELS", "catInfo", "topicFilter", "catName", "catTopic",
+                            "topicName", "itemCategories", "modelPickChip", "categoryChips",
+                            "leadOf", "categoryPicker", "changeCategoryForm")
 
 
 def test_live_card_shows_end_time_and_three_buttons(tmp_path):
@@ -501,6 +516,176 @@ input.value = "Wrong place, it was another valley";
 submit(form);
 check(sent.length === 1 && sent[0][1].to_state === "retracted", "retracted");
 check(sent[0][1].reason === "Wrong place, it was another valley", "reason sent");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+# ------------------------------------------ categories on the page (Omar 1 Dec 2026)
+def _cat_info() -> str:
+    import json
+
+    from cheqworld.alerts.categories import category_list
+    from cheqworld.config import Settings
+    from cheqworld.config_files import load_alert_rules, load_taxonomy
+    cfg = Settings().config_dir
+    return json.dumps(category_list(load_alert_rules(cfg), load_taxonomy(cfg)),
+                      ensure_ascii=False)
+
+
+CATS = FAKE_DOM + """
+let sent = [];
+function act(path, json, done) { sent.push([path, json]); }
+function cancelButton() { return new FakeEl("button"); }
+function eventOf() { return Promise.resolve({ event: { timing: { classification: "LIVE" },
+                                                       categories: [] } }); }
+class FormData {
+  constructor(form) { this.form = form; }
+  get(name) {
+    const r = this.form.find((n) => n.tag === "input" && n.attrs.name === name && n.checked);
+    return r ? r.attrs.value : null;
+  }
+}
+function submit(form) { return form.on.submit({ preventDefault() {}, target: form }); }
+function boxOf(node, id) {
+  return node.find((n) => n.tag === "input" && n.attrs.type === "checkbox" && n.attrs.value === id);
+}
+function tick(node, id, on) {
+  const b = boxOf(node, id); b.checked = on; b.on.change({ target: b });
+}
+"""
+
+
+def cats_code(*extra: str) -> str:
+    return (CATS + page_code("el", "LEVELS", "BASIS", "CAT_LEVELS") + "\nlet catInfo = "
+            + _cat_info() + ";\nlet topicFilter = \"\";\n"
+            + page_code("catName", "catTopic", "topicName", "itemCategories", "itemTopics",
+                        "matchesTopic", "topicCounts", "modelPickChip", "categoryChips", "leadOf",
+                        "categoryPicker", *extra))
+
+
+def test_chips_put_the_leading_category_first(tmp_path):
+    js = cats_code() + """
+const row = categoryChips({ categories: ["landslide", "road_blockage"], model_pick: null });
+const chips = row.kids.filter((k) => k.tag === "span" && (k.className || "").includes("cat"));
+check(chips[0].textContent === "Landslide" && chips[0].className.includes("lead"), "lead first");
+check(chips[1].textContent === "Road blocked", "then the others: " + chips[1].textContent);
+check(row.textContent.includes("Landslide & earthquake"), "the topic");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_topic_filter_matches_any_category_and_counts(tmp_path):
+    js = cats_code() + """
+const slide = { categories: ["landslide", "road_blockage"] };
+const fire = { kind: "task", task: { categories: ["fire"] } };
+const vague = { kind: "group", group: { categories: ["other"], topic: "health", hazard: "other" } };
+check(matchesTopic(slide, "traffic") && matchesTopic(slide, "land"), "any category");
+check(!matchesTopic(slide, "fire") && matchesTopic(slide, ""), "not fire; all");
+check(matchesTopic(fire, "fire"), "Now cards wrap a task");
+check(matchesTopic(vague, "health"), "the reporter's topic counts too");
+const n = topicCounts([slide, fire, vague]);
+check(n.land === 1 && n.traffic === 1 && n.fire === 1 && n.health === 1, JSON.stringify(n));
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_picker_pre_ticks_and_refuses_a_fifth(tmp_path):
+    js = cats_code() + """
+const p = categoryPicker(["road_blockage", "landslide"], null);
+check(JSON.stringify(p.value()) === JSON.stringify(["landslide", "road_blockage"]), "pre-ticked");
+tick(p.node, "flood", true); tick(p.node, "fire", true);
+check(p.value().length === 4, "four allowed");
+tick(p.node, "accident", true);
+check(p.value().length === 4 && !boxOf(p.node, "accident").checked, "a fifth is refused");
+check(toasts.some((t) => t.includes("At most 4")), "and the moderator is told");
+tick(p.node, "fire", false);
+check(p.value().length === 3, "unticking works");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_picker_says_which_one_leads(tmp_path):
+    js = cats_code() + """
+const p = categoryPicker(["road_blockage"], null);
+check(p.node.textContent.includes("Leads: Road blocked"), "one: " + p.node.textContent);
+tick(p.node, "landslide", true);
+check(p.node.textContent.includes("Leads: Landslide"), "the most serious leads");
+tick(p.node, "landslide", false); tick(p.node, "road_blockage", false);
+check(p.value().length === 0 && p.node.textContent.includes("Tick at least one"), "none");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_model_pick_shown_with_percent_and_unticked_when_unsure(tmp_path):
+    js = cats_code() + """
+const unsure = modelPickChip({ label: "fire", score: 0.6, sure: false, ticked: false });
+check(unsure.textContent.includes("AI model: Fire 60%") && unsure.textContent.includes("unsure"),
+      unsure.textContent);
+const sure = modelPickChip({ label: "landslide", score: 0.95, sure: true, ticked: true });
+check(sure.textContent.includes("AI model: Landslide 95%") && !sure.textContent.includes("unsure"),
+      sure.textContent);
+check(modelPickChip(null) === null, "no opinion: nothing");
+const p = categoryPicker(["flood"], { label: "fire", score: 0.6, sure: false, ticked: false });
+check(p.node.textContent.includes("AI model: Fire 60%"), "the picker shows it too");
+check(!boxOf(p.node, "fire").checked, "an unsure pick is not ticked");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_group_confirm_sends_the_ticked_categories(tmp_path):
+    js = cats_code("confirmForm") + """
+const g = { id: "g1", severity: "high", categories: ["landslide", "road_blockage"],
+            model_pick: null };
+const form = confirmForm(g);
+form.find((n) => n.tag === "input" && n.attrs.value === "called_officials").checked = true;
+tick(form, "road_blockage", false); tick(form, "flood", true);
+submit(form);
+check(sent.length === 1 && sent[0][0] === "/v1/review/unverified/g1/confirm", "path");
+check(JSON.stringify(sent[0][1].categories) === JSON.stringify(["flood", "landslide"]),
+      JSON.stringify(sent[0][1].categories));
+tick(form, "flood", false); tick(form, "landslide", false);
+submit(form);
+check(sent.length === 1 && toasts.some((t) => t.includes("at least one")), "none ticked: not sent");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_task_confirm_sends_the_ticked_categories(tmp_path):
+    js = cats_code("confirmTaskForm") + """
+const t = { id: "t1", event_id: "e1", categories: ["fire"], model_pick: null };
+const form = confirmTaskForm(t);
+form.find((n) => n.tag === "input" && n.attrs.value === "saw_myself").checked = true;
+tick(form, "infrastructure_outage", true);
+Promise.resolve(submit(form)).then(() => {
+  check(sent.length === 1 && sent[0][0] === "/v1/review/tasks/t1/confirm", "path");
+  check(JSON.stringify(sent[0][1].categories) === JSON.stringify(["fire", "infrastructure_outage"]),
+        JSON.stringify(sent[0][1].categories));
+  say("OK");
+});
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_change_category_posts_to_the_right_endpoint(tmp_path):
+    js = cats_code("changeCategoryForm") + """
+const a = changeCategoryForm("group", "g1", ["flood"], null);
+tick(a, "flood", false); tick(a, "heavy_rain", true);
+submit(a);
+check(sent[0][0] === "/v1/review/unverified/g1/categories", sent[0][0]);
+check(JSON.stringify(sent[0][1]) === JSON.stringify({ categories: ["heavy_rain"] }), "body");
+const b = changeCategoryForm("live", "inc1", ["landslide"], null);
+tick(b, "road_blockage", true);
+submit(b);
+check(sent[1][0] === "/v1/incidents/inc1/details", sent[1][0]);
+check(JSON.stringify(sent[1][1].categories) ===
+      JSON.stringify(["landslide", "road_blockage"]), "b");
 say("OK");
 """
     assert run_js(js, tmp_path).strip().endswith("OK")

@@ -93,6 +93,13 @@ a { color: var(--accent); }
 .empty { text-align: center; padding: 28px 12px; }
 dl.kv { display: grid; grid-template-columns: minmax(110px, 34%) 1fr; gap: 4px 10px; margin: 0; font-size: 14px; }
 dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; overflow-wrap: anywhere; }
+/* Categories (Omar 1 Dec 2026): the leading one bold; topic filter; one picker for every form */
+.chip.cat.lead { font-weight: 600; border-color: var(--fg); }
+.topics { display: flex; flex-wrap: wrap; gap: 6px; }
+.topics button { padding: 3px 10px; min-height: 30px; font-size: 13px; }
+.topics button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.picker { display: grid; gap: 6px; }
+.picker .chips > .muted { min-width: 150px; align-self: center; }
 </style>
 </head>
 <body>
@@ -127,6 +134,7 @@ dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; overflow-wrap: anywhere;
       <button role="tab" data-tab="background" aria-selected="false">Background<span class="count" id="c-background"></span></button>
       <button role="tab" data-tab="confirmed" aria-selected="false">Confirmed<span class="count" id="c-confirmed"></span></button>
     </nav>
+    <div class="topics" id="topics" role="group" aria-label="Filter by topic" hidden></div>
     <div class="row between"><span class="muted" id="tabHelp"></span><span class="muted" id="updated"></span></div>
     <div id="list" class="wrap" style="padding:0"></div>
   </section>
@@ -217,6 +225,7 @@ $("loginForm").addEventListener("submit", async (ev) => {
     $("loginBox").hidden = true; $("app").hidden = false; $("logoutBtn").hidden = false;
     $("refreshBtn").hidden = false;
     $("monitorLink").hidden = me.role !== "admin";
+    catInfo = await api("/v1/categories").catch(() => null);   // names, topics: never hard-coded
     await refresh();
     timer = setInterval(refresh, POLL_MS);
   } catch (e) {
@@ -228,6 +237,7 @@ function logout(expired) {
   const old = token;
   token = null; me = null; clearInterval(timer);
   refreshSeq += 1; polling = false; drawn = { key: "", at: 0 };   // drop any answer still coming
+  topicFilter = "";
   if (old && !expired) fetch("/v1/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + old } }).catch(() => {});
   $("app").hidden = true; $("detail").hidden = true; $("loginBox").hidden = false; $("logoutBtn").hidden = true;
   $("refreshBtn").hidden = true;
@@ -297,6 +307,126 @@ const REJECT = [["fake", "Fake"], ["abusive", "Abusive"], ["not_true", "Not true
                 ["old", "Old"], ["duplicate", "Duplicate"], ["other", "Other"]];
 const LEVELS = ["critical", "high", "moderate", "low"];
 
+// ------------------------------------------------------- categories (Omar 1 Dec 2026)
+// Loaded from GET /v1/categories after login (never a list in this page): chips on every card,
+// a topic filter, one picker for every form. An item may have several categories; the most
+// serious leads (title, icon, topic), like the backend's severity order. The AI model's own
+// first pick is shown next to them, so its accuracy can be checked against your choice.
+const CAT_LEVELS = ["low", "moderate", "high", "critical"];
+let catInfo = null;
+let topicFilter = "";
+function catName(id) {
+  const c = catInfo && catInfo.categories.find((x) => x.id === id);
+  return c ? c.names.en : String(id || "").replaceAll("_", " ");
+}
+function catTopic(id) {
+  const c = catInfo && catInfo.categories.find((x) => x.id === id);
+  return c ? c.topic : "other";
+}
+function topicName(id) {
+  const t = catInfo && catInfo.topics.find((x) => x.id === id);
+  return t ? t.names.en : id;
+}
+function itemCategories(it) {
+  const x = it.group || it.task || it;
+  return x.categories || (x.hazard ? [x.hazard] : []);
+}
+function itemTopics(it) {   // its own topic (a vague report keeps its reporter's) + every category's
+  const x = it.group || it.task || it;
+  const topics = new Set(itemCategories(x).map(catTopic));
+  if (x.topic) topics.add(x.topic);
+  return topics;
+}
+function matchesTopic(it, topic) {
+  return !topic || itemTopics(it).has(topic);
+}
+function topicCounts(items) {
+  const n = {};
+  for (const it of items) for (const t of itemTopics(it)) n[t] = (n[t] || 0) + 1;
+  return n;
+}
+function modelPickChip(p) {
+  if (!p) return null;
+  return el("span", { class: "chip" + (p.sure ? "" : " warn"), title: "The AI model's own first pick, before you decide (help only)" },
+    "AI model: " + catName(p.label) + " " + Math.round(p.score * 100) + "%" + (p.sure ? "" : (p.ticked ? " (unsure)" : " (unsure, not ticked)")));
+}
+function categoryChips(item) {
+  const cats = itemCategories(item);
+  if (!cats.length) return null;
+  const x = item.group || item.task || item;
+  return el("div", { class: "row" },
+    cats.map((c, i) => el("span", { class: i === 0 ? "chip cat lead" : "chip cat" }, catName(c))),
+    el("span", { class: "muted" }, topicName(catTopic(cats[0]))),
+    modelPickChip(x.model_pick));
+}
+function leadOf(ids) {   // the most serious; ties keep the order given (= the backend's rule)
+  const real = ids.filter((i) => !catInfo || i !== catInfo.fallback);
+  let best = null;
+  for (const id of real.length ? real : ids) {
+    const c = catInfo && catInfo.categories.find((x) => x.id === id);
+    const rank = CAT_LEVELS.indexOf(c ? c.level : "low");
+    if (best === null || rank > best[1]) best = [id, rank];
+  }
+  return best ? best[0] : null;
+}
+function categoryPicker(selected, modelPick) {
+  const max = (catInfo && catInfo.max_per_item) || 4;
+  const chosen = new Set((selected || []).filter(Boolean));
+  const node = el("div", { class: "picker" }, el("div", { class: "muted" }, "Categories: tick all that apply (at most " + max + ")"));
+  if (!catInfo) {
+    node.append(el("div", { class: "muted" }, "The list could not load: the suggested categories are kept (" + [...chosen].map(catName).join(", ") + ")."));
+    return { node, value: () => [...chosen] };
+  }
+  const boxes = [];
+  const lead = el("div", { class: "muted" });
+  const value = () => boxes.filter(([, b]) => b.checked).map(([id]) => id);
+  const update = () => {
+    const ids = value();
+    lead.textContent = ids.length ? "Leads: " + catName(leadOf(ids)) + (ids.length > 1 ? " (the most serious)" : "") : "Tick at least one category";
+  };
+  for (const tp of catInfo.topics) {
+    const cats = catInfo.categories.filter((c) => c.topic === tp.id);
+    if (!cats.length) continue;
+    node.append(el("div", { class: "chips" }, el("span", { class: "muted" }, tp.names.en), cats.map((c) => {
+      const box = el("input", { type: "checkbox", value: c.id });
+      box.checked = chosen.has(c.id);
+      box.addEventListener("change", () => {
+        if (box.checked && value().length > max) { box.checked = false; toast("At most " + max + " categories.", "crit"); }
+        update();
+      });
+      boxes.push([c.id, box]);
+      return el("label", null, box, c.names.en);
+    })));
+  }
+  node.append(lead);
+  if (modelPick) node.append(el("div", { class: "row" }, modelPickChip(modelPick)));
+  update();
+  return { node, value };
+}
+function changeCategoryForm(kind, id, current, modelPick) {
+  const picker = categoryPicker(current, modelPick);
+  return el("form", { class: "form", onsubmit: (ev) => {
+      ev.preventDefault();
+      const cats = picker.value();
+      if (!cats.length) { toast("Tick at least one category.", "crit"); return; }
+      if (kind === "group") act("/v1/review/unverified/" + id + "/categories", { categories: cats }, "Categories changed: the public alert follows");
+      else act("/v1/incidents/" + id + "/details", { categories: cats }, "Categories changed on the live alert");
+    } },
+    el("div", { class: "muted" }, kind === "group"
+      ? "Correct the categories now: the public UNVERIFIED alert changes at once, and no new report changes them again."
+      : "Change the live alert's categories: its title follows, unless you typed your own."),
+    picker.node, el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Save categories"), cancelButton()));
+}
+function renderTopics(all) {
+  const box = $("topics");
+  if (!catInfo) { box.hidden = true; return; }
+  const n = topicCounts(all);
+  const button = (id, label, count) => el("button", { class: "small", "aria-pressed": String(topicFilter === id),
+    onclick: () => { topicFilter = id; render(); } }, label + " " + count);
+  box.hidden = false;
+  box.replaceChildren(button("", "All", all.length), ...catInfo.topics.map((t) => button(t.id, t.names.en, n[t.id] || 0)));
+}
+
 // --------------------------------------------------------------------------------- the data
 let tab = "now";
 let data = { now: [], alerts: [], held: [], flagged: [], other: [], background: [], confirmed: [] };
@@ -344,7 +474,7 @@ function cancelButton() {
 function shownKey() {
   const flags = data.flagged.map((t) => [t.event_id, t.reasons]);
   const shown = tab === "now" || tab === "alerts" ? [data[tab], flags] : [data[tab]];
-  return tab + JSON.stringify(shown, (k, v) => (k === "waiting_minutes" ? undefined : v));
+  return tab + "|" + topicFilter + JSON.stringify(shown, (k, v) => (k === "waiting_minutes" ? undefined : v));
 }
 function guardClick(ev) {
   if (performance.now() - changedAt >= CLICK_GUARD_MS || !ev.target.closest("button")) return;
@@ -400,9 +530,14 @@ function render() {
   drawn = { key: shownKey(), at: performance.now() };
   $("tabHelp").textContent = HELP[tab];
   const list = $("list");
-  const items = data[tab];
+  const all = data[tab];
+  renderTopics(all);
+  const items = all.filter((it) => matchesTopic(it, topicFilter));   // any of its categories
   const top = tab === "background" ? [bulkCloseBox()] : [];
-  if (!items.length) { list.replaceChildren(...top, el("div", { class: "card empty muted" }, "Nothing waiting here.")); return; }
+  if (!items.length) {
+    list.replaceChildren(...top, el("div", { class: "card empty muted" }, topicFilter && all.length ? "Nothing here for this topic." : "Nothing waiting here."));
+    return;
+  }
   list.replaceChildren(...top, ...items.map((it) => tab === "now" ? nowCard(it)
     : tab === "alerts" ? groupCard(it) : tab === "confirmed" ? liveCard(it) : taskCard(it)));
 }
@@ -471,7 +606,8 @@ function groupCard(g) {
     el("div", { class: "row between" },
       el("span", { class: "sev " + (g.severity || "low") }, g.severity || "low"),
       el("span", { class: "muted" }, ago(g.last_report_at || g.created_at))),
-    el("h2", null, (g.hazard || "report").replaceAll("_", " ") + " · " + place),
+    el("h2", null, catName(g.hazard || "other") + " · " + place),
+    categoryChips(g),
     el("div", { class: "row" },
       el("span", { class: "chip" }, g.people_count + " people · " + g.report_count + " reports"),
       g.pushed ? el("span", { class: "chip crit" }, "UNVERIFIED push sent") : el("span", { class: "chip" }, "Shown, not pushed"),
@@ -487,6 +623,7 @@ function groupCard(g) {
   const actions = el("div", { class: "row" },
     open ? el("button", { class: "primary small", onclick: () => slot.replaceChildren(confirmForm(g)) }, "Confirm") : null,
     open ? el("button", { class: "danger small", onclick: () => slot.replaceChildren(rejectGroupForm(g)) }, "Reject") : null,
+    open ? el("button", { class: "small", onclick: () => slot.replaceChildren(changeCategoryForm("group", g.id, g.categories || [g.hazard], g.model_pick)) }, "Change category") : null,
     el("button", { class: "small", onclick: () => act("/v1/review/unverified/" + g.id + (g.text_hidden ? "/show-text" : "/hide-text"), {},
       g.text_hidden ? "Text shown again" : "Reporter's words hidden") }, g.text_hidden ? "Show text" : "Hide text"),
     g.incident_id ? el("button", { class: "small", onclick: () => slot.replaceChildren(updateForm(g.incident_id)) }, "Add update") : null,
@@ -499,13 +636,16 @@ function confirmForm(g) {
   const name = "basis-" + g.id;
   const note = el("input", { placeholder: "Private note (optional)", maxlength: "2000" });
   const sevSel = el("select", null, LEVELS.map((l) => el("option", { value: l, selected: l === (g.severity || "high") }, l)));
+  const picker = categoryPicker(g.categories || [g.hazard], g.model_pick);
   return el("form", { class: "form", onsubmit: (ev) => {
       ev.preventDefault();
       const basis = new FormData(ev.target).get(name);
       if (!basis) { toast("Choose why you are sure.", "crit"); return; }
-      act("/v1/review/unverified/" + g.id + "/confirm", { basis, note: note.value || null, severity: sevSel.value },
+      const categories = picker.value();
+      if (!categories.length) { toast("Tick at least one category.", "crit"); return; }
+      act("/v1/review/unverified/" + g.id + "/confirm", { basis, note: note.value || null, severity: sevSel.value, categories },
           "Confirmed: now Verified and published");
-    } },
+    } }, picker.node,
     el("div", { class: "muted" }, "Why are you sure?"),
     el("div", { class: "chips" }, BASIS.map(([v, t]) => el("label", null, el("input", { type: "radio", name, value: v }), t))),
     el("label", null, "Severity", sevSel), note,
@@ -551,9 +691,11 @@ function liveCard(x) {
       el("span", { class: "chip ok" }, "Live on the map"),
       el("span", { class: "chip" }, x.report_count + " linked reports"),
       el("span", { class: "chip" }, "Ends by itself around " + endsAround(x.ends_at) + " IST unless updated"),
-      x.is_mock ? el("span", { class: "chip warn" }, "Sample") : null));
+      x.is_mock ? el("span", { class: "chip warn" }, "Sample") : null),
+    categoryChips(x));
   const actions = el("div", { class: "row" },
     el("button", { class: "small", onclick: () => slot.replaceChildren(updateForm(x.incident_id)) }, "Add update"),
+    el("button", { class: "small", onclick: () => slot.replaceChildren(changeCategoryForm("live", x.incident_id, x.categories || [], null)) }, "Change category"),
     el("button", { class: "small", onclick: () => slot.replaceChildren(overForm(x)) }, "Mark as over"),
     el("button", { class: "danger small", onclick: () => slot.replaceChildren(takeDownForm(x)) }, "Take down"));
   card.append(actions, slot);
@@ -599,6 +741,7 @@ function taskCard(t) {
       el("span", { class: "sev " + ({ urgent: "critical", high: "high", normal: "moderate", low: "low" }[t.priority] || "low") }, t.priority),
       el("span", { class: "muted" }, ago(t.created_at))),
     el("div", { class: "row" }, t.reasons.map(reasonChip)),
+    categoryChips(t),
     hintChips(t.hints));
   const tw = waitLine(card, t);
   if (tw) card.prepend(tw);
@@ -655,16 +798,17 @@ function confirmTaskForm(t) {
       timingSel.options[0].textContent = "Choose: the time is unclear";
     }
   }).catch(() => {});
-  return el("form", { class: "form", onsubmit: async (ev) => {
+  const picker = categoryPicker(t.categories || [], t.model_pick);
+  return el("form", { class: "form", onsubmit: (ev) => {
       ev.preventDefault();
       const basis = new FormData(ev.target).get(name);
       if (!basis) { toast("Choose why you are sure.", "crit"); return; }
-      const d = await eventOf(t.event_id).catch(() => null);
-      const cats = d ? d.event.categories.map((c) => c.label).filter((c) => c !== "other") : [];
+      const categories = picker.value();
+      if (!categories.length) { toast("Tick at least one category.", "crit"); return; }
       act("/v1/review/tasks/" + t.id + "/confirm", { basis, note: note.value || null, severity: sevSel.value || null,
           title: title.value || null, summary: summary.value || null, timing: timingSel.value || null,
-          categories: cats.length ? cats : ["other"] }, "Confirmed: now Verified and published");
-    } },
+          categories }, "Confirmed: now Verified and published");
+    } }, picker.node,
     el("div", { class: "muted" }, "Why are you sure?"),
     el("div", { class: "chips" }, BASIS.map(([v, l]) => el("label", null, el("input", { type: "radio", name, value: v }), l))),
     title, summary, el("label", null, "Severity", sevSel), el("label", null, "Timing", timingSel), note,
@@ -682,9 +826,11 @@ function showDetail(...nodes) {
 function openGroup(g) {
   showDetail(el("section", { class: "card" },
     el("h2", null, "Reports in this alert"),
+    el("div", { class: "muted" }, g.categories_by_moderator ? "Categories set by you:" : "Categories suggested from the reports:"),
+    categoryChips({ categories: g.categories || [g.hazard] }),
     g.reports.map((r) => el("div", { class: "card" },
       el("div", { class: "quote" }, r.original_text || "(file only)"),
-      el("div", { class: "row" }, r.decision ? el("span", { class: "chip" }, r.decision) : null,
+      el("div", { class: "row" }, r.decision ? el("span", { class: "chip" }, r.decision) : null, modelPickChip(r.model_pick),
         el("button", { class: "small", onclick: () => openEvent(r.event_id) }, "Open report"))))));
 }
 
@@ -752,8 +898,10 @@ async function openEvent(eventId) {
   sections.push(el("section", { class: "card" }, el("h2", null, "Why it is here"),
     el("div", { class: "row" }, ev.review.reasons.length ? ev.review.reasons.map(reasonChip) : el("span", { class: "muted" }, "No review reasons")),
     el("dl", { class: "kv" },
-      el("dt", null, "Hazard"), el("dd", null, ev.categories.map((c) => c.label + (c.method === "model" ? " (suggested by AI)" : "") +
+      el("dt", null, "Suggested categories"), el("dd", null, ev.categories.map((c) => catName(c.label) + (c.method === "model" ? " (AI model)" : " (keywords)") +
         " " + Math.round(c.score * 100) + "%").join(", ") || "none"),
+      el("dt", null, "AI model's own picks"), el("dd", null, ((ev.extra || {}).category_model_top || []).map((p) => catName(p.label) + " " +
+        Math.round(p.score * 100) + "%").join(", ") || "none stored (model off, or a report from before 1 Dec)"),
       el("dt", null, "Timing"), el("dd", null, ev.timing.classification + " (" + ev.timing.confidence + ")"),
       el("dt", null, "Language"), el("dd", null, (ev.text.language && ev.text.language.code) || "?"),
       el("dt", null, "Place"), el("dd", null, [loc.district, loc.border_check, loc.method].filter(Boolean).join(" · ") || "none"),

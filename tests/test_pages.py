@@ -284,3 +284,12 @@ def test_clicking_a_district_draws_no_focus_box(settings):
     district shape). The district lines show no focus box."""
     text = page(settings, "/demo").text
     assert ".leaflet-coverage-pane path:focus { outline: none; }" in text
+
+
+def test_moderator_page_loads_categories_and_has_the_topic_filter(settings):
+    """Omar 1 Dec 2026: categories come from the API (never a list in the page code)."""
+    text = page(settings, "/moderator").text
+    assert 'api("/v1/categories")' in text and 'id="topics"' in text
+    for word in ("Change category", "Leads: ", "AI model: "):
+        assert word in text
+    assert '"landslide"' not in text                       # no hard-coded category list
