@@ -10,7 +10,7 @@ from apiutil import MOD
 from apiutil import run_db as run
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
-from test_fast_alert_gate import alerts, report
+from test_fast_alert_gate import alerts
 from test_no_past_public import published_incident
 from test_unverified_moderation import post, three, ug  # noqa: F401 - fixture
 
