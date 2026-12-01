@@ -6,7 +6,7 @@ from cheqworld.core.enums import AlertKind
 
 def test_fast_alert_rules_load(rules, taxonomy):
     fa = rules.fast_alerts
-    assert rules.version == "2026.11-r4"
+    assert rules.version == "2026.12-r5"   # r5 (1 Dec 2026): confirmed alerts end
     assert fa["single_report_types"] == ["flood", "cloudburst", "landslide", "snow_avalanche"]
     assert fa["two_report_types"] == ["fire", "accident", "medical_emergency", "earthquake",
                                       "dam_break"]

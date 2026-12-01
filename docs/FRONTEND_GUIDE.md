@@ -176,7 +176,10 @@ see section 7).
   official and satellite kinds appear only for sources the backend owner has been permitted to
   display.
 - `state` (incidents): `preliminary`, `verified`, `updated`, `corrected`. Resolved, expired and
-  retracted incidents leave the feed.
+  retracted incidents leave the feed. Since 1 Dec 2026 a confirmed alert also leaves by itself
+  after **24 hours without activity** (no change, no public update, no new report; the backend
+  owner may change the hours), and the moderator can mark it over or take it down at any time.
+  Do not keep showing an alert the feed no longer returns.
 - `timing`: `PRE` (expected) or `LIVE` (happening). A past event (`POST`) is never in the feed
   (30 Nov 2026).
 - `location` of a `moderated_incident` is rounded to about 1 km (two decimals), like
@@ -564,6 +567,15 @@ other reports as evidence, `reject` rejects them all (`related_decided` lists th
 If the event's timing is `UNCLEAR`, `create_incident` answers `409 "Set timing_override
 (PRE/LIVE/POST) before creating an incident."`: ask the moderator whether it is expected,
 happening now or over, and send `timing_override`.
+
+**Live alerts and ending them (1 Dec 2026, the moderator page's Confirmed tab uses this):**
+`GET /v1/review/live` lists every alert live on the public map (also those without a report
+group): `incident_id`, `title`, `place_name`, `severity`, `state`, `published_at`,
+`last_activity_at`, `ends_at` (it ends by itself then unless something happens), `group_id`
+(or null), `report_count`, `is_mock`; newest activity first. End one now with
+`POST /v1/incidents/{id}/transition`: `{"to_state": "resolved", "reason": "Road open again"}`
+(Mark as over) or `{"to_state": "retracted", "reason": "Wrong place"}` (Take down: a mistake,
+reason required, reporters get no points for it).
 
 **Quick path for UNVERIFIED groups (Part A, the moderator page uses this):**
 `GET /v1/review/unverified` lists groups with their reports.

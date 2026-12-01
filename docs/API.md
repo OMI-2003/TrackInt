@@ -86,6 +86,7 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 | POST | `/v1/incidents/{id}/transition` | Lifecycle change; `verified` needs `verification_basis` + ≥1 evidence |
 | POST | `/v1/incidents/{id}/publish` | Show in public alerts with the state label; 409 for a past event (timing POST: only current or expected events are public, 30 Nov 2026) |
 | POST | `/v1/incidents/{id}/unpublish` | Remove from public alerts (reason required) |
+| GET | `/v1/review/live` | Alerts live on the public map (1 Dec 2026): `last_activity_at`, `ends_at` (ends by itself after `confirmed_alerts.end_after_hours_without_activity`, 24 h), `group_id`, `report_count`; end one with `transition` to `resolved` (over) or `retracted` (taken down) |
 | – | waiting time | Queue cards, groups and Now items carry `waiting_minutes` + `waiting_level` (ok / amber ≥ 30 min / red ≥ 2 h; 26 Nov 2026) |
 | GET | `/v1/review/background/options` | Kinds (news, satellite) and hours (6, 12, 24) for closing old Background items |
 | POST | `/v1/review/background/close` | `{kinds, older_than_hours, dry_run}` → `{count}`; closes pending old Background items as `acknowledge` (reopenable, audited `review.bulk_closed`) |

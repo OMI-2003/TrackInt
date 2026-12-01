@@ -2002,6 +2002,34 @@
         ]
       }
     },
+    "/v1/review/live": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Alerts live on the public map, with their end time",
+        "description": "Every confirmed alert the public sees now (also those without a report group), newest\nactivity first. `ends_at`: it ends by itself then unless something happens (a change, a\npublic update, a new report in its group); setting `confirmed_alerts` in alert_rules.yaml.\nEnd one now with `POST /v1/incidents/{id}/transition`: `resolved` (over) or `retracted`\n(taken down, reason required).",
+        "operationId": "review_live_v1_review_live_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ]
+      }
+    },
     "/v1/review/unverified": {
       "get": {
         "tags": [

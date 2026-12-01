@@ -278,8 +278,8 @@ async function loadAlerts() {
     if (!g || g.type !== "Point") continue;
     const [lon, lat] = g.coordinates;
     const color = SEV_COLOR[(a.severity && a.severity.level) || "low"];
-    if (a.kind === "unverified_report" && a.radius_m) L.circle([lat, lon], { radius: a.radius_m, color, weight: 1, dashArray: "5 5", fillOpacity: .06 }).addTo(layer);
-    L.circleMarker([lat, lon], { radius: a.kind === "moderated_incident" ? 10 : 8, color, fillOpacity: a.kind === "unverified_report" ? .35 : .85, weight: 2 })
+    if (a.kind === "unverified_report" && a.radius_m) L.circle([lat, lon], { radius: a.radius_m, color, weight: 1, opacity: .5, dashArray: "4 6", fillOpacity: .03 }).addTo(layer);
+    L.circleMarker([lat, lon], { radius: a.kind === "moderated_incident" ? 6 : 5, color, fillOpacity: a.kind === "unverified_report" ? .35 : .85, weight: 1.5 })
       .on("click", () => openAlert(a.id)).bindTooltip(el("span", null, a.title)).addTo(layer);
   }
 }

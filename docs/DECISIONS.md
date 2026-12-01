@@ -427,6 +427,23 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   red chip). Hints only, never verification; the public never sees them. Badges, "My points"
   for the reporter and leaderboards: later.
 
+## Confirmed alerts end (Omar 1 Dec 2026; branch until MVP-ready)
+
+- A confirmed (published) alert used to stay on the public map forever. Now it **ends by itself
+  after 24 hours without activity** (no change by a moderator, no public update, no new report
+  in its group): state `expired`, by `system`, recorded in its history, **no push** (a silent
+  end is safer than a message that sounds like "all safe"). Setting
+  `confirmed_alerts.end_after_hours_without_activity` in `config/alert_rules.yaml` (24 for now;
+  the team may change it, also per hazard type later). Checked every hour by the worker.
+- The moderator page's **Confirmed** tab now lists every alert live on the map (also those
+  without a report group) with "ends by itself around HH:MM" and **Mark as over** (`resolved`,
+  optional reason) / **Take down** (`retracted`, reason required; retracted incidents give no
+  reward points, as before). New moderator API `GET /v1/review/live`.
+- A new report about an alert that has ended starts a **new UNVERIFIED group** (visible), instead
+  of joining the old confirmed group silently.
+- `/demo` map: smaller dots (confirmed 6, unverified 5) and a lighter "reported around here"
+  circle.
+
 ## Bug audit fixes (Omar 30 Nov 2026; branch until MVP-ready)
 
 - Moderator page: only an open form pauses the list; every form has Cancel; new items every 5 s

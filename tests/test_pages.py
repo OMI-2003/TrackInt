@@ -253,3 +253,10 @@ def test_reporter_profile_list_is_wrapped(settings):
     text = page(settings, "/moderator").text
     assert 'el("div", null, p.reports.map(' in text
     assert "Profile not available" in text
+
+
+def test_demo_map_dots_are_small(settings):
+    """Omar 1 Dec 2026: the map filled up; dots smaller, the 'around here' circle lighter."""
+    text = page(settings, "/demo").text
+    assert 'radius: a.kind === "moderated_incident" ? 6 : 5' in text
+    assert "weight: 1.5" in text and "fillOpacity: .03" in text
