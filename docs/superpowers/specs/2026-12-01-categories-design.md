@@ -135,9 +135,32 @@ DEFAULT false`, `fast_alerts.pushed_hazard text NULL`. NULL categories (old rows
   cards and Confirmed-tab live cards opens the picker in a form with Cancel.
 - Detail screens list the categories with "suggested by AI / keywords" or "set by moderator".
 
+### The AI model categorizes first, so its accuracy can be checked (Omar, 1 Dec 2026)
+Omar: "an unverified report should already use the ML model for categorization; then I change
+the ticks and confirm — I want it to categorize before I update, to check the model accuracy."
+Today the model (mDeBERTa zero-shot, on in the demo) already scores every report at intake, but
+only its best label at >= 0.9 is kept, and only when the keyword rules did not find it too; the
+moderator's choice is stored against the MIX of keyword + model suggestions.
+- **At intake, keep the model's own opinion for every report:** `event.extra.category_model_top`
+  = its 3 best labels with scores (all labels scored, no threshold, keywords ignored). Only while
+  the model is on; reports from before have none. No database change (JSON field).
+- **Pre-ticks stay as today** (keyword rules + the model's best label when >= 90% sure): what the
+  backend has always suggested. Claude's call: a low-confidence model label is shown but not
+  ticked, so a hurried confirm never publishes a 40%-sure guess.
+- **The moderator sees the model's pick on every report card and in every picker:** "AI model:
+  Flood 62%" (its best label and confidence), marked "not ticked: below 90%" when unsure.
+- **Accuracy check:** the moderator's final categories are already stored per report
+  (`evaluation_examples`); with `category_model_top` next to them the backend computes, over all
+  confirmed reports that have a model opinion (MOCK only in MOCK_MODE): the model's first pick
+  is your leading category (n of N, %), is one of your categories (n of N, %), the keyword rules
+  found your leading category (n of N, % — for comparison), and how many the model was unsure
+  about (< 90%). Shown on `/monitor` ("Category model vs your decisions", all time) and in
+  `GET /v1/monitor` (admin), so Omar can watch it grow as he decides. Rejected reports do not
+  count (no right category to compare with).
+
 ### Docs
 FRONTEND_GUIDE (categories endpoint, multi-category items, topic filter), API.md, openapi.json,
-DECISIONS, DEMO_SCRIPT (a step for changing a category).
+DECISIONS, DEMO_SCRIPT (a step for changing a category), MODELS.md (how the accuracy is counted).
 
 ## Left to the builder
 Chip colours and icons, exact wording of notes and toasts, where the filter row sits.
