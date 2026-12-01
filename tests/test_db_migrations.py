@@ -111,6 +111,7 @@ LATER = FAST | PUSH | PART_A | REPORTERS
 
 
 @pytest.mark.parametrize("target, removed", [
+    ("0012", set()),                 # 0013 only adds columns to fast_alerts (1 Dec 2026)
     ("0011", REPORTERS),
     ("0010", PART_A | REPORTERS),
     ("0009", PUSH | PART_A | REPORTERS),

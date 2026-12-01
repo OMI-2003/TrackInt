@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import exists, select, update
 
+from cheqworld.alerts.categories import warned_hazard
 from cheqworld.auth import SYSTEM_ACTOR, Actor
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules
@@ -97,7 +98,8 @@ async def _resolve(conn: Conn, rules: AlertRules, alert_id: str, status: str, ac
         await audit.record(conn, actor, f"unverified.{kind}", "fast_alert", alert_id,
                            incident_id=incident_id)
         return
-    title, body = messages.push(rules, kind, hazard=row["hazard"], place=row["place_name"],
+    # The hazard people were warned about, even if the categories changed since (1 Dec 2026).
+    title, body = messages.push(rules, kind, hazard=warned_hazard(row), place=row["place_name"],
                                 count=await people_count(conn, alert_id))
     await record_message(conn, alert_id, f"fast_alert_{kind}", title, body, row["is_mock"])
     await audit.record(conn, actor, f"fast_alert.{kind}", "fast_alert", alert_id,

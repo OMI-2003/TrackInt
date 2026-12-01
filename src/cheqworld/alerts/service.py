@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy import and_, exists, false, func, or_, select
 
+from cheqworld.alerts.categories import topics_of
 from cheqworld.alerts.items import add_distance, event_item, incident_item
 from cheqworld.alerts.severity import LEVELS
 from cheqworld.config import Settings
@@ -189,7 +190,10 @@ async def current_alerts(
         floor = LEVELS.index(min_severity)
         alerts = [a for a in alerts if LEVELS.index(a["severity"]["level"]) >= floor]
     if topic:
-        alerts = [a for a in alerts if a["topic"]["id"] == topic]
+        # An item belongs to its own topic and to the topic of every category it has: a
+        # landslide that blocks a road is also traffic news (Omar 1 Dec 2026).
+        alerts = [a for a in alerts
+                  if a["topic"]["id"] == topic or topic in topics_of(taxonomy, a["categories"])]
     for a in alerts:
         add_distance(a, lat, lon)
     if lat is not None:

@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from cheqworld.alerts.categories import group_categories
 from cheqworld.alerts.items import topic_obj
 from cheqworld.alerts.risk_score import risk
 from cheqworld.alerts.severity import suggest_for_report
@@ -69,7 +70,7 @@ async def group_item(conn: Conn, rules: AlertRules, taxonomy: Taxonomy, a: dict,
                                place=a["place_name"] or a["district"], **names),
         "text": None if a["text_hidden"] else a["public_text"],
         "hazard": a["hazard"],
-        "categories": [a["hazard"]],
+        "categories": group_categories(a),   # several possible; the first leads (1 Dec 2026)
         # Coarse (about 1 km): never the anonymous reporter's exact GPS position.
         "location": coarse_point(a["location"]),
         "radius_m": a["radius_m"],

@@ -2,7 +2,8 @@
 
 - The most serious one LEADS (title, icon, public topic): `severity.main_category`, the same
   order the severity rules use (config/alert_rules.yaml -> severity.defaults); ties keep the
-  order given. The others follow in taxonomy order.
+  order given. The others follow, most serious first, then in taxonomy order (so cutting a
+  list to MAX_CATEGORIES drops the least serious).
 - `other` (the taxonomy fallback) only when nothing else fits.
 - At most MAX_CATEGORIES per item.
 - The public list (names EN/HI, topic, level) is built from the config files, so a new category
@@ -11,7 +12,7 @@
 
 from typing import Any
 
-from cheqworld.alerts.severity import default_level, main_category
+from cheqworld.alerts.severity import LEVELS, default_level, main_category
 from cheqworld.config_files import AlertRules, Taxonomy
 
 MAX_CATEGORIES = 4
@@ -33,8 +34,25 @@ def order_categories(rules: AlertRules, taxonomy: Taxonomy, ids: list[str]) -> l
         return [taxonomy.fallback] if seen else []
     lead = main_category(rules, real)
     position = {c: n for n, c in enumerate(known_ids(taxonomy))}
-    rest = sorted((i for i in real if i != lead), key=lambda i: position.get(i, len(position)))
+    rest = sorted((i for i in real if i != lead),
+                  key=lambda i: (-LEVELS.index(default_level(rules, i)),
+                                 position.get(i, len(position))))
     return [lead, *rest]
+
+
+def capped(rules: AlertRules, taxonomy: Taxonomy, ids: list[str]) -> list[str]:
+    """Ordered and cut to MAX_CATEGORIES (the least serious drop off)."""
+    return order_categories(rules, taxonomy, ids)[:MAX_CATEGORIES]
+
+
+def group_categories(row: dict) -> list[str]:
+    """A group's categories; groups from before 1 Dec 2026 have none stored = [hazard]."""
+    return list(row.get("categories") or [row["hazard"]])
+
+
+def warned_hazard(row: dict) -> str:
+    """The hazard named in a group's push (follow-ups must match what people were told)."""
+    return row.get("pushed_hazard") or row["hazard"]
 
 
 def check_categories(taxonomy: Taxonomy, ids: list[str] | None) -> list[str] | None:

@@ -18,6 +18,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 
+from cheqworld.alerts.categories import warned_hazard
 from cheqworld.config import Settings
 from cheqworld.config_files import load_alert_rules
 from cheqworld.core.geo import coarse_point
@@ -74,7 +75,7 @@ async def message_for(conn: Conn, settings: Settings, row: dict,
         rules = load_alert_rules(settings.config_dir)
         which = {"fast_alert": "alert", "fast_alert_confirmed": "confirmed",
                  "fast_alert_cancelled": "cancelled"}[kind]
-        text = messages.parts(rules, which, hazard=fa["hazard"], place=fa["place_name"],
+        text = messages.parts(rules, which, hazard=warned_hazard(fa), place=fa["place_name"],
                               count=await people_count(conn, fa["id"]))
         lon, lat = coarse_point(fa["location"])["coordinates"]
         return PushMessage(kind=kind, ref_id=fa["id"], label=SHORT_LABEL[which],

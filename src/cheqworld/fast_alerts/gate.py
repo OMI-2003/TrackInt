@@ -20,6 +20,7 @@ from datetime import timedelta
 
 from sqlalchemy import func, select, text, update
 
+from cheqworld.alerts.categories import capped, group_categories
 from cheqworld.auth import SYSTEM_ACTOR
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules
@@ -42,6 +43,12 @@ REASON = "fast_alert_sent"
 HELD_BACK = "fast_alert_held_back"
 UNCONFIRMED = "fast_alert_unconfirmed_3h"
 CHANNEL = "fcm_web_push"
+
+
+def taxonomy_of(settings: Settings):
+    from cheqworld.config_files import load_taxonomy
+
+    return load_taxonomy(settings.config_dir)
 
 
 @dataclass
@@ -72,7 +79,9 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
             or loc.border_check != "inside"):
         return None
     fe, fa = t.fast_alert_events, t.fast_alerts
-    own = (await conn.execute(select(fa.c.id, fa.c.pushed).join(fe, fe.c.fast_alert_id == fa.c.id)
+    own = (await conn.execute(select(fa.c.id, fa.c.pushed, fa.c.hazard, fa.c.categories,
+                                     fa.c.categories_by_moderator)
+                              .join(fe, fe.c.fast_alert_id == fa.c.id)
                               .where(fe.c.event_id == event.id))).first()
     if own is not None and own.pushed:
         return None  # already part of a pushed alert (processing repeated)
@@ -92,6 +101,11 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
     if found is None:
         return None
     hazard, rule, event_ids = found
+    if own is not None and own.categories_by_moderator and hazard not in group_categories(
+            own._mapping):
+        # The moderator set this alert's categories and ruled this hazard out (1 Dec 2026):
+        # no push that contradicts them; the report stays in the group.
+        return None
     now = utcnow()
     fa = t.fast_alerts
     await district_lock(conn, loc.district)  # two workers cannot both pass the brakes
@@ -119,8 +133,14 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
         alert_id = own_group
         place = (await conn.execute(select(fa.c.place_name).where(fa.c.id == alert_id))
                  ).scalar_one() or loc.district
-        await conn.execute(update(fa).where(fa.c.id == alert_id).values(
-            pushed=True, trigger_rule=rule, radius_m=radius, hazard=hazard, last_report_at=now))
+        values = {"pushed": True, "trigger_rule": rule, "radius_m": radius,
+                  "pushed_hazard": hazard, "last_report_at": now}
+        if not own.categories_by_moderator:
+            # The pushed hazard joins the list; the most serious still leads (1 Dec 2026).
+            cats = capped(rules, taxonomy_of(settings), group_categories(own._mapping)
+                          + [hazard])
+            values.update(categories=cats, hazard=cats[0])
+        await conn.execute(update(fa).where(fa.c.id == alert_id).values(**values))
         await _attach(conn, alert_id, event_ids)
         await _mark_urgent(conn, list((await conn.execute(
             select(fe.c.event_id).where(fe.c.fast_alert_id == alert_id))).scalars()))
@@ -129,7 +149,10 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
             or loc.district
         alert_id = new_id()
         await conn.execute(fa.insert().values(
-            id=alert_id, hazard=hazard, trigger_rule=rule, district=loc.district,
+            id=alert_id, hazard=hazard, pushed_hazard=hazard,
+            categories=capped(rules, taxonomy_of(settings),
+                              [hazard] + [c.label for c in event.categories]),
+            trigger_rule=rule, district=loc.district,
             location=loc.point.model_dump(), place_name=place, radius_m=radius,
             status="active", report_count=0, trigger_sender=sender, created_at=now,
             last_report_at=now, is_mock=event.is_mock))

@@ -432,6 +432,11 @@ fast_alerts = Table(
     Column("public_text", Text),
     Column("text_hidden", Boolean, nullable=False, server_default=text("false")),
     Column("pushed", Boolean, nullable=False, server_default=text("true")),
+    # Categories (Omar 1 Dec 2026, migration 0013): the group's list (NULL = [hazard]), whether
+    # a moderator set it (then nothing automatic changes it), the hazard named in the push.
+    Column("categories", ARRAY(Text)),
+    Column("categories_by_moderator", Boolean, nullable=False, server_default=text("false")),
+    Column("pushed_hazard", Text),
     ts("last_report_at"),
     CheckConstraint("trigger_rule IN ('single_report','two_reports','display_only')",
                     name="trigger_rule"),

@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import exists, func, or_, select, update
 
+from cheqworld.alerts.categories import capped, group_categories
 from cheqworld.alerts.severity import LEVELS, main_category, suggest_for_report
 from cheqworld.auth import SYSTEM_ACTOR
 from cheqworld.config import Settings
@@ -153,6 +154,15 @@ async def track(conn: Conn, settings: Settings, rules: AlertRules, taxonomy: Tax
     if group is not None:
         await _attach_members(conn, group["id"], [event.id], urgent=group["pushed"])
         values = {"last_report_at": now}
+        if not group["categories_by_moderator"] and group["status"] != "confirmed":
+            # Until a moderator sets them, the reports add up (1 Dec 2026): "road blocked" +
+            # "landslide" = both, the most serious leads the public title and topic.
+            before = group_categories(group)
+            cats = capped(rules, taxonomy, before + labels)
+            if cats != before:
+                values.update(categories=cats, hazard=cats[0])
+                if cats != [taxonomy.fallback]:
+                    values["topic"] = taxonomy.topic_of(cats[0])
         if LEVELS.index(severity) > LEVELS.index(group["severity"] or "low"):
             values["severity"] = severity
         if not group["public_text"] and (words := public_words(event)):
@@ -170,12 +180,13 @@ async def track(conn: Conn, settings: Settings, rules: AlertRules, taxonomy: Tax
 
     hint = (event.extra.get("reporter_hint") or {}).get("topic")
     topic = taxonomy.topic_of(main) if main else (hint or "other")
+    cats = capped(rules, taxonomy, labels) or [taxonomy.fallback]
     place = where.place_name or await nearest_place(conn, where.point,
                                                     include_mock=event.is_mock) \
         or where.district
     group_id = new_id()
     await conn.execute(fa.insert().values(
-        id=group_id, hazard=main or taxonomy.fallback, trigger_rule="display_only",
+        id=group_id, hazard=cats[0], categories=cats, trigger_rule="display_only",
         district=where.district, location=where.point.model_dump(), place_name=place,
         radius_m=float(rules.fast_alerts["radius_m"]["single"]), status="active",
         report_count=0, trigger_sender=await sender_key(conn, event.raw_item_id),
