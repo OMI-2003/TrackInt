@@ -38,6 +38,11 @@ async def needs_me_now(conn: Conn, settings: Settings, rules: AlertRules,
         .order_by(rt.c.created_at))).mappings()
     tasks = [x for x in (repo.task_from(r) for r in rows) if x.event_id not in in_groups]
     members = await open_members(conn, [g["id"] for g in groups])
+    from cheqworld.config_files import load_taxonomy
+    from cheqworld.review.categories import category_facts
+
+    facts = await category_facts(conn, rules, load_taxonomy(settings.config_dir),
+                                 [x.event_id for x in tasks])
 
     # One candidate per card: {kind, card, event (for hints), flags, waiting}.
     cands = []
@@ -51,7 +56,9 @@ async def needs_me_now(conn: Conn, settings: Settings, rules: AlertRules,
                       "held": bool(open_) and all(held_reasons(m["reasons"]) for m in open_),
                       "people": g["people_count"], "waiting": _minutes(now, since)})
     for x in tasks:
-        cands.append({"kind": "task", "card": x.model_dump(mode="json"), "event": x.event_id,
+        cands.append({"kind": "task", "card": {**x.model_dump(mode="json"),
+                                               **facts.get(x.event_id, {})},
+                      "event": x.event_id,
                       "pushed": x.priority == "urgent",
                       "flagged": any(r.startswith("flag_") for r in x.reasons),
                       "held": bool(held_reasons(x.reasons)), "people": 1,

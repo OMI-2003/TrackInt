@@ -7,7 +7,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import case, exists, select, true
 
-from cheqworld.api.deps import DB, Ctx, Registry, Rules, SettingsDep
+from cheqworld.alerts.categories import CategoryError, check_categories, order_categories
+from cheqworld.api.deps import DB, Ctx, Registry, Rules, SettingsDep, TaxonomyDep
 from cheqworld.auth import Actor, AdminActor, ModeratorActor
 from cheqworld.core.enums import EventTiming, LifecycleState, ReviewDecision, ReviewStatus
 from cheqworld.core.timeutil import utcnow
@@ -15,6 +16,7 @@ from cheqworld.db import mock_clause, repo
 from cheqworld.db import tables as t
 from cheqworld.fast_alerts import queue_tools
 from cheqworld.review import service, unverified
+from cheqworld.review.categories import category_facts
 from cheqworld.review.hints import hints_for_events
 from cheqworld.review.now import needs_me_now, open_members, waiting_fields
 from cheqworld.schemas.common import GeoPoint
@@ -156,7 +158,7 @@ async def get_media(event_id: str, index: int, engine: DB, settings: SettingsDep
 
 @router.get("/review/tasks", summary="Review queue (moderator)")
 async def list_tasks(engine: DB, settings: SettingsDep, rules: Rules, registry: Registry,
-                     actor: Actor = ModeratorActor,
+                     taxonomy: TaxonomyDep, actor: Actor = ModeratorActor,
                      status: ReviewStatus | None = ReviewStatus.PENDING,
                      limit: int = Query(50, le=500),
                      grouped: bool = Query(False, description="One card per bundle of reports "
@@ -201,17 +203,20 @@ async def list_tasks(engine: DB, settings: SettingsDep, rules: Rules, registry: 
             tasks = [repo.task_from(r) for r in (await conn.execute(q.limit(limit))).mappings()]
             hints = await hints_for_events(conn, rules, registry, [x.event_id for x in tasks],
                                            demo=settings.reward_demo_levels)
+            facts = await category_facts(conn, rules, taxonomy, [x.event_id for x in tasks])
             now, cfg = utcnow(), rules.needs_me_now
             return [{**x.model_dump(mode="json"), "hints": hints.get(x.event_id, []),
+                     **facts.get(x.event_id, {}),
                      **waiting_fields(now, x.created_at, cfg, str(x.status))} for x in tasks]
         rows = [dict(r) for r in (await conn.execute(q.limit(5000))).mappings()]
         cards = (await queue_tools.grouped_cards(conn, rows))[:limit]
         hints = await hints_for_events(conn, rules, registry, [c["event_id"] for c in cards],
                                        demo=settings.reward_demo_levels)
+        facts = await category_facts(conn, rules, taxonomy, [c["event_id"] for c in cards])
     now, cfg = utcnow(), rules.needs_me_now
     return [{**repo.task_from(c).model_dump(mode="json"),
              "related_task_ids": c["related_task_ids"], "report_count": c["report_count"],
-             "hints": hints.get(c["event_id"], []),
+             "hints": hints.get(c["event_id"], []), **facts.get(c["event_id"], {}),
              # The bundle waits as long as its OLDEST report (the head is the most urgent).
              **waiting_fields(now, c["oldest_created_at"], cfg, c["status"])}
             for c in cards]
@@ -502,16 +507,29 @@ class ConfirmIn(BaseModel):
     timing: EventTiming | None = Field(None, description="Needed when the timing is UNCLEAR")
 
 
+def checked_categories(rules, taxonomy, ids: list[str] | None) -> list[str] | None:
+    """The moderator's ticked categories: 1-4 known ids (422 otherwise), the most serious
+    first (Omar 1 Dec 2026)."""
+    try:
+        ids = check_categories(taxonomy, ids)
+    except CategoryError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return None if ids is None else order_categories(rules, taxonomy, ids)
+
+
 @router.post("/review/unverified/{group_id}/confirm",
              summary="Confirm a whole group in one call: Verified + published")
 async def confirm_unverified(group_id: str, body: ConfirmIn, engine: DB, rules: Rules,
-                             actor: Actor = ModeratorActor):
+                             taxonomy: TaxonomyDep, actor: Actor = ModeratorActor):
+    """`categories`: what the moderator ticked (several possible, the most serious leads),
+    stored for the incident (also one made earlier from a report) and for every report."""
+    cats = checked_categories(rules, taxonomy, body.categories)
     try:
         async with engine.begin() as conn:
             return await unverified.confirm_group(
                 conn, rules, group_id, actor, basis=body.basis, note=body.note,
                 severity=body.severity, title=body.title, summary=body.summary,
-                categories=body.categories, timing=body.timing)
+                categories=cats, timing=body.timing, taxonomy=taxonomy)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 
@@ -519,7 +537,7 @@ async def confirm_unverified(group_id: str, body: ConfirmIn, engine: DB, rules: 
 @router.post("/review/tasks/{task_id}/confirm",
              summary="Confirm one task in one call: incident Verified + published")
 async def confirm_task(task_id: str, body: ConfirmIn, engine: DB, rules: Rules,
-                       actor: Actor = ModeratorActor):
+                       taxonomy: TaxonomyDep, actor: Actor = ModeratorActor):
     """Fire, earthquake, news item or report -> Verified, published incident with the reason
     chip (Omar 26 Nov 2026). `summary` = public words (the item's own words are never copied);
     `note` stays private. 409: already decided, held by the filter (release it first), or
@@ -529,7 +547,29 @@ async def confirm_task(task_id: str, body: ConfirmIn, engine: DB, rules: Rules,
             return await unverified.confirm_task(
                 conn, rules, task_id, actor, basis=body.basis, note=body.note,
                 severity=body.severity, title=body.title, summary=body.summary,
-                categories=body.categories, timing=body.timing)
+                categories=checked_categories(rules, taxonomy, body.categories),
+                timing=body.timing)
+    except (service.NotFound, service.Conflict) as exc:
+        raise _http(exc) from exc
+
+
+class CategoriesIn(BaseModel):
+    categories: list[str] = Field(..., description="1-4 category ids (GET /v1/categories); "
+                                  "the most serious leads")
+
+
+@router.post("/review/unverified/{group_id}/categories",
+             summary="Correct an UNVERIFIED alert's categories before confirming")
+async def unverified_categories(group_id: str, body: CategoriesIn, engine: DB, rules: Rules,
+                                taxonomy: TaxonomyDep, actor: Actor = ModeratorActor):
+    """The public item changes at once (title, topic, suggested severity); from now on no
+    report or rule changes the categories by itself. No push. 409 once confirmed or cancelled
+    (then change the live alert: `POST /v1/incidents/{id}/details`)."""
+    cats = checked_categories(rules, taxonomy, body.categories)
+    try:
+        async with engine.begin() as conn:
+            return await unverified.set_group_categories(conn, rules, taxonomy, group_id,
+                                                         actor, cats)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc
 
@@ -591,14 +631,18 @@ async def public_update(incident_id: str, body: UpdateIn, engine: DB,
 class DetailsIn(BaseModel):
     severity: Level | None = None
     summary: str | None = Field(None, max_length=2000)
+    categories: list[str] | None = Field(None, description="1-4 category ids; the system "
+                                         "title follows the leading one, a typed title stays")
 
 
 @router.post("/incidents/{incident_id}/details", summary="Change severity or public description")
-async def incident_details(incident_id: str, body: DetailsIn, engine: DB,
-                           actor: Actor = ModeratorActor):
+async def incident_details(incident_id: str, body: DetailsIn, engine: DB, rules: Rules,
+                           taxonomy: TaxonomyDep, actor: Actor = ModeratorActor):
+    cats = checked_categories(rules, taxonomy, body.categories)
     try:
         async with engine.begin() as conn:
             return await service.set_details(conn, incident_id, actor,
-                                             severity=body.severity, summary=body.summary)
+                                             severity=body.severity, summary=body.summary,
+                                             categories=cats, rules=rules)
     except service.NotFound as exc:
         raise _http(exc) from exc

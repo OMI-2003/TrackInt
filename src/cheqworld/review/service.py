@@ -120,6 +120,19 @@ def default_title(rules: AlertRules, categories: list[str], place: str | None) -
                          **messages.hazard_names(rules, hazard))
 
 
+def retitled(rules: AlertRules, title: str, old: list[str], new: list[str]) -> str:
+    """After a category change the SYSTEM title ("<Hazard> near <place>") follows the new
+    leading category; a title the moderator typed stays as it is (Omar 1 Dec 2026)."""
+
+    mark = "\x00"
+    prefix, _, suffix = default_title(rules, old, mark).partition(mark)
+    if not (title.startswith(prefix) and title.endswith(suffix)
+            and len(title) > len(prefix) + len(suffix)):
+        return title
+    place = title[len(prefix):len(title) - len(suffix)] if suffix else title[len(prefix):]
+    return default_title(rules, new, place)
+
+
 async def decide(
     conn: Conn,
     rules: AlertRules,
@@ -391,17 +404,24 @@ async def add_public_update(conn: Conn, incident_id: str, actor: Actor, text: st
 
 
 async def set_details(conn: Conn, incident_id: str, actor: Actor, *, severity: str | None,
-                      summary: str | None) -> Incident:
-    """Edit severity and the public description later (Part A)."""
-    await get_incident(conn, incident_id, lock=True)
+                      summary: str | None, categories: list[str] | None = None,
+                      rules: AlertRules | None = None) -> Incident:
+    """Edit severity, the public description and (1 Dec 2026) the categories later (Part A).
+    `categories` must already be checked and ordered; the system title follows them."""
+    incident = await get_incident(conn, incident_id, lock=True)
     values: dict[str, Any] = {"updated_at": utcnow()}
     if severity:
         values.update(severity=severity, severity_source="confirmed")
     if summary is not None:
         values["summary"] = summary.strip() or None
+    if categories is not None and rules is not None:
+        values.update(categories=categories,
+                      title=retitled(rules, incident.title, incident.categories, categories))
     await repo.update_incident(conn, incident_id, **values)
     await audit.record(conn, actor, "incident.details_changed", "incident", incident_id,
-                       severity=severity, summary_changed=summary is not None)
+                       severity=severity, summary_changed=summary is not None,
+                       **({"categories_before": incident.categories,
+                           "categories_after": categories} if categories is not None else {}))
     return await get_incident(conn, incident_id)
 
 
@@ -493,13 +513,19 @@ async def list_live(conn: Conn, settings, rules: AlertRules) -> list[dict[str, A
         .order_by(fa.c.created_at.desc()).limit(1).scalar_subquery().label("group_id")
     reports = select(func.count()).select_from(ev).where(ev.c.incident_id == i.c.id) \
         .scalar_subquery().label("report_count")
+    from cheqworld.alerts.categories import order_categories
+    from cheqworld.config_files import load_taxonomy
+
+    taxonomy = load_taxonomy(settings.config_dir)
     rows = (await conn.execute(
         select(i.c.id, i.c.title, i.c.place_name, i.c.severity, i.c.state, i.c.published_at,
-               i.c.is_mock, last, group, reports)
+               i.c.is_mock, i.c.categories, last, group, reports)
         .where(active_published_incidents(settings)).order_by(last.desc()))).mappings()
     hours = timedelta(hours=end_after_hours(rules))
     return [{"incident_id": r["id"], "title": r["title"], "place_name": r["place_name"],
              "severity": r["severity"], "state": r["state"], "published_at": r["published_at"],
+             "categories": order_categories(rules, taxonomy, list(r["categories"] or []))
+             or [taxonomy.fallback],
              "last_activity_at": r["last_activity_at"],
              "ends_at": r["last_activity_at"] + hours, "group_id": r["group_id"],
              "report_count": r["report_count"], "is_mock": r["is_mock"]} for r in rows]

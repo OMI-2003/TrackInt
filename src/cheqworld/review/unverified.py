@@ -11,9 +11,11 @@ from typing import Any
 
 from sqlalchemy import select, update
 
+from cheqworld.alerts.categories import group_categories
 from cheqworld.alerts.i18n import pick
+from cheqworld.alerts.severity import suggest_for_report
 from cheqworld.auth import Actor
-from cheqworld.config_files import AlertRules
+from cheqworld.config_files import AlertRules, Taxonomy
 from cheqworld.core import audit
 from cheqworld.core.enums import ACTIVE_STATES, EventTiming, LifecycleState, ReviewDecision
 from cheqworld.core.timeutil import utcnow
@@ -61,6 +63,8 @@ async def list_groups(conn: Conn, status: str = "active") -> list[dict[str, Any]
         out.append({
             "id": g["id"], "status": g["status"], "severity": g["severity"],
             "topic": g["topic"], "hazard": g["hazard"], "public_text": g["public_text"],
+            "categories": group_categories(g),
+            "categories_by_moderator": g["categories_by_moderator"],
             "text_hidden": g["text_hidden"], "pushed": g["pushed"], "report_count": reports,
             "people_count": people, "place_name": g["place_name"], "district": g["district"],
             "incident_id": g["incident_id"], "created_at": g["created_at"],
@@ -86,7 +90,8 @@ async def _active_incident(conn: Conn, members: list[dict]) -> str | None:
 async def confirm_group(conn: Conn, rules: AlertRules, group_id: str, actor: Actor, *,
                         basis: str, note: str | None, severity: str | None,
                         title: str | None, summary: str | None, categories: list[str] | None,
-                        timing: EventTiming | None) -> dict[str, Any]:
+                        timing: EventTiming | None,
+                        taxonomy: Taxonomy | None = None) -> dict[str, Any]:
     if basis not in BASIS:
         raise Conflict(f"Unknown basis '{basis}'.")
     if timing == EventTiming.POST:      # hard rule 2: checked before anything is written
@@ -97,6 +102,10 @@ async def confirm_group(conn: Conn, rules: AlertRules, group_id: str, actor: Act
     members = await _members(conn, group_id)
     open_members = [m for m in members if m["task_id"] and m["task_status"] in OPEN]
     incident_id = await _active_incident(conn, members)
+    reused = incident_id is not None
+    # What the moderator ticked (checked and ordered by the route), else what the card showed;
+    # stored for the incident and for EVERY report's evaluation example (1 Dec 2026).
+    cats = categories or group_categories(group)
     if incident_id is None:
         if not open_members:
             raise Conflict("No open report left to confirm in this group.")
@@ -106,16 +115,24 @@ async def confirm_group(conn: Conn, rules: AlertRules, group_id: str, actor: Act
         result = await service.decide(
             conn, rules, first["task_id"], actor, decision=ReviewDecision.CREATE_INCIDENT,
             notes=note, incident_id=None, stance="supports",
-            title=title or service.default_title(rules, [group["hazard"]],
+            title=title or service.default_title(rules, cats,
                                                  group["place_name"] or group["district"]),
-            timing_override=timing, confirmed_categories=categories, location_override=None)
+            timing_override=timing, confirmed_categories=cats, location_override=None)
         incident_id = result["incident_id"]
     for m in open_members:
         await service.decide(conn, rules, m["task_id"], actor,
                              decision=ReviewDecision.LINK_TO_INCIDENT, notes=note,
                              incident_id=incident_id, stance="supports", title=None,
-                             timing_override=None, confirmed_categories=None,
+                             timing_override=None, confirmed_categories=cats,
                              location_override=None)
+    if categories:
+        if reused:   # the incident made earlier takes the moderator's categories too
+            old = await service.get_incident(conn, incident_id)
+            await repo.update_incident(
+                conn, incident_id, categories=cats,
+                title=title or service.retitled(rules, old.title, old.categories, cats))
+        await _set_group_categories(conn, group_id, cats, by_moderator=True,
+                                    taxonomy=taxonomy)
 
     incident = await service.get_incident(conn, incident_id, lock=True)
     # Moderator's summary first; the group's cleaned words only when not hidden; otherwise
@@ -129,6 +146,38 @@ async def confirm_group(conn: Conn, rules: AlertRules, group_id: str, actor: Act
     await audit.record(conn, actor, "unverified.confirmed", "fast_alert", group_id,
                        incident_id=incident_id, basis=basis)
     return {"group_id": group_id, "incident_id": incident_id}
+
+
+async def _set_group_categories(conn: Conn, group_id: str, cats: list[str], *,
+                                by_moderator: bool, taxonomy: Taxonomy | None = None,
+                                **extra: Any) -> None:
+    values: dict[str, Any] = {"categories": cats, "hazard": cats[0],
+                              "categories_by_moderator": by_moderator, **extra}
+    if taxonomy is not None and cats != [taxonomy.fallback]:
+        values["topic"] = taxonomy.topic_of(cats[0])   # a vague group keeps its own topic
+    await conn.execute(update(t.fast_alerts).where(t.fast_alerts.c.id == group_id)
+                       .values(**values))
+
+
+async def set_group_categories(conn: Conn, rules: AlertRules, taxonomy: Taxonomy,
+                               group_id: str, actor: Actor, categories: list[str]
+                               ) -> dict[str, Any]:
+    """The moderator corrects an UNVERIFIED alert's categories before confirming (1 Dec 2026):
+    the public item changes at once (title, topic, suggested severity); nothing automatic
+    changes them again. No push. `categories` must already be checked and ordered."""
+    group = await _lock_group(conn, group_id)
+    if group["status"] in ("confirmed", "cancelled"):
+        raise Conflict(f"This alert is already {group['status']}: change the live alert "
+                       "instead.")
+    before = group_categories(group)
+    severity = suggest_for_report(rules, categories, group["public_text"] or "")
+    await _set_group_categories(conn, group_id, categories, by_moderator=True,
+                                taxonomy=taxonomy, severity=severity)
+    await audit.record(conn, actor, "unverified.categories_changed", "fast_alert", group_id,
+                       before=before, after=categories)
+    return {"group_id": group_id, "categories": categories, "hazard": categories[0],
+            "topic": taxonomy.topic_of(categories[0]) if categories != [taxonomy.fallback]
+            else group["topic"], "severity": severity}
 
 
 async def _verify_and_publish(conn: Conn, rules: AlertRules, incident_id: str, actor: Actor, *,
