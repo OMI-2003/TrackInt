@@ -54,6 +54,8 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 /* Leaflet draws the dots on an SVG covering the whole map; let the mouse through to the
    district lines underneath (the dots themselves stay clickable). */
 .leaflet-overlay-pane > svg { pointer-events: none; }
+/* A clicked district must not get the browser's focus box (Omar 1 Dec 2026). */
+.leaflet-coverage-pane path:focus { outline: none; }
 @media (max-width: 600px) { #map { height: 320px; } }
 .list { display: flex; flex-direction: column; gap: 8px; max-height: 560px; overflow-y: auto; }
 .list > * { flex: none; }

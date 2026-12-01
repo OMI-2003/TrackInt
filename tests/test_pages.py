@@ -277,3 +277,10 @@ def test_dot_layer_lets_the_mouse_reach_the_district_lines(settings):
     mouse event, so district names never showed. The dots themselves stay clickable."""
     text = page(settings, "/demo").text
     assert ".leaflet-overlay-pane > svg { pointer-events: none; }" in text
+
+
+def test_clicking_a_district_draws_no_focus_box(settings):
+    """Omar 1 Dec 2026: clicking Dehradun drew a square (Chrome's focus outline around the
+    district shape). The district lines show no focus box."""
+    text = page(settings, "/demo").text
+    assert ".leaflet-coverage-pane path:focus { outline: none; }" in text
