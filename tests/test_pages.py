@@ -147,7 +147,10 @@ def test_decisions_do_not_leave_tasks_claimed(settings):
 def test_confirmed_alerts_can_get_public_updates(settings):
     """Review I7: confirmed alerts stay reachable for 'Add update'."""
     text = page(settings, "/moderator").text
-    assert "/v1/review/unverified?status=confirmed" in text and 'data-tab="confirmed"' in text
+    # since 1 Dec 2026 the tab lists every alert live on the map (also those without a group)
+    assert "/v1/review/live" in text and 'data-tab="confirmed"' in text
+    for label in ("Mark as over", "Take down", "Add update"):
+        assert label in text
 
 
 def test_confirmed_groups_can_be_listed(fa):

@@ -443,3 +443,64 @@ responses[F] = [{ id: "t9", event_id: "e9", reasons: ["flag_chain"], waiting_lev
 """
     out = run_js(js, tmp_path)
     assert "PASS" in out, out
+
+
+# --------------------------------------------- Confirmed tab = live alerts (Omar 1 Dec 2026)
+LIVE = FAKE_DOM + """
+let sent = [];
+function act(path, json, done) { sent.push([path, json]); }
+function updateForm(id) { return new FakeEl("form"); }
+function cancelButton() { return new FakeEl("button"); }
+const item = { incident_id: "inc1", title: "Landslide near Kimoli", place_name: "Kimoli",
+               severity: "high", state: "verified", published_at: "2026-12-01T05:00:00Z",
+               last_activity_at: "2026-12-01T05:00:00Z", ends_at: "2026-12-02T05:00:00Z",
+               group_id: "g1", report_count: 3, is_mock: false };
+function submit(form) { form.on.submit({ preventDefault() {}, target: form }); }
+function button(card, label) {
+  return card.find((n) => n.tag === "button" && n.textContent === label);
+}
+"""
+
+
+def live_code() -> str:
+    return LIVE + page_code("el", "ago", "endsAround", "liveCard", "overForm", "takeDownForm")
+
+
+def test_live_card_shows_end_time_and_three_buttons(tmp_path):
+    js = live_code() + """
+const card = liveCard(item);
+check(card.textContent.includes("Landslide near Kimoli"), "title");
+check(card.textContent.includes("Ends by itself around"), "end time");
+for (const b of ["Add update", "Mark as over", "Take down"]) check(button(card, b), b);
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_mark_as_over_sends_resolved_with_a_default_reason(tmp_path):
+    js = live_code() + """
+const form = overForm(item);
+submit(form);
+check(sent.length === 1 && sent[0][0] === "/v1/incidents/inc1/transition", "path");
+check(sent[0][1].to_state === "resolved", "resolved");
+check(sent[0][1].reason.trim().length >= 3, "a default reason");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_take_down_needs_a_reason_and_sends_retracted(tmp_path):
+    js = live_code() + """
+const form = takeDownForm(item);
+const input = form.find((n) => n.tag === "input");
+check(input.attrs.required !== undefined && input.attrs.minlength === "3", "reason required");
+input.value = " ";
+submit(form);
+check(sent.length === 0 && toasts.length === 1, "an empty reason is not sent");
+input.value = "Wrong place, it was another valley";
+submit(form);
+check(sent.length === 1 && sent[0][1].to_state === "retracted", "retracted");
+check(sent[0][1].reason === "Wrong place, it was another valley", "reason sent");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")

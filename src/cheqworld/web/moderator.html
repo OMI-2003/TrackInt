@@ -322,7 +322,7 @@ const HELP = {
   flagged: "Shown to the public, but the filter asks you to check it.",
   other: "Reports without a usable place or time, and official items: not public until you decide.",
   background: "News and satellite items; closed automatically after 48 h (kept, reopenable).",
-  confirmed: "Alerts you confirmed: add public updates (e.g. road open again).",
+  confirmed: "Alerts live on the public map. Each ends by itself after 24 h without activity (a change, a public update or a new report); end it now with Mark as over or Take down.",
 };
 // True while a form is open in the list: the regular refresh must not wipe it. A focused button
 // alone never pauses the list (bug audit 30 Nov 2026: a clicked button kept focus and the list
@@ -343,7 +343,7 @@ function cancelButton() {
 // waiting minutes, which change every minute by themselves.
 function shownKey() {
   const flags = data.flagged.map((t) => [t.event_id, t.reasons]);
-  const shown = tab === "now" || tab === "alerts" || tab === "confirmed" ? [data[tab], flags] : [data[tab]];
+  const shown = tab === "now" || tab === "alerts" ? [data[tab], flags] : [data[tab]];
   return tab + JSON.stringify(shown, (k, v) => (k === "waiting_minutes" ? undefined : v));
 }
 function guardClick(ev) {
@@ -368,14 +368,13 @@ async function refresh(force) {
       api("/v1/review/tasks?flagged=only&held=exclude&limit=200"),
       api("/v1/review/tasks?background=exclude&held=exclude&flagged=exclude&limit=200"),
       api("/v1/review/tasks?background=only&limit=200"),
-      api("/v1/review/unverified?status=confirmed"),
+      api("/v1/review/live"),   // every alert live on the map, newest activity first
     ]);
     if (seq !== refreshSeq) return;   // a newer refresh started meanwhile: its answer wins
     const inGroup = new Set(groups.flatMap((g) => g.reports.map((r) => r.event_id)));
     const sev = (g) => LEVELS.indexOf(g.severity || "low");
     groups.sort((a, b) => (b.pushed - a.pushed) || (sev(a) - sev(b)) ||
       (new Date(b.last_report_at || b.created_at) - new Date(a.last_report_at || a.created_at)));
-    confirmed.sort((a, b) => new Date(b.last_report_at || b.created_at) - new Date(a.last_report_at || a.created_at));
     data = { now, alerts: groups, held, flagged, other: rest.filter((t) => !inGroup.has(t.event_id)), background, confirmed };
     for (const k of Object.keys(data)) $("c-" + k).textContent = data[k].length;
     const paused = !force && formOpen();
@@ -405,7 +404,7 @@ function render() {
   const top = tab === "background" ? [bulkCloseBox()] : [];
   if (!items.length) { list.replaceChildren(...top, el("div", { class: "card empty muted" }, "Nothing waiting here.")); return; }
   list.replaceChildren(...top, ...items.map((it) => tab === "now" ? nowCard(it)
-    : tab === "alerts" || tab === "confirmed" ? groupCard(it) : taskCard(it)));
+    : tab === "alerts" ? groupCard(it) : tab === "confirmed" ? liveCard(it) : taskCard(it)));
 }
 
 // Close old Background items in one tap (Omar 26 Nov 2026): count first, then confirm.
@@ -532,6 +531,56 @@ function updateForm(incidentId) {
       ev.preventDefault();
       act("/v1/incidents/" + incidentId + "/updates", { text: text.value, text_hi: textHi.value || null }, "Update published");
     } }, text, textHi, el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Publish update"), cancelButton()));
+}
+
+// ------------------------------------------------- live alerts end (Omar 1 Dec 2026)
+// The Confirmed tab lists every alert live on the public map. Each ends by itself after 24 h
+// without activity (setting confirmed_alerts in alert_rules.yaml), or the moderator ends it:
+// Mark as over (state resolved) or Take down (a mistake: state retracted, reason required).
+function endsAround(iso) {
+  return new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
+}
+function liveCard(x) {
+  const slot = el("div");
+  const card = el("article", { class: "card" },
+    el("div", { class: "row between" },
+      el("span", { class: "sev " + (x.severity || "low") }, x.severity || "low"),
+      el("span", { class: "muted" }, "last activity " + ago(x.last_activity_at))),
+    el("h2", null, x.title + (x.place_name && !x.title.includes(x.place_name) ? " · " + x.place_name : "")),
+    el("div", { class: "row" },
+      el("span", { class: "chip ok" }, "Live on the map"),
+      el("span", { class: "chip" }, x.report_count + " linked reports"),
+      el("span", { class: "chip" }, "Ends by itself around " + endsAround(x.ends_at) + " IST unless updated"),
+      x.is_mock ? el("span", { class: "chip warn" }, "Sample") : null));
+  const actions = el("div", { class: "row" },
+    el("button", { class: "small", onclick: () => slot.replaceChildren(updateForm(x.incident_id)) }, "Add update"),
+    el("button", { class: "small", onclick: () => slot.replaceChildren(overForm(x)) }, "Mark as over"),
+    el("button", { class: "danger small", onclick: () => slot.replaceChildren(takeDownForm(x)) }, "Take down"));
+  card.append(actions, slot);
+  return card;
+}
+function overForm(x) {
+  const reason = el("input", { placeholder: "What happened? (optional, e.g. road open again)", maxlength: "2000" });
+  return el("form", { class: "form", onsubmit: (ev) => {
+      ev.preventDefault();
+      act("/v1/incidents/" + x.incident_id + "/transition",
+          { to_state: "resolved", reason: (reason.value || "").trim() || "Over (moderator)" },
+          "Marked as over: removed from the map");
+    } },
+    el("div", { class: "muted" }, "The event is over. The alert leaves the public map; its history is kept."),
+    reason, el("div", { class: "row" }, el("button", { class: "primary", type: "submit" }, "Mark as over"), cancelButton()));
+}
+function takeDownForm(x) {
+  const reason = el("input", { placeholder: "Why? (required, e.g. wrong place, it was a rumour)", minlength: "3", maxlength: "2000", required: true });
+  return el("form", { class: "form", onsubmit: (ev) => {
+      ev.preventDefault();
+      const why = (reason.value || "").trim();
+      if (why.length < 3) { toast("Write why you take it down.", "crit"); return; }
+      act("/v1/incidents/" + x.incident_id + "/transition", { to_state: "retracted", reason: why },
+          "Taken down: removed from the map");
+    } },
+    el("div", { class: "muted" }, "It was a mistake. The alert leaves the public map and gives the reporters no points."),
+    reason, el("div", { class: "row" }, el("button", { class: "danger", type: "submit" }, "Take down"), cancelButton()));
 }
 
 async function act(path, json, done) {
