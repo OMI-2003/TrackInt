@@ -270,3 +270,10 @@ def test_demo_map_highlights_uttarakhand(settings):
     assert ".bindTooltip(el(" in text                          # district names: no HTML from data
     assert text.count('"t-coverage":') == 2                    # English and Hindi tip
     assert 'id="t-coverage"' in text
+
+
+def test_dot_layer_lets_the_mouse_reach_the_district_lines(settings):
+    """Review 1 Dec 2026: Leaflet's SVG for the alert dots covers the whole map and caught every
+    mouse event, so district names never showed. The dots themselves stay clickable."""
+    text = page(settings, "/demo").text
+    assert ".leaflet-overlay-pane > svg { pointer-events: none; }" in text

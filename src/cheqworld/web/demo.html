@@ -51,6 +51,9 @@ input, select, textarea { background: var(--field); border: 1px solid var(--line
 textarea { min-height: 72px; resize: vertical; }
 label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 #map { height: 440px; border-radius: 14px; border: 1px solid var(--line); }
+/* Leaflet draws the dots on an SVG covering the whole map; let the mouse through to the
+   district lines underneath (the dots themselves stay clickable). */
+.leaflet-overlay-pane > svg { pointer-events: none; }
 @media (max-width: 600px) { #map { height: 320px; } }
 .list { display: flex; flex-direction: column; gap: 8px; max-height: 560px; overflow-y: auto; }
 .list > * { flex: none; }
