@@ -1,7 +1,7 @@
 # Approved alert/display rules (decision 8). Changing this file changes what the public sees -
 # treat every change as requiring sign-off. Read once at start-up: restart the API and the
 # worker after editing (`cheqworld demo stop --keep-database`, `demo start`).
-version: "2026.11-r4"   # r2 (16 Nov 2026): district risk levels; r3 (17 Nov 2026): fast alerts; r4 (19 Nov 2026): Part A
+version: "2026.12-r5"   # r5 (1 Dec 2026): confirmed alerts end; r2 (16 Nov 2026): district risk levels; r3 (17 Nov 2026): fast alerts; r4 (19 Nov 2026): Part A
 
 # Items from these source types may be DISPLAYED (not verified) without moderator review, only if:
 #   - the source id is listed in SOURCES_USE_PERMITTED (written confirmation of reuse terms),
@@ -207,6 +207,13 @@ basis_chips:
   called_officials: {en: "Checked with police or officials", hi: "पुलिस या अधिकारियों से पुष्टि"}
   official_warning: {en: "Matches an official warning", hi: "सरकारी चेतावनी से मेल"}
   several_reports: {en: "Several independent reports", hi: "कई अलग-अलग लोगों की सूचना"}
+
+# Confirmed alerts end (Omar 1 Dec 2026): a live confirmed alert ends by itself (state
+# "expired", by system, no push) after this many hours without activity (a change by the
+# moderator, a public update or a new report in its group). 24 h for now; the team may change
+# it later (restart after editing). The moderator can also end one: Mark as over / Take down.
+confirmed_alerts:
+  end_after_hours_without_activity: 24
 
 # Part E Task 0 (Omar 23 Nov 2026): news (GDELT) and satellite (NASA FIRMS) review items have
 # their own "Background" view on the moderator page and are closed automatically by the system

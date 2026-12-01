@@ -233,6 +233,7 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
                     )
                     from cheqworld.intake import cleanup
                     from cheqworld.notifications.deliver import cleanup_push
+                    from cheqworld.review.service import end_quiet_incidents
 
                     async with ctx.engine.begin() as conn:
                         removed = await cleanup(conn, ctx.settings, utcnow())
@@ -241,6 +242,7 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
                         closed += await tidy_background(conn, ctx.settings, rules, utcnow())
                         await escalate_unconfirmed(conn, ctx.settings, rules, utcnow())
                         hidden = await expire_stale(conn, ctx.settings, rules, utcnow())
+                        ended = await end_quiet_incidents(conn, ctx.settings, rules, utcnow())
                         pushed = await cleanup_push(conn, utcnow())
                     if any(pushed.values()):
                         log.info("Push cleanup: %s", pushed)
@@ -251,6 +253,10 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
                              "satellite items older than 48 h)", closed)
                     if hidden:
                         log.info("Hid %s unverified group(s) after 6 h without a decision", hidden)
+                    if ended:
+                        log.info("Ended %s confirmed alert(s) after %s h without activity",
+                                 len(ended), rules.confirmed_alerts[
+                                     "end_after_hours_without_activity"])
                 except Exception as exc:  # noqa: BLE001 - keep the worker alive
                     outage.failed(exc, ctx.settings, "Housekeeping failed")
             if time.monotonic() - last_release >= RELEASE_EVERY_S:

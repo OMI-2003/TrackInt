@@ -239,3 +239,25 @@ async def test_database_down_housekeeping_does_not_flood_the_log(ctx, monkeypatc
     with caplog.at_level(logging.INFO, logger="cheqworld.jobs.worker"):
         await asyncio.wait_for(run_forever(ctx, handlers={}, stop=stop), timeout=10)
     assert len([r for r in caplog.records if r.exc_info]) == 1
+
+
+async def test_housekeeping_ends_quiet_confirmed_alerts(ctx, monkeypatch):
+    """Confirmed alerts end (Omar 1 Dec 2026): the hourly housekeeping runs the 24 h end."""
+    stop, calls = asyncio.Event(), []
+
+    async def ended(conn, settings, rules, now):
+        calls.append(rules.confirmed_alerts["end_after_hours_without_activity"])
+        return []
+
+    async def idle(_ctx, _wid, _handlers=None, **_kw):
+        stop.set()
+        return None
+
+    async def pause(_stop, seconds):
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr("cheqworld.review.service.end_quiet_incidents", ended)
+    monkeypatch.setattr(worker, "run_once", idle)
+    monkeypatch.setattr(worker, "_pause", pause)
+    await asyncio.wait_for(run_forever(ctx, handlers={}, stop=stop), timeout=10)
+    assert calls == [24]

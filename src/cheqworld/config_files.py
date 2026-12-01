@@ -154,6 +154,10 @@ class AlertRules:
         return self.raw["rewards"]
 
     @property
+    def confirmed_alerts(self) -> dict[str, Any]:
+        return self.raw["confirmed_alerts"]
+
+    @property
     def basis_chips(self) -> dict[str, dict[str, str]]:
         return self.raw["basis_chips"]
 

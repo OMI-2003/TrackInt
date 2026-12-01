@@ -425,3 +425,51 @@ async def unpublish(conn: Conn, incident_id: str, actor: Actor, reason: str) -> 
     await audit.record(conn, actor, "incident.unpublished", "incident", incident_id,
                        reason=reason)
     return await get_incident(conn, incident_id)
+
+
+# ------------------------------------------------- confirmed alerts end (Omar 1 Dec 2026)
+
+def last_activity_expr():
+    """When a live incident last showed activity: its own change (confirm, details, state,
+    new evidence), a public update on its timeline, or a new report in its group."""
+    from sqlalchemy import func, select
+
+    i, u, fa = t.incidents, t.incident_updates, t.fast_alerts
+    latest_update = select(func.max(u.c.created_at)).where(u.c.incident_id == i.c.id) \
+        .scalar_subquery()
+    latest_report = select(func.max(fa.c.last_report_at)).where(fa.c.incident_id == i.c.id) \
+        .scalar_subquery()
+    return func.greatest(i.c.updated_at, latest_update, latest_report)
+
+
+def end_after_hours(rules: AlertRules) -> float:
+    return float(rules.confirmed_alerts["end_after_hours_without_activity"])
+
+
+async def end_quiet_incidents(conn: Conn, settings, rules: AlertRules, now) -> list[str]:
+    """End live alerts with no activity for `end_after_hours_without_activity` hours: state
+    'expired' by the system, recorded in the history and audit log. No push: a silent end is
+    safer than a message that sounds like 'all safe'."""
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from cheqworld.alerts.service import active_published_incidents
+    from cheqworld.auth import SYSTEM_ACTOR
+
+    hours = end_after_hours(rules)
+    i = t.incidents
+    rows = (await conn.execute(
+        select(i.c.id, i.c.state).where(active_published_incidents(settings),
+                                        last_activity_expr() <= now - timedelta(hours=hours))
+        .with_for_update(of=i, skip_locked=True))).all()
+    reason = f"No activity for {hours:g} h: ended by itself"
+    for incident_id, state in rows:
+        await repo.update_incident(conn, incident_id, state=LifecycleState.EXPIRED.value,
+                                   updated_at=now)
+        await repo.insert_state_change(conn, incident_id, StateChange(
+            from_state=state, to_state=LifecycleState.EXPIRED, actor_id=SYSTEM_ACTOR.id,
+            actor_role=str(SYSTEM_ACTOR.role), reason=reason, at=now))
+        await audit.record(conn, SYSTEM_ACTOR, "incident.expired_quietly", "incident",
+                           incident_id, from_state=state, hours=hours)
+    return [r[0] for r in rows]
