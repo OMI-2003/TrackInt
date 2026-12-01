@@ -52,7 +52,8 @@ async def _members(conn: Conn, group_id: str) -> list[dict]:
         .where(fe.c.fast_alert_id == group_id).order_by(fe.c.added_at))).mappings()]
 
 
-async def list_groups(conn: Conn, status: str = "active") -> list[dict[str, Any]]:
+async def list_groups(conn: Conn, status: str = "active",
+                      threshold: float = 0.9) -> list[dict[str, Any]]:
     fa = t.fast_alerts
     q = select(fa).order_by(fa.c.last_report_at.desc().nulls_last())
     if status != "all":
@@ -73,6 +74,16 @@ async def list_groups(conn: Conn, status: str = "active") -> list[dict[str, Any]
                          "original_text": m["original_text"], "decision": m["review_decision"]}
                         for m in await _members(conn, g["id"])],
         })
+    # The AI model's own pick per report, before the moderator decides (1 Dec 2026).
+    from cheqworld.review.categories import model_picks
+
+    picks = await model_picks(
+        conn, [r["event_id"] for g in out for r in g["reports"]],
+        {r["event_id"]: g["categories"] for g in out for r in g["reports"]}, threshold)
+    for g in out:
+        for r in g["reports"]:
+            r["model_pick"] = picks.get(r["event_id"])
+        g["model_pick"] = g["reports"][0]["model_pick"] if g["reports"] else None
     return out
 
 

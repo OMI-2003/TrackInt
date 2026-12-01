@@ -12,8 +12,30 @@ from cheqworld.db import Conn
 from cheqworld.db import tables as t
 
 
+def pick_of(extra: dict | None, categories: list[str], threshold: float) -> dict | None:
+    """The AI model's own first pick for a report: label, score, sure (>= threshold) and
+    ticked (among the suggested categories); None when the model gave no opinion."""
+    top = (extra or {}).get("category_model_top") or []
+    if not top:
+        return None
+    best = top[0]
+    return {"label": best["label"], "score": best["score"],
+            "sure": best["score"] >= threshold, "ticked": best["label"] in categories}
+
+
+async def model_picks(conn: Conn, event_ids: list[str], categories: dict[str, list[str]],
+                      threshold: float) -> dict[str, dict | None]:
+    ids = [i for i in dict.fromkeys(event_ids) if i]
+    if not ids:
+        return {}
+    e = t.events
+    rows = await conn.execute(select(e.c.id, e.c.extra).where(e.c.id.in_(ids)))
+    return {i: pick_of(extra, categories.get(i, []), threshold) for i, extra in rows}
+
+
 async def category_facts(conn: Conn, rules: AlertRules, taxonomy: Taxonomy,
-                         event_ids: list[str]) -> dict[str, dict[str, Any]]:
+                         event_ids: list[str], threshold: float = 0.9
+                         ) -> dict[str, dict[str, Any]]:
     """{event_id: {"categories": [...], "model_pick": ...}} for the given reports."""
     ids = [i for i in dict.fromkeys(event_ids) if i]
     if not ids:
@@ -24,7 +46,7 @@ async def category_facts(conn: Conn, rules: AlertRules, taxonomy: Taxonomy,
             select(ec.c.event_id, ec.c.label).where(ec.c.event_id.in_(ids))
             .order_by(ec.c.event_id, ec.c.position)):
         labels[event_id].append(label)
-    return {i: {"categories": order_categories(rules, taxonomy, labels.get(i, []))
-                or [taxonomy.fallback],
-                "model_pick": None}
+    cats = {i: order_categories(rules, taxonomy, labels.get(i, [])) or [taxonomy.fallback]
             for i in ids}
+    picks = await model_picks(conn, ids, cats, threshold)
+    return {i: {"categories": cats[i], "model_pick": picks.get(i)} for i in ids}

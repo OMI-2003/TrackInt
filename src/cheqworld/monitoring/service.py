@@ -44,7 +44,8 @@ async def snapshot(conn: Conn, settings: Settings, registry: dict[str, SourceCon
            "models": await _models(conn, settings, since),
            "push": await _push(conn, settings, since),
            "fast_alerts": await _fast_alerts(conn, settings, since),
-           "reviews": await _reviews(conn, settings, since)}
+           "reviews": await _reviews(conn, settings, since),
+           "category_accuracy": await _category_accuracy(conn, settings)}
     out["warnings"] = await _warnings(conn, settings, out, now)
     return out
 
@@ -127,6 +128,47 @@ async def _models(conn, settings, since) -> list[dict]:
         elif status == "failed":
             row["failed"] += n
     return sorted(by.values(), key=lambda x: x["method"])
+
+
+async def _category_accuracy(conn, settings) -> dict:
+    """The AI category model against the moderator's decisions (Omar 1 Dec 2026), all time:
+    every report a moderator confirmed (made an incident from or linked to one; its LATEST
+    decision) that has the model's own pick stored. Rejected reports have no right category
+    and do not count; reports from before 1 Dec have no stored pick and do not count."""
+    from cheqworld.alerts.categories import order_categories
+    from cheqworld.config_files import load_taxonomy
+
+    rules = load_alert_rules(settings.config_dir)
+    taxonomy = load_taxonomy(settings.config_dir)
+    ex, e, ec = t.evaluation_examples, t.events, t.event_categories
+    newest = func.row_number().over(partition_by=ex.c.event_id,
+                                    order_by=ex.c.reviewed_at.desc()).label("n")
+    latest = (select(ex.c.event_id, ex.c.decision, ex.c.moderator_categories, newest)
+              .where(mock_clause(ex.c.is_mock, settings.mock_mode)).subquery())
+    rows = (await conn.execute(
+        select(latest.c.event_id, latest.c.moderator_categories, e.c.extra)
+        .join(e, e.c.id == latest.c.event_id)
+        .where(latest.c.n == 1,
+               latest.c.decision.in_(["create_incident", "link_to_incident"]),
+               func.cardinality(latest.c.moderator_categories) > 0))).all()
+    rows = [r for r in rows if (r.extra or {}).get("category_model_top")]
+    keywords: dict[str, set[str]] = {}
+    if rows:
+        for event_id, label in await conn.execute(
+                select(ec.c.event_id, ec.c.label).where(
+                    ec.c.event_id.in_([r.event_id for r in rows]),
+                    ec.c.method == "keyword_rules")):
+            keywords.setdefault(event_id, set()).add(label)
+    out = {"decided": len(rows), "first_pick_leading": 0, "first_pick_any": 0,
+           "keywords_leading": 0, "unsure": 0}
+    for r in rows:
+        yours = order_categories(rules, taxonomy, list(r.moderator_categories))
+        best = r.extra["category_model_top"][0]
+        out["first_pick_leading"] += best["label"] == yours[0]
+        out["first_pick_any"] += best["label"] in yours
+        out["keywords_leading"] += yours[0] in keywords.get(r.event_id, set())
+        out["unsure"] += best["score"] < settings.category_model_threshold
+    return out
 
 
 async def _push(conn, settings, since) -> dict:

@@ -28,7 +28,8 @@ async def needs_me_now(conn: Conn, settings: Settings, rules: AlertRules,
                        now: datetime | None = None) -> list[dict[str, Any]]:
     now = now or utcnow()
     cfg = rules.needs_me_now
-    groups = [g for g in await unverified.list_groups(conn, "active")
+    groups = [g for g in await unverified.list_groups(conn, "active",
+                                                      settings.category_model_threshold)
               if settings.mock_mode or not g["is_mock"]]
     in_groups = {r["event_id"] for g in groups for r in g["reports"]}
     rt = t.review_tasks
@@ -42,7 +43,7 @@ async def needs_me_now(conn: Conn, settings: Settings, rules: AlertRules,
     from cheqworld.review.categories import category_facts
 
     facts = await category_facts(conn, rules, load_taxonomy(settings.config_dir),
-                                 [x.event_id for x in tasks])
+                                 [x.event_id for x in tasks], settings.category_model_threshold)
 
     # One candidate per card: {kind, card, event (for hints), flags, waiting}.
     cands = []

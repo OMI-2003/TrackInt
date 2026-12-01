@@ -117,6 +117,10 @@ td.n { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size
         </tbody></table></div></section>
       <section class="panel"><h2>Reviews</h2><div class="tbl"><table><tbody id="reviews">
         </tbody></table></div></section>
+      <section class="panel"><h2>Category model vs your decisions</h2>
+        <p class="muted" style="margin:0 0 8px">All time: reports you confirmed. The AI model's
+          first pick is compared with the categories you ticked (rejected reports do not count).</p>
+        <div class="tbl"><table><tbody id="accuracy"></tbody></table></div></section>
     </div>
   </div>
 </div>
@@ -188,6 +192,13 @@ td.n { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size
       ["Nobody signed up", s.push.no_recipients]]);
     rows("fast", [["Created", s.fast_alerts.created], ["Confirmed", s.fast_alerts.confirmed],
       ["Cancelled", s.fast_alerts.cancelled], ["Still unconfirmed now", s.fast_alerts.active]]);
+    const acc = s.category_accuracy || {};
+    const pct = (n) => acc.decided ? `${n} of ${acc.decided} (${Math.round(100 * n / acc.decided)}%)` : "–";
+    rows("accuracy", [["Reports you confirmed (with a model pick)", acc.decided ?? 0],
+      ["Model's first pick = your leading category", pct(acc.first_pick_leading)],
+      ["Model's first pick is one of your categories", pct(acc.first_pick_any)],
+      ["Keyword rules found your leading category", pct(acc.keywords_leading)],
+      ["Model was unsure (below 90%)", acc.decided ? acc.unsure : "–"]]);
     rows("reviews", [["Decided by people", s.reviews.decided],
       ["Closed automatically", s.reviews.auto_closed],
       ["Average time to decide (min)", s.reviews.avg_decision_min],
@@ -200,7 +211,7 @@ td.n { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size
     token = null;
     clearInterval(timer);
     for (const id of ["warnings", "tiles", "feeds", "models", "processing", "push", "fast",
-                      "reviews"]) $(id).innerHTML = "";   // nothing stays on screen after logout
+                      "reviews", "accuracy"]) $(id).innerHTML = "";   // nothing stays on screen after logout
     $("dash").hidden = true;
     $("login-panel").hidden = false;
     $("stamp").textContent = "Log in as an admin to see live numbers.";

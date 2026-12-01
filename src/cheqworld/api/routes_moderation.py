@@ -203,7 +203,8 @@ async def list_tasks(engine: DB, settings: SettingsDep, rules: Rules, registry: 
             tasks = [repo.task_from(r) for r in (await conn.execute(q.limit(limit))).mappings()]
             hints = await hints_for_events(conn, rules, registry, [x.event_id for x in tasks],
                                            demo=settings.reward_demo_levels)
-            facts = await category_facts(conn, rules, taxonomy, [x.event_id for x in tasks])
+            facts = await category_facts(conn, rules, taxonomy, [x.event_id for x in tasks],
+                                         settings.category_model_threshold)
             now, cfg = utcnow(), rules.needs_me_now
             return [{**x.model_dump(mode="json"), "hints": hints.get(x.event_id, []),
                      **facts.get(x.event_id, {}),
@@ -212,7 +213,8 @@ async def list_tasks(engine: DB, settings: SettingsDep, rules: Rules, registry: 
         cards = (await queue_tools.grouped_cards(conn, rows))[:limit]
         hints = await hints_for_events(conn, rules, registry, [c["event_id"] for c in cards],
                                        demo=settings.reward_demo_levels)
-        facts = await category_facts(conn, rules, taxonomy, [c["event_id"] for c in cards])
+        facts = await category_facts(conn, rules, taxonomy, [c["event_id"] for c in cards],
+                                     settings.category_model_threshold)
     now, cfg = utcnow(), rules.needs_me_now
     return [{**repo.task_from(c).model_dump(mode="json"),
              "related_task_ids": c["related_task_ids"], "report_count": c["report_count"],
@@ -478,7 +480,8 @@ async def list_unverified(engine: DB, rules: Rules, registry: Registry, settings
     """Each ACTIVE group carries `hints` from its first report (help only); confirmed and
     expired groups get none (they are decided, and that list grows forever)."""
     async with engine.connect() as conn:
-        groups = await unverified.list_groups(conn, status)
+        groups = await unverified.list_groups(conn, status,
+                                              settings.category_model_threshold)
         firsts = {g["id"]: g["reports"][0]["event_id"] for g in groups
                   if g["reports"] and g["status"] == "active"}
         hints = await hints_for_events(conn, rules, registry, list(firsts.values()),

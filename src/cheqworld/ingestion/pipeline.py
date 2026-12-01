@@ -94,8 +94,13 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
     rule_categories = categories
     model_versions: dict[str, str] = {}
     model_scores: dict[str, float] = {}
+    model_top: list[dict] = []
     if (model := get_category_model(s)) is not None and analysis_text.strip():
         scores = await asyncio.to_thread(model.scores, analysis_text)
+        # The model's own opinion before anyone decides (Omar 1 Dec 2026): its 3 best labels of
+        # ALL labels, no threshold, keywords ignored - so its accuracy can be checked later.
+        model_top = [{"label": k, "score": round(float(v), 3)} for k, v in
+                     sorted(scores.items(), key=lambda kv: -kv[1])[:3]]
         categories = merge_model_suggestion(categories, scores, ctx.taxonomy,
                                             s.category_model_threshold)
         model_versions["category_suggestion"] = MODEL_NAME
@@ -211,7 +216,8 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
                                   model_versions=model_versions),
         extra={**{k: v for k, v in raw.extra.items() if k != "raw_xml"},
                **({"possible_same_events": same_events} if same_events else {}),
-               **({"category_model_scores": model_scores} if model_scores else {})},
+               **({"category_model_scores": model_scores} if model_scores else {}),
+               **({"category_model_top": model_top} if model_top else {})},
     )
 
     task: ReviewTask | None = None
