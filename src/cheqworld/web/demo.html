@@ -99,6 +99,7 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
           <select id="topic"></select></label>
         <span class="muted" id="count"></span>
       </div>
+      <div class="muted" id="t-coverage">Green line = Uttarakhand. Reports from inside the line are shown on the map; within about 1 km of the border a moderator decides first; from outside they are not shown.</div>
       <div class="notice" id="notice"></div>
     </section>
 
@@ -184,6 +185,7 @@ const UI = {
         "t-file": "Photo, voice note or document (optional)", "t-gps": "Use my location", "t-when": "When?", "t-sendbtn": "Send report",
         "t-reporter": "You send as reporter", "t-newrep": "Act as a new reporter", newrep: "New reporter: points start at 0",
         "t-remembered": "remembered in this browser",
+        "t-coverage": "Green line = Uttarakhand. Reports from inside the line are shown on the map; within about 1 km of the border a moderator decides first; from outside they are not shown.",
         "t-behind": "Behind the scenes", "t-behind-help": "What the backend did with the report you just sent. Needs a moderator login (it shows internal details).",
         "t-risk": "District risk", all: "All topics", none: "No known alerts. This does NOT mean the area is safe.", items: " alerts",
         open: "Close", tapped: "Report place set on the map", nopl: "Add a place: use your location or tap the map." },
@@ -192,6 +194,7 @@ const UI = {
         "t-file": "फोटो, वॉयस नोट या दस्तावेज़ (वैकल्पिक)", "t-gps": "मेरी जगह इस्तेमाल करें", "t-when": "कब?", "t-sendbtn": "सूचना भेजें",
         "t-reporter": "आप इस रिपोर्टर के रूप में भेज रहे हैं", "t-newrep": "नए रिपोर्टर के रूप में भेजें", newrep: "नया रिपोर्टर: अंक 0 से शुरू",
         "t-remembered": "इस ब्राउज़र में याद रखा गया",
+        "t-coverage": "हरी रेखा = उत्तराखंड। रेखा के अंदर की सूचनाएँ नक्शे पर दिखती हैं; सीमा के लगभग 1 किमी पास पहले मॉडरेटर फ़ैसला करता है; बाहर की सूचनाएँ नहीं दिखतीं।",
         "t-behind": "पर्दे के पीछे", "t-behind-help": "आपकी भेजी सूचना के साथ बैकएंड ने क्या किया। इसके लिए मॉडरेटर लॉगिन चाहिए।",
         "t-risk": "ज़िले का जोखिम", all: "सभी विषय", none: "कोई ज्ञात अलर्ट नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।", items: " अलर्ट",
         open: "बंद करें", tapped: "सूचना की जगह नक्शे पर चुनी गई", nopl: "जगह जोड़ें: अपनी जगह इस्तेमाल करें या नक्शे पर टैप करें।" },
@@ -208,7 +211,7 @@ function setLang(l) {
   const keep = $("topic").value;
   $("topic").replaceChildren(...TOPICS.map(([v, en, hi]) => el("option", { value: v }, v ? (l === "hi" ? hi : en) : UI[l].all)));
   $("topic").value = keep;
-  loadAlerts(); loadRisk();
+  loadAlerts(); loadRisk(); drawCoverage();
   if (openId) openAlert(openId);
 }
 $("lang-en").addEventListener("click", () => setLang("en"));
@@ -224,8 +227,42 @@ function initMap() {
   map = L.map("map").setView([30.1, 79.2], 8);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
     { maxZoom: 18, attribution: "© OpenStreetMap contributors" }).addTo(map);
+  map.createPane("coverage");                       // Uttarakhand: under the alert dots
+  map.getPane("coverage").style.zIndex = 350;
   layer = L.layerGroup().addTo(map);
   map.on("click", (e) => setPlace(e.latlng.lat, e.latlng.lng, 50, UI[lang].tapped));
+}
+// Uttarakhand on the map (Omar 1 Dec 2026): the border the backend checks reports against
+// (GET /v1/map/coverage, OpenStreetMap), everything outside slightly grey, districts as thin
+// lines with their name. The grey mask and the border never catch a tap; district lines pass
+// taps on to the map, so tapping anywhere still sets the report place.
+let coverage = null, coverageLayer = null;
+function maskRings(geometry) {
+  if (!geometry) return [];
+  const polys = geometry.type === "Polygon" ? [geometry.coordinates]
+    : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
+  return polys.map((p) => p[0].map(([lon, lat]) => [lat, lon]));
+}
+function drawCoverage() {
+  if (!map || !coverage || !coverage.state) return;
+  if (coverageLayer) coverageLayer.remove();
+  coverageLayer = L.layerGroup().addTo(map);
+  const world = [[-89, -179.9], [-89, 179.9], [89, 179.9], [89, -179.9]];
+  L.polygon([world, ...maskRings(coverage.state.geometry)],
+    { pane: "coverage", stroke: false, fillColor: "#1B2430", fillOpacity: .28, interactive: false }).addTo(coverageLayer);
+  for (const d of coverage.districts) {
+    L.geoJSON(d.geometry, { pane: "coverage", style: { color: "#0C7A4F", weight: 1, opacity: .7, dashArray: "3 5", fillOpacity: 0 } })
+      .bindTooltip(el("span", null, (lang === "hi" && d.name_hi) || d.name), { sticky: true }).addTo(coverageLayer);
+  }
+  L.geoJSON(coverage.state.geometry,
+    { pane: "coverage", interactive: false, style: { color: "#0C7A4F", weight: 3, fillColor: "#0C7A4F", fillOpacity: .05 } }).addTo(coverageLayer);
+}
+async function loadCoverage() {
+  try { coverage = await getJSON("/v1/map/coverage"); } catch (e) { return; }
+  if (!map || !coverage.state) return;
+  const [w, s, e, n] = coverage.state.bbox;
+  map.fitBounds([[s, w], [n, e]], { padding: [8, 8] });
+  drawCoverage();
 }
 function setPlace(lat, lon, acc, msg) {
   pick = { lat, lon, acc };
@@ -416,6 +453,7 @@ async function followTrace(reportId) {
 // --------------------------------------------------------------------------------- start
 initMap();
 setLang("en");
+loadCoverage();
 setInterval(loadAlerts, 5000);
 setInterval(loadRisk, 60000);
 </script>

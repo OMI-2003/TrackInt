@@ -427,6 +427,14 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   red chip). Hints only, never verification; the public never sees them. Badges, "My points"
   for the reporter and leaderboards: later.
 
+## Uttarakhand on the map (Omar 1 Dec 2026; branch until MVP-ready)
+
+- New public API `GET /v1/map/coverage`: the Uttarakhand border and its districts (simplified
+  GeoJSON, EN/HI names, OSM attribution) — the same lines the backend checks reports against.
+- `/demo` map opens fitted to Uttarakhand, greys everything outside, draws the border (green)
+  and the districts (thin, name on hover), with a tip in EN + HI: inside = shown, within ~1 km
+  of the border = a moderator decides first, outside = not shown.
+
 ## Confirmed alerts end (Omar 1 Dec 2026; branch until MVP-ready)
 
 - A confirmed (published) alert used to stay on the public map forever. Now it **ends by itself

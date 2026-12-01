@@ -470,6 +470,26 @@
         }
       }
     },
+    "/v1/map/coverage": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Uttarakhand border and districts for the map",
+        "description": "The area this service covers: the Uttarakhand border and its districts (EN/HI names) as\nsimplified GeoJSON, the same lines the backend checks reports against (OpenStreetMap,\napproximate, not the official Survey of India lines). Reports inside are shown; within\n`border_margin_m` of the border a moderator decides first; outside are not shown. Show\n`attribution`. `state` is null when no boundaries are loaded.",
+        "operationId": "map_coverage_v1_map_coverage_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/risk/districts": {
       "get": {
         "tags": [

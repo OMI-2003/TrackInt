@@ -261,6 +261,27 @@ leaves the feed (a published incident replaces it, or it is cancelled).
 - `people_count` = different people; `report_count` = reports (one person can send several).
 - Never present it as confirmed; never hide `report_count`.
 
+### 3.3b The covered area – `GET /v1/map/coverage` (1 Dec 2026)
+
+The Uttarakhand border and its 13 districts as simplified GeoJSON (about 10 KB for the state),
+the same lines the backend uses to decide whether a report is inside the state:
+
+```json
+{"state": {"name": "Uttarakhand", "name_hi": "उत्तराखण्ड", "bbox": [77.57, 28.71, 81.04, 31.46],
+           "geometry": {"type": "Polygon", "coordinates": [[[77.9, 30.4], "..."]]}},
+ "districts": [{"name": "Almora", "name_hi": "अल्मोड़ा", "geometry": {"type": "Polygon", "...": "..."}}],
+ "border_margin_m": 1000,
+ "notice": {"en": "Reports from inside the line are shown on the map. ...", "hi": "..."},
+ "attribution": "(c) OpenStreetMap contributors", "licence": "ODbL-1.0"}
+```
+
+- Draw the state border on the map and fit the map to `bbox` ([west, south, east, north]); the
+  demo page also greys everything outside and draws the districts as thin lines.
+- Reports from inside are shown; within `border_margin_m` of the border a moderator decides
+  first; from outside they are not shown. Show `notice` near the "send a report" map.
+- The lines are OpenStreetMap (approximate, not the official Survey of India lines): always
+  show `attribution`. `state` is null when the boundaries are not loaded: then draw nothing.
+
 ### 3.4 District risk – `GET /v1/risk/districts` and `GET /v1/risk/point?lat=&lon=`
 
 A rule-based level for each of the 13 Uttarakhand districts, for a coloured district map or a

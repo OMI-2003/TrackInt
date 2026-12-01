@@ -260,3 +260,13 @@ def test_demo_map_dots_are_small(settings):
     text = page(settings, "/demo").text
     assert 'radius: a.kind === "moderated_incident" ? 6 : 5' in text
     assert "weight: 1.5" in text and "fillOpacity: .03" in text
+
+
+def test_demo_map_highlights_uttarakhand(settings):
+    """Omar 1 Dec 2026: the border the backend checks, under the alert dots, taps still work."""
+    text = page(settings, "/demo").text
+    assert "/v1/map/coverage" in text and 'createPane("coverage")' in text
+    assert text.count("interactive: false") >= 2              # the grey mask and the border line
+    assert ".bindTooltip(el(" in text                          # district names: no HTML from data
+    assert text.count('"t-coverage":') == 2                    # English and Hindi tip
+    assert 'id="t-coverage"' in text

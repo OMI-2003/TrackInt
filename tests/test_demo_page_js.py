@@ -104,3 +104,29 @@ blockSet = true;
 const third = startNewReporter();
 check(validReporterId(third) && third !== fresh, "works even when saving fails");
 """, tmp_path)
+
+
+# ------------------------------------------- Uttarakhand on the map (Omar 1 Dec 2026)
+def run_mask(body: str, tmp_path: Path) -> None:
+    code = STUBS + page_code("maskRings") + "\n" + body + '\nsay("OK");\n'
+    script = tmp_path / "mask_test.js"
+    script.write_text(code, encoding="utf-8")
+    out = subprocess.run([RUNNER, str(script)], capture_output=True, text=True, timeout=30)
+    assert out.stdout.strip().endswith("OK"), out.stdout + out.stderr
+
+
+def test_mask_has_a_hole_for_every_part_of_the_state(tmp_path):
+    run_mask("""
+const one = maskRings({ type: "Polygon", coordinates: [[[78, 29], [80, 29], [80, 31], [78, 29]]] });
+check(one.length === 1 && one[0][1][0] === 29 && one[0][1][1] === 80, "lat, lon order");
+const two = maskRings({ type: "MultiPolygon", coordinates: [
+  [[[78, 29], [79, 29], [79, 30], [78, 29]]], [[[80, 30], [81, 30], [81, 31], [80, 30]]]] });
+check(two.length === 2 && two[1][0][0] === 30 && two[1][0][1] === 80, "every part is a hole");
+""", tmp_path)
+
+
+def test_no_state_draws_nothing(tmp_path):
+    run_mask("""
+check(maskRings(null).length === 0, "no state");
+check(maskRings({ type: "Point", coordinates: [79, 30] }).length === 0, "not an area");
+""", tmp_path)
