@@ -689,3 +689,80 @@ check(JSON.stringify(sent[1][1].categories) ===
 say("OK");
 """
     assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+# ------------------------------------------- API suggestions tab (Omar 2 Dec 2026)
+SUG = """
+const sug = { event_id: "e1", task_id: null, source_kind: "news", source: { name: "GDELT" },
+              title: "Landslide near Gauchar", summary: null, categories: ["landslide"],
+              model_pick: null, severity: "moderate", timing: "UNCLEAR",
+              received_at: "2026-12-02T05:00:00Z", ends_at: "2026-12-03T05:00:00Z",
+              updated_by_moderator: false, shown: true, why_not: null };
+"""
+
+
+def sug_code(*extra: str) -> str:
+    return cats_code("ago", "endsAround", "SOURCE_KIND", "suggestionCard", "confirmSuggestionForm",
+                     "takeDownSuggestionForm", "updateSuggestionForm", *extra) + SUG + \
+        "\nfunction openEvent() {}\n"
+
+
+def test_suggestion_card_has_three_actions(tmp_path):
+    js = sug_code() + """
+const card = suggestionCard(sug);
+for (const b of ["Confirm", "Update", "Take down"]) {
+  check(card.find((n) => n.tag === "button" && n.textContent === b), b);
+}
+check(card.textContent.includes("News") && card.textContent.includes("On the map until"), "chips");
+check(suggestionCard({ ...sug, shown: false, why_not: "not shown: a news mention without one "
+  + "clear Uttarakhand place" }).textContent.includes("Not on the map: a news mention"), "why");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_take_down_needs_a_reason(tmp_path):
+    js = sug_code() + """
+const form = takeDownSuggestionForm(sug);
+const input = form.find((n) => n.tag === "input");
+check(input.attrs.required !== undefined && input.attrs.minlength === "3", "required");
+input.value = " "; submit(form);
+check(sent.length === 0, "an empty reason is not sent");
+input.value = "Old story, not current"; submit(form);
+check(sent[0][0] === "/v1/review/suggestions/e1/take-down", sent[0][0]);
+check(sent[0][1].reason === "Old story, not current", "reason");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_update_sends_only_changed_fields_and_categories(tmp_path):
+    js = sug_code() + """
+const form = updateSuggestionForm(sug);
+submit(form);
+check(sent.length === 0 && toasts.some((t) => t.includes("Nothing changed")), "nothing");
+const title = form.find((n) => n.tag === "input" && n.attrs.name === "title");
+title.value = "Road damaged near Gauchar";
+tick(form, "road_blockage", true);
+submit(form);
+check(sent[0][0] === "/v1/review/suggestions/e1/update", sent[0][0]);
+check(JSON.stringify(sent[0][1]) === JSON.stringify({ title: "Road damaged near Gauchar",
+      categories: ["landslide", "road_blockage"] }), JSON.stringify(sent[0][1]));
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_confirm_suggestion_needs_a_time_when_unclear(tmp_path):
+    js = sug_code() + """
+const form = confirmSuggestionForm(sug);
+const timing = form.find((n) => n.tag === "select" && n.attrs.name === "timing");
+check(timing.required === true, "an unclear time must be chosen");
+form.find((n) => n.tag === "input" && n.attrs.value === "called_officials").checked = true;
+timing.value = "LIVE";
+submit(form);
+check(sent[0][0] === "/v1/review/suggestions/e1/confirm", sent[0][0]);
+check(sent[0][1].timing === "LIVE" && sent[0][1].categories[0] === "landslide", "body");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")

@@ -63,6 +63,10 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .item { cursor: pointer; display: grid; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .label { font-size: 12.5px; font-weight: 600; }
 .label.unv { color: var(--unv); } .label.ver { color: var(--ok); } .label.off { color: var(--accent); }
+/* API suggestions (2 Dec 2026): hollow squares in the severity colour */
+.sq { border: 2px solid #5B6573; background: transparent; box-sizing: border-box; }
+.sq.sev-critical { border-color: #C8262D; } .sq.sev-high { border-color: #D2691E; }
+.sq.sev-moderate { border-color: #B8860B; }
 .sev { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .sev::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
 .sev.critical { color: var(--crit); } .sev.high { color: var(--high); } .sev.moderate { color: var(--mod); } .sev.low { color: var(--low); }
@@ -321,6 +325,11 @@ async function loadAlerts() {
     const [lon, lat] = g.coordinates;
     const color = SEV_COLOR[(a.severity && a.severity.level) || "low"];
     if (a.kind === "unverified_report" && a.radius_m) L.circle([lat, lon], { radius: a.radius_m, color, weight: 1, opacity: .5, dashArray: "4 6", fillOpacity: .03 }).addTo(layer);
+    if (a.kind === "api_suggestion") {   // API suggestion (2 Dec 2026): a hollow square, not a dot
+      L.marker([lat, lon], { icon: L.divIcon({ className: "sq sev-" + ((a.severity && a.severity.level) || "low"), iconSize: [12, 12] }) })
+        .on("click", () => openAlert(a.id)).bindTooltip(el("span", null, a.title)).addTo(layer);
+      continue;
+    }
     L.circleMarker([lat, lon], { radius: a.kind === "moderated_incident" ? 6 : 5, color, fillOpacity: a.kind === "unverified_report" ? .35 : .85, weight: 1.5 })
       .on("click", () => openAlert(a.id)).bindTooltip(el("span", null, a.title)).addTo(layer);
   }

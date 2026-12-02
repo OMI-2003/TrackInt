@@ -61,7 +61,7 @@ def test_moderator_page_holds_no_data(fa):
 def test_moderator_page_uses_the_moderation_api(settings):
     text = page(settings, "/moderator").text
     for part in ("/v1/auth/login", "/v1/auth/logout", "/v1/review/unverified", "held=only",
-                 "flagged=only", "background=only", "background=exclude", "/release",
+                 "flagged=only", "/v1/review/suggestions", "background=exclude", "/release",
                  "/decision", "/confirm", "/hide-text", "/show-text", "/updates", "/v1/events/",
                  "/sender", "/media/", "reject_reason", "/block-sender", "/monitor",
                  "/reporter", "not_true", "reporter_watch"):
@@ -293,3 +293,13 @@ def test_moderator_page_loads_categories_and_has_the_topic_filter(settings):
     for word in ("Change category", "Leads: ", "AI model: "):
         assert word in text
     assert '"landslide"' not in text                       # no hard-coded category list
+
+
+
+def test_background_tab_became_api_suggestions(settings):
+    """Omar 2 Dec 2026: one tab for every API item (Confirm / Update / Take down)."""
+    text = page(settings, "/moderator").text
+    assert 'data-tab="suggestions"' in text and 'data-tab="background"' not in text
+    assert "API suggestions" in text
+    demo = page(settings, "/demo").text
+    assert 'a.kind === "api_suggestion"' in demo and "L.divIcon" in demo
