@@ -297,13 +297,30 @@ def stop(settings: Settings, keep_database: bool = False) -> None:
 
 # ------------------------------------------------------------------------------------- check
 
+def queue_check(stats: dict, recent: dict[str, int]) -> Check:
+    """The work queue line: jobs waiting, and failures of the last 24 h only (2 Dec 2026: the
+    all-time total looked alarming while everything worked). A failed report / push job is a
+    warning; a failed feed check is normal (outside server or no internet, tried again)."""
+    age = stats["oldest_ready_age_s"]
+    waiting = stats["counts"].get("queued", 0)
+    if age is not None and age > 300:
+        return Check(FAIL, "Work queue", f"{waiting} job(s) waiting, oldest "
+                                         f"{round(age / 60)} min: is the worker running?")
+    detail = (f"{waiting} job(s) waiting · last 24 h: {recent['feed_checks']} feed check(s) "
+              "failed (outside server or no internet, tried again at the next interval), "
+              f"{recent['reports_and_push']} report/push job(s) failed")
+    if recent["reports_and_push"]:
+        return Check(WARN, "Work queue", detail + " - see the worker log")
+    return Check(OK, "Work queue", detail)
+
+
 async def _database_checks(settings: Settings) -> list[Check]:
     from sqlalchemy import func, select
 
     from cheqworld.config_files import load_sources
     from cheqworld.db import create_engine, database_status
     from cheqworld.db import tables as t
-    from cheqworld.jobs.queue import queue_stats
+    from cheqworld.jobs.queue import queue_stats, recent_failures
     from cheqworld.main import migration_head
     from cheqworld.sources.service import source_statuses
 
@@ -321,20 +338,13 @@ async def _database_checks(settings: Settings) -> list[Check]:
                                             f"{head}: back up, then `cheqworld migrate`")]
         async with engine.connect() as conn:
             q = await queue_stats(conn)
+            recent = await recent_failures(conn)
             sources = await source_statuses(conn, settings, load_sources(settings.config_dir))
             mock = {}
             for table in (t.raw_items, t.incidents):
                 mock[table.name] = (await conn.execute(select(func.count()).select_from(table)
                                     .where(table.c.is_mock.is_(True)))).scalar_one()
-        age = q["oldest_ready_age_s"]
-        waiting = q["counts"].get("queued", 0)
-        if age is not None and age > 300:
-            out.append(Check(FAIL, "Work queue", f"{waiting} job(s) waiting, oldest "
-                                                 f"{round(age / 60)} min: is the worker running?"))
-        else:
-            out.append(Check(OK, "Work queue", f"{waiting} job(s) waiting, "
-                                               f"{q['counts'].get('failed', 0)} failed, "
-                                               f"{q['counts'].get('dead', 0)} gave up"))
+        out.append(queue_check(q, recent))
         out.extend(_feed_checks(settings, sources))
         out.append(await _push_check(settings, engine))
         out.append(Check(INFO, "Sample (MOCK) data",

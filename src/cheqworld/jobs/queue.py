@@ -141,3 +141,22 @@ async def queue_stats(conn: Conn) -> dict[str, Any]:
         .where(ready, q.c.run_after <= func.now())
     )).scalar_one_or_none()
     return {"counts": counts, "oldest_ready_age_s": float(age) if age is not None else None}
+
+
+def _ended_at():
+    """When a finished job ended (older rows may lack finished_at: use updated_at)."""
+    return func.coalesce(q.c.finished_at, q.c.updated_at)
+
+
+async def recent_failures(conn: Conn, hours: int = 24) -> dict[str, int]:
+    """Failed / given-up jobs of the last `hours`: feed checks apart from report and push jobs
+    (a failed feed check is tried again at its next interval; a failed report is not)."""
+    is_feed = q.c.kind == "poll_source"
+    out = {"feed_checks": 0, "reports_and_push": 0}
+    for feed, n in await conn.execute(
+            select(is_feed, func.count())
+            .where(q.c.status.in_(("failed", "dead")),
+                   _ended_at() >= func.now() - timedelta(hours=hours))
+            .group_by(is_feed)):
+        out["feed_checks" if feed else "reports_and_push"] = n
+    return out

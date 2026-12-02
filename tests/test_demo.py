@@ -417,3 +417,27 @@ def test_wifi_access_with_proxy_headers_is_flagged(settings, monkeypatch):
     line = wifi_line(settings.model_copy(update={"demo_wifi_access": True,
                                                  "trust_proxy_headers": True}))
     assert line.status == demo.WARN and "TRUST_PROXY_HEADERS" in line.detail
+
+
+# ------------------------------------------------- work queue line (2 Dec 2026, last 24 h only)
+
+def test_queue_line_shows_last_24_hours_only():
+    stats = {"counts": {"queued": 0, "failed": 275, "dead": 1}, "oldest_ready_age_s": None}
+    c = demo.queue_check(stats, {"feed_checks": 8, "reports_and_push": 0})
+    assert c.status == demo.OK and c.name == "Work queue"
+    assert c.detail == ("0 job(s) waiting · last 24 h: 8 feed check(s) failed (outside server "
+                        "or no internet, tried again at the next interval), 0 report/push "
+                        "job(s) failed")
+
+
+def test_queue_line_warns_when_a_report_or_push_job_failed():
+    stats = {"counts": {"queued": 0}, "oldest_ready_age_s": None}
+    c = demo.queue_check(stats, {"feed_checks": 0, "reports_and_push": 2})
+    assert c.status == demo.WARN and "2 report/push job(s) failed" in c.detail
+    assert "worker log" in c.detail
+
+
+def test_queue_line_still_flags_a_stuck_queue():
+    stats = {"counts": {"queued": 4}, "oldest_ready_age_s": 900}
+    c = demo.queue_check(stats, {"feed_checks": 0, "reports_and_push": 0})
+    assert c.status == demo.FAIL and "oldest 15 min" in c.detail

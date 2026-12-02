@@ -227,3 +227,27 @@ async def test_expected_retry_logged_without_traceback(ctx, caplog):
     assert done["status"] == "queued" and (await row(ctx, job_id))["status"] == "queued"
     [rec] = [r for r in caplog.records if r.name == "cheqworld.jobs.worker"]
     assert rec.levelname == "WARNING" and rec.exc_info is None
+
+
+# ------------------------------------------------- housekeeping (2 Dec 2026, queue-housekeeping)
+
+async def finished_job(ctx, kind: str, status: str, age: timedelta, *,
+                       finished_at_null: bool = False) -> str:
+    """A job that ended `age` ago with `status` (finished_at NULL = aged by updated_at only)."""
+    job_id = await add(ctx, kind)
+    ended = func.now() - age
+    async with ctx.engine.begin() as conn:
+        await conn.execute(update(q).where(q.c.id == job_id).values(
+            status=status, attempts=1, updated_at=ended,
+            finished_at=None if finished_at_null else ended))
+    return job_id
+
+
+async def test_recent_failures_counts_last_24_hours_and_splits_feeds(ctx):
+    await finished_job(ctx, "poll_source", "failed", timedelta(hours=23))
+    await finished_job(ctx, "poll_source", "dead", timedelta(hours=2))
+    await finished_job(ctx, "process_report", "failed", timedelta(hours=23))
+    await finished_job(ctx, "poll_source", "failed", timedelta(hours=25))   # too old
+    await finished_job(ctx, "poll_source", "succeeded", timedelta(hours=1))  # not a failure
+    async with ctx.engine.connect() as conn:
+        assert await queue.recent_failures(conn) == {"feed_checks": 2, "reports_and_push": 1}
