@@ -45,7 +45,8 @@ services:
   # from Local-Tools/map-data/uttarakhand.osm.pbf into ../Local-Tools/valhalla (docs/PROVIDERS.md).
   # Start: docker compose --profile routing up -d valhalla  ->  http://127.0.0.1:8002/status
   valhalla:
-    image: ghcr.io/valhalla/valhalla-scripted:PIN-AFTER-APPROVAL
+    # Pinned by digest (Valhalla 3.9.3, multi-arch; native arm64 on Apple Silicon). 706 MB.
+    image: ghcr.io/valhalla/valhalla-scripted:3.9.3@sha256:d438516425e785442562852d2f38d048478b6895bb15850491b81332f85bc4be
     container_name: cheqworld-valhalla
     profiles: ["routing"]
     environment:
