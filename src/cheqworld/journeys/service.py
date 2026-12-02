@@ -32,20 +32,42 @@ SAME_ROAD_M = 150.0           # two routes this close everywhere are the same ro
 MAX_NAMED = 3
 
 
+SAMPLE_M = 1_000.0
+
+
+def sample_points(coords: list[list[float]], step_m: float = SAMPLE_M) -> list[list[float]]:
+    """About one point every `step_m` along the line (interpolated on long straight parts),
+    always with the first and last point."""
+    if not coords:
+        return []
+    out, carry = [coords[0]], 0.0
+    for (x0, y0), (x1, y1) in zip(coords, coords[1:], strict=False):
+        seg = haversine_m(y0, x0, y1, x1)
+        pos = step_m - carry
+        while pos <= seg:
+            f = pos / seg
+            out.append([x0 + (x1 - x0) * f, y0 + (y1 - y0) * f])
+            pos += step_m
+        carry = (carry + seg) % step_m if seg else carry
+    if out[-1] != coords[-1]:
+        out.append(coords[-1])
+    return out
+
+
 async def route_districts(conn: Conn, coords: list[list[float]]) -> list[tuple[str, float]]:
-    """Districts the route runs through with their share of its length (0..1)."""
+    """Districts the route runs through with their share of its length (0..1), from about one
+    sample point per km (live check 2 Dec 2026: cutting the full line took 54 s)."""
+    pts = sample_points(coords)
+    if not pts:
+        return []
     rows = (await conn.execute(text("""
-        SELECT b.name, ST_Length(ST_Intersection(b.area::geometry, CAST(:line AS geometry))
-                                 ::geography) AS m
-        FROM admin_boundaries b
-        WHERE b.admin_level = 5 AND ST_Intersects(b.area, CAST(:line AS geography))
-    """), {"line": _ewkt(coords)})).all() if coords else []
-    total = sum(float(r.m) for r in rows) or 1.0
-    return [(r.name, float(r.m) / total) for r in rows if float(r.m) > 0]
-
-
-def _ewkt(coords: list[list[float]]) -> str:
-    return "SRID=4326;LINESTRING(" + ",".join(f"{lon} {lat}" for lon, lat in coords) + ")"
+        SELECT b.name, count(*) AS n FROM admin_boundaries b
+        JOIN unnest(CAST(:lons AS float8[]), CAST(:lats AS float8[])) AS p(lon, lat)
+          ON ST_Covers(b.area::geometry, ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326))
+        WHERE b.admin_level = 5 GROUP BY b.name
+    """), {"lons": [p[0] for p in pts], "lats": [p[1] for p in pts]})).all()
+    total = sum(int(r.n) for r in rows) or 1
+    return [(r.name, int(r.n) / total) for r in rows]
 
 
 def _time(duration_s: float, districts: list[tuple[str, float]],
@@ -251,10 +273,16 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
 
     out_routes = []
     route_districts_seen: set[str] = set()
-    fastest_time = _time(fastest["duration_s"], await route_districts(conn, fastest["coords"]),
-                         routing)
+    districts_of: dict[int, list[tuple[str, float]]] = {}
+
+    async def districts_for(route: dict) -> list[tuple[str, float]]:
+        if id(route) not in districts_of:
+            districts_of[id(route)] = await route_districts(conn, route["coords"])
+        return districts_of[id(route)]
+
+    fastest_time = _time(fastest["duration_s"], await districts_for(fastest), routing)
     for kind, r, avoided in picked:
-        districts = await route_districts(conn, r["coords"])
+        districts = await districts_for(r)
         route_districts_seen |= {name for name, _ in districts}
         t = _time(r["duration_s"], districts, routing)
         rbox = _box(r["coords"], max(BOX_MARGIN_M, settings.route_hazard_buffer_m))

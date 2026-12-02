@@ -325,3 +325,28 @@ def test_real_map_items_go_through_the_planner(sg, monkeypatch):  # noqa: F811
     assert res.status_code == 200, res.text
     on = res.json()["routes"][0]["hazards_on_route"]
     assert [h["source_kind"] for h in on] == ["satellite_fire"]
+
+
+def test_routes_are_sampled_about_every_km_for_the_district_lookup():
+    """Live check 2 Dec 2026: cutting a 7,600-point route against detailed district borders took
+    54 s per route. Now ~1 point per km (interpolated on long straight parts) is looked up."""
+    dense = [[78.0 + k * 0.0002, 30.3] for k in range(7600)]          # ~146 km, 7,600 points
+    pts = service.sample_points(dense, 1000)
+    assert 140 <= len(pts) <= 152 and pts[0] == dense[0] and pts[-1] == dense[-1]
+    sparse = [[78.2, 30.5], [79.8, 30.5]]                              # 153 km, 2 points
+    pts = service.sample_points(sparse, 1000)
+    assert 150 <= len(pts) <= 156
+    assert all(78.2 <= lon <= 79.8 for lon, _ in pts)
+
+
+def test_district_lookup_runs_once_per_route(s, monkeypatch):
+    Fake(monkeypatch, [CONFIRMED_SLIDE])
+    seen = []
+    real = service.route_districts
+
+    async def counting(conn, coords):
+        seen.append(len(coords))
+        return await real(conn, coords)
+    monkeypatch.setattr(service, "route_districts", counting)
+    assert len(plan(s).json()["routes"]) == 2
+    assert len(seen) == 2
