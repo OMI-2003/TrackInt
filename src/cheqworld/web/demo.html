@@ -56,6 +56,8 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .leaflet-overlay-pane > svg { pointer-events: none; }
 /* A clicked district must not get the browser's focus box (Omar 1 Dec 2026). */
 .leaflet-coverage-pane path:focus { outline: none; }
+/* ...and no shape at all: a clicked route drew a big rectangle (Omar 2 Dec 2026). */
+.leaflet-container path:focus { outline: none; }
 @media (max-width: 600px) { #map { height: 320px; } }
 .list { display: flex; flex-direction: column; gap: 8px; max-height: 560px; overflow-y: auto; }
 .list > * { flex: none; }

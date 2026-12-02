@@ -303,3 +303,10 @@ def test_background_tab_became_api_suggestions(settings):
     assert "API suggestions" in text
     demo = page(settings, "/demo").text
     assert 'a.kind === "api_suggestion"' in demo and "L.divIcon" in demo
+
+
+def test_clicking_a_route_or_hazard_draws_no_focus_box(settings):
+    """Omar 2 Dec 2026: clicking the planned route drew a big rectangle (Chrome's focus outline
+    around the whole route line). No map shape shows a focus box."""
+    text = page(settings, "/demo").text
+    assert ".leaflet-container path:focus { outline: none; }" in text
