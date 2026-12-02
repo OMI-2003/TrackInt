@@ -90,7 +90,9 @@ def test_background_settings():
     q = rules.review_queue
     assert (q["background_sources"], q["background_close_after_hours"]) == (
         ["gdelt", "nasa_firms"], 48)
-    assert q["bulk_close_hours"] == [6, 12, 24]          # one-tap close (Omar 26 Nov 2026)
+    # one-tap close (Omar 26 Nov 2026); since API suggestions (2 Dec 2026) only items older
+    # than 24 h, which are already off the public map (review I3)
+    assert q["bulk_close_hours"] == [24, 48]
 
 
 @pytest.mark.parametrize(("size", "rotated"), [(6_000_000, True), (1000, False)])

@@ -1,5 +1,5 @@
 """Clear old Background items in one tap (Omar 26 Nov 2026): News / Satellite fires / Both,
-older than 6 / 12 / 24 h (no "close all"), count first, then close. Closed items are
+older than 24 / 48 h (2 Dec 2026) (no "close all"), count first, then close. Closed items are
 'acknowledge' by the moderator, audited and reopenable; nothing else is ever touched."""
 
 import pytest
@@ -54,10 +54,10 @@ def pending_sources(s):
 def setup_items(s):
     add_news(s, key="old-news")
     feed(s, firms_fire(30.5, 79.5))
-    sql(s, "UPDATE review_tasks SET created_at = now() - interval '13 hours'")   # both old
+    sql(s, "UPDATE review_tasks SET created_at = now() - interval '25 hours'")   # both old
     add_news(s, key="fresh-news", text_="Flood warning for Uttarkashi villages")  # fresh
     report(s, LANDSLIDE)                                                         # a report
-    sql(s, "UPDATE review_tasks SET created_at = now() - interval '13 hours' "
+    sql(s, "UPDATE review_tasks SET created_at = now() - interval '25 hours' "
            "WHERE event_id IN (SELECT e.id FROM events e JOIN raw_items r "
            "ON r.id = e.raw_item_id WHERE r.source_id = 'community')")          # old report
 
@@ -65,14 +65,14 @@ def setup_items(s):
 def test_options_come_from_the_config(s):
     body = call(s, "GET", "/v1/review/background/options").json()
     assert [k["id"] for k in body["kinds"]] == ["news", "satellite"]
-    assert body["hours"] == [6, 12, 24]
+    assert body["hours"] == [24, 48]   # 2 Dec 2026: only items already off the map
     assert all(k["label"] and k["label_hi"] for k in body["kinds"])
 
 
 def test_dry_run_counts_and_changes_nothing(s):
     setup_items(s)
     before = pending_sources(s)
-    res = call(s, "POST", URL, {"kinds": ["news", "satellite"], "older_than_hours": 12,
+    res = call(s, "POST", URL, {"kinds": ["news", "satellite"], "older_than_hours": 24,
                                 "dry_run": True})
     assert res.status_code == 200, res.text
     assert res.json()["count"] == 2
@@ -81,7 +81,7 @@ def test_dry_run_counts_and_changes_nothing(s):
 
 def test_close_old_news_only(s):
     setup_items(s)
-    res = call(s, "POST", URL, {"kinds": ["news"], "older_than_hours": 12})
+    res = call(s, "POST", URL, {"kinds": ["news"], "older_than_hours": 24})
     assert res.status_code == 200 and res.json()["count"] == 1
     assert pending_sources(s) == ["community", "gdelt", "nasa_firms"]   # fresh news stays
 
@@ -89,13 +89,13 @@ def test_close_old_news_only(s):
 def test_close_both_never_touches_reports(s):
     setup_items(s)
     assert call(s, "POST", URL, {"kinds": ["news", "satellite"],
-                                 "older_than_hours": 12}).json()["count"] == 2
+                                 "older_than_hours": 24}).json()["count"] == 2
     assert pending_sources(s) == ["community", "gdelt"]
 
 
 def test_closed_items_are_audited_and_reopenable(s):
     setup_items(s)
-    call(s, "POST", URL, {"kinds": ["satellite"], "older_than_hours": 6})
+    call(s, "POST", URL, {"kinds": ["satellite"], "older_than_hours": 24})
     [fire] = tasks(s)
     assert fire["decision"] == "acknowledge" and "bulk" in fire["decision_notes"]
     assert fire["decided_by"] != "system"
@@ -115,14 +115,14 @@ def test_closed_items_are_audited_and_reopenable(s):
 
 @pytest.mark.parametrize("body", [{"kinds": ["news"], "older_than_hours": 1},
                                   {"kinds": ["news"], "older_than_hours": 0},
-                                  {"kinds": ["reports"], "older_than_hours": 12},
-                                  {"kinds": [], "older_than_hours": 12}])
+                                  {"kinds": ["reports"], "older_than_hours": 24},
+                                  {"kinds": [], "older_than_hours": 24}])
 def test_only_the_offered_choices(s, body):
     assert call(s, "POST", URL, body).status_code == 422
 
 
 def test_login_required(s):
-    assert call(s, "POST", URL, {"kinds": ["news"], "older_than_hours": 12},
+    assert call(s, "POST", URL, {"kinds": ["news"], "older_than_hours": 24},
                 headers={}).status_code == 401
 
 
@@ -132,7 +132,7 @@ def test_hidden_sample_items_are_not_counted(s):
     setup_items(s)
     sql(s, "UPDATE review_tasks SET is_mock = true WHERE event_id IN (SELECT e.id FROM events e "
            "JOIN raw_items r ON r.id = e.raw_item_id WHERE r.source_id = 'nasa_firms')")
-    body = {"kinds": ["news", "satellite"], "older_than_hours": 12, "dry_run": True}
+    body = {"kinds": ["news", "satellite"], "older_than_hours": 24, "dry_run": True}
     assert call(s, "POST", URL, body).json()["count"] == 1               # MOCK_MODE off
 
 
@@ -141,7 +141,7 @@ def test_held_or_flagged_background_items_are_never_closed(s):
     sql(s, "UPDATE review_tasks SET reasons = reasons || ARRAY['flag_chain:x'] "
            "WHERE event_id IN (SELECT e.id FROM events e JOIN raw_items r "
            "ON r.id = e.raw_item_id WHERE r.source_id = 'nasa_firms')")
-    assert call(s, "POST", URL, {"kinds": ["satellite"], "older_than_hours": 12,
+    assert call(s, "POST", URL, {"kinds": ["satellite"], "older_than_hours": 24,
                                  "dry_run": True}).json()["count"] == 0
 
 
@@ -160,10 +160,10 @@ def test_an_item_decided_meanwhile_is_not_overwritten(s, monkeypatch):
                 "UPDATE review_tasks SET status = 'done', decision = 'create_incident' "
                 "WHERE status = 'pending' AND event_id IN (SELECT e.id FROM events e JOIN "
                 "raw_items r ON r.id = e.raw_item_id WHERE r.source_id IN "
-                "('gdelt', 'nasa_firms')) AND created_at < now() - interval '12 hours'"))
+                "('gdelt', 'nasa_firms')) AND created_at < now() - interval '24 hours'"))
         return await real(conn, actor, action, *a, **kw)
     monkeypatch.setattr(audit, "record", record)
-    res = call(s, "POST", URL, {"kinds": ["news", "satellite"], "older_than_hours": 12})
+    res = call(s, "POST", URL, {"kinds": ["news", "satellite"], "older_than_hours": 24})
     assert res.json()["count"] == 1
     decisions = sorted(t["decision"] for t in tasks(s))
     assert decisions == ["acknowledge", "create_incident"]

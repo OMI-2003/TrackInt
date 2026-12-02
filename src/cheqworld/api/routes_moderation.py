@@ -646,7 +646,7 @@ async def update_suggestion(event_id: str, body: SuggestionUpdateIn, engine: DB,
     try:
         async with engine.begin() as conn:
             return await suggestions.update_suggestion(
-                conn, event_id, actor, title=body.title, summary=body.summary,
+                conn, rules, event_id, actor, title=body.title, summary=body.summary,
                 severity=body.severity, categories=cats)
     except (service.NotFound, service.Conflict) as exc:
         raise _http(exc) from exc

@@ -186,3 +186,39 @@ def test_moderator_update_shows_on_the_pin(sg):
         "Forest fire above Gopeshwar", "Forest staff on the way.",
         {"level": "high", "source": "confirmed"})
     assert pin["updated_by_moderator"] is True and pin["kind"] == "api_suggestion"
+
+
+# ------------------------------------------------------ review fixes (2 Dec 2026)
+def test_fire_near_the_border_waits_for_the_moderator(sg):
+    """Review I1: a fire within 1 km of the state line may be outside Uttarakhand: it is not
+    shown at once (the map's tip says a moderator decides those first)."""
+    ingest_items(sg, [firms_fire(30.996, 79.5)])            # ~0.4 km from the line at 31.0
+    assert kinds(sg) == []
+
+
+def test_news_pin_has_no_article_link(sg):
+    """Review I4: an article URL usually carries the headline words: never public for news."""
+    item = news("n8", "Landslide near Gauchar").model_copy(update={
+        "original_url": "https://example.in/landslide-near-gauchar-five-houses-damaged"})
+    ingest_items(sg, [item])
+    [pin] = feed(sg)
+    assert pin["original_url"] is None and "houses-damaged" not in str(pin)
+    assert "houses-damaged" not in str(page(sg, pin["id"]).json())
+
+
+def test_only_configured_sources_become_suggestions(sg):
+    """Review I5: which source makes which pin is config (api_suggestions.source_kinds), not
+    the source type: another recognized organisation is not shown as an 'earthquake'."""
+    s = sg.model_copy(update={"sources_use_permitted": ALL + ",openweather"})
+    other = RawItem(source=SourceRef(id="openweather", name="OpenWeather",
+                                     type=SourceType.RECOGNIZED_ORG),
+                    report_type=ReportType.FEED_ITEM, external_id="ow1",
+                    original_text="Heavy rain expected near Gauchar",
+                    submitted_location=None,
+                    timestamps=Timestamps(received_at=NOW, retrieved_at=NOW), content_hash="ow1")
+    ingest_items(s, [other])
+    assert kinds(s) == []
+    from cheqworld.config_files import load_alert_rules
+    assert load_alert_rules(sg.config_dir).api_suggestions["source_kinds"] == {
+        "sachet": "official_warning", "nasa_firms": "satellite_fire",
+        "usgs_earthquakes": "earthquake", "gdelt": "news"}

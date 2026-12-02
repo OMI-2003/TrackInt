@@ -654,7 +654,7 @@ function bulkCloseForm() {
       try {
         const chosen = body();
         const res = await api("/v1/review/background/close", { method: "POST", json: { ...chosen, dry_run: true } });
-        answer.replaceChildren(res.count ? el("div", { class: "row" }, "Close " + res.count + " item(s)? They can be reopened.",
+        answer.replaceChildren(res.count ? el("div", { class: "row" }, "Close " + res.count + " item(s)? They are already off the public map and can be reopened.",
           el("button", { class: "danger small", type: "button", onclick: () =>
             act("/v1/review/background/close", chosen, "Old items closed") }, "Yes, close them"))
           : el("div", { class: "muted" }, "Nothing that old."));

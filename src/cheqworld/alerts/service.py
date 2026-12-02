@@ -21,9 +21,33 @@ from cheqworld.db.types import geog_point
 from cheqworld.fast_alerts.display import feed_items as fast_alert_feed_items
 from cheqworld.sources.service import source_statuses
 
-# API suggestions (Omar 2 Dec 2026): the raw item source type -> what the public pin says.
-SUGGESTION_SOURCE_KINDS = {"official_agency": "official_warning", "satellite": "satellite_fire",
-                           "recognized_org": "earthquake", "publisher": "news"}
+# API suggestions (Omar 2 Dec 2026): what the public pin says. By source id from
+# alert_rules api_suggestions.source_kinds; else by source type (no type fallback for others).
+TYPE_KINDS = {"official_agency": "official_warning", "satellite": "satellite_fire",
+              "publisher": "news"}
+POINT_KINDS = ("satellite_fire", "earthquake")   # a point that must be clearly inside
+
+
+def suggestion_kind(rules: AlertRules, source_id: str, source_type: str) -> str | None:
+    return rules.api_suggestions["source_kinds"].get(source_id) or TYPE_KINDS.get(
+        str(source_type))
+
+
+def suggestion_sources(rules: AlertRules):
+    """SQL: the raw item comes from a source that makes API suggestions."""
+    r = t.raw_items
+    return or_(r.c.source_id.in_(list(rules.api_suggestions["source_kinds"])),
+               r.c.source_type.in_(list(TYPE_KINDS)))
+
+
+def one_pin_per_event():
+    """SQL: one pin per event - not a copy, except the current version of an official CAP
+    chain (an Update often reads like the warning it replaces)."""
+    e, r, c = t.events, t.raw_items, t.cap_messages
+    is_cap = exists().where(c.c.raw_item_id == r.c.id)
+    current_cap = exists().where(c.c.raw_item_id == r.c.id, c.c.superseded_by.is_(None),
+                                 c.c.withdrawn.is_(False), c.c.msg_type.in_(["Alert", "Update"]))
+    return or_(and_(~is_cap, e.c.duplicate_of.is_(None)), current_cap)
 
 
 def displayable_feed_filter(settings: Settings, rules: AlertRules):
@@ -39,15 +63,12 @@ def displayable_feed_filter(settings: Settings, rules: AlertRules):
     check, decides which message counts (an Update usually reads like the warning it replaces).
     """
     now = utcnow()
-    e, r, c = t.events, t.raw_items, t.cap_messages
+    e, r = t.events, t.raw_items
     permitted = sorted(settings.permitted_source_ids)
     permission = and_(r.c.source_id.in_(permitted), e.c.is_mock.is_(False)) if permitted \
         else false()
     if settings.mock_mode:
         permission = or_(permission, e.c.is_mock.is_(True))  # mock items are labelled
-    is_cap = exists().where(c.c.raw_item_id == r.c.id)
-    current_cap = exists().where(c.c.raw_item_id == r.c.id, c.c.superseded_by.is_(None),
-                                 c.c.withdrawn.is_(False), c.c.msg_type.in_(["Alert", "Update"]))
     official = r.c.source_type == "official_agency"
     news = r.c.source_type == "publisher"
     hours = float(rules.api_suggestions["hide_after_hours"])
@@ -55,14 +76,18 @@ def displayable_feed_filter(settings: Settings, rules: AlertRules):
                    and_(r.c.expires_at.is_(None),
                         r.c.retrieved_at >= now - timedelta(hours=settings.live_window_hours)))
     return and_(
-        r.c.source_type.in_(list(SUGGESTION_SOURCE_KINDS)),
+        suggestion_sources(rules),
         e.c.location_quality != "outside_coverage",  # outside Uttarakhand: never shown
+        # A fire or quake point within ~1 km of the state line may be outside: a moderator
+        # decides first (review 2 Dec 2026); only "clearly inside" shows at once.
+        or_(r.c.source_type.not_in(["satellite", "recognized_org"]),
+            e.c.location_border_check == "inside"),
         # Past (POST) never; news usually has no clear time: shown as "time not clear".
         or_(e.c.timing_classification.in_(PUBLIC_TIMINGS),
             and_(news, e.c.timing_classification == "UNCLEAR")),
         # News only with ONE place from the Uttarakhand gazetteer (not ambiguous, not missing).
         or_(~news, and_(e.c.location_quality == "approximate", e.c.location.isnot(None))),
-        or_(and_(~is_cap, e.c.duplicate_of.is_(None)), current_cap),
+        one_pin_per_event(),
         permission,
         # Any decision ends the suggestion (confirm: the incident is the pin now; take-down;
         # a close - the system's tidy-up comes after 48 h, long after the 24 h anyway).
@@ -112,6 +137,7 @@ async def feed_display_reason(conn: Conn, settings: Settings, rules: AlertRules,
                e.c.review_decision, e.c.review_decided_by, e.c.timing_classification,
                e.c.duplicate_of, r.c.id.label("raw_id"), r.c.source_id, r.c.expires_at,
                r.c.retrieved_at, r.c.received_at, r.c.source_type,
+               e.c.location_border_check.label("border_check"),
                literal(float(rules.api_suggestions["hide_after_hours"])).label(
                    "hide_after_hours"))
         .select_from(e.join(r, r.c.id == e.c.raw_item_id)).where(e.c.id == event_id))).first()
@@ -141,6 +167,8 @@ async def _late_feed_reason(conn: Conn, settings: Settings, row) -> str:
     c = t.cap_messages
     if row.source_type == "publisher" and row.location_quality != "approximate":
         return "a news mention without one clear Uttarakhand place"
+    if row.source_type in ("satellite", "recognized_org") and row.border_check != "inside":
+        return "near the Uttarakhand border: a moderator decides first"
     if row.timing_classification not in PUBLIC_TIMINGS and not (
             row.source_type == "publisher" and row.timing_classification == "UNCLEAR"):
         return "not current or upcoming"

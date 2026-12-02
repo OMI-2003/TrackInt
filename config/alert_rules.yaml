@@ -215,6 +215,14 @@ basis_chips:
 # until their own expiry. News never above news_max_severity (nobody checked it). No push.
 api_suggestions:
   hide_after_hours: 24
+  # Which source makes which pin (review 2 Dec 2026: config, so a new API plugs in here).
+  # Without an entry: official agencies -> official_warning, satellites -> satellite_fire,
+  # publishers -> news; other source types are not shown as suggestions.
+  source_kinds:
+    sachet: official_warning
+    nasa_firms: satellite_fire
+    usgs_earthquakes: earthquake
+    gdelt: news
   news_max_severity: moderate
   labels:
     official_warning:
@@ -255,7 +263,7 @@ review_queue:
   background_kinds:
     news: {source_types: [publisher], label: {en: "News", hi: "समाचार"}}
     satellite: {source_types: [satellite], label: {en: "Satellite fires", hi: "उपग्रह से आग"}}
-  bulk_close_hours: [6, 12, 24]
+  bulk_close_hours: [24, 48]   # 2 Dec 2026: only items already off the map (API suggestions end after 24 h)
 
 # Hindi versions of the older fixed texts above (Part A, `lang=hi`). Omar checks the Hindi.
 hindi:

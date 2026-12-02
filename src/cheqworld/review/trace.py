@@ -93,9 +93,10 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
     raw = await repo.get_raw_item(conn, report_id)
     if raw is None:
         return None
-    from cheqworld.alerts.service import SUGGESTION_SOURCE_KINDS
+    from cheqworld.alerts.service import suggestion_kind
 
-    feed_kind = SUGGESTION_SOURCE_KINDS.get(str(raw.source.type))
+    feed_kind = suggestion_kind(rules, raw.source.id, raw.source.type) \
+        if str(raw.source.type) != "user_report" else None
     is_feed = str(raw.source.type) != "user_report"   # any outside source, not only auto-display
     kinds = (f"item from {raw.source.name}" if is_feed else
              ", ".join(sorted({str(m.kind) for m in raw.media})) or str(raw.report_type))

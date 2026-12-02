@@ -15,9 +15,11 @@ from sqlalchemy import and_, or_, select, update
 
 from cheqworld.alerts.items import suggestion_item
 from cheqworld.alerts.service import (
-    SUGGESTION_SOURCE_KINDS,
     displayable_feed_filter,
     feed_display_reason,
+    one_pin_per_event,
+    suggestion_kind,
+    suggestion_sources,
 )
 from cheqworld.auth import Actor
 from cheqworld.config import Settings
@@ -50,8 +52,8 @@ async def list_suggestions(conn: Conn, settings: Settings, rules: AlertRules,
                                       r.c.retrieved_at >= now - timedelta(
                                           hours=settings.live_window_hours))))
     events = await repo.load_events(conn, repo.events_select().where(
-        r.c.source_type.in_(list(SUGGESTION_SOURCE_KINDS)),
-        e.c.location_quality != "outside_coverage", e.c.duplicate_of.is_(None),
+        suggestion_sources(rules),
+        e.c.location_quality != "outside_coverage", one_pin_per_event(),
         e.c.review_decision.is_(None), mock_clause(e.c.is_mock, settings.mock_mode),
         or_(r.c.received_at >= now - timedelta(hours=hours), official_in_force))
         .order_by(r.c.received_at.desc()).limit(300))
@@ -85,13 +87,14 @@ async def list_suggestions(conn: Conn, settings: Settings, rules: AlertRules,
     return out
 
 
-async def _suggestion(conn: Conn, event_id: str):
+async def _suggestion(conn: Conn, rules: AlertRules, event_id: str):
     """The event, if it is an API item a moderator may still act on."""
     [ev] = await repo.load_events(conn, repo.events_select().where(
         t.events.c.id == event_id)) or [None]
     if ev is None:
         raise NotFound("No such item.")
-    if str(ev.source.type) not in SUGGESTION_SOURCE_KINDS:
+    if str(ev.source.type) == "user_report" or not suggestion_kind(rules, ev.source.id,
+                                                                    ev.source.type):
         raise Conflict("This is not an API item.")
     if ev.location.quality == "outside_coverage":
         raise Conflict("This item is outside Uttarakhand; it is never shown.")
@@ -115,7 +118,7 @@ async def _open_task(conn: Conn, event_id: str, is_mock: bool) -> str:
 
 async def confirm(conn: Conn, rules: AlertRules, event_id: str, actor: Actor,
                   **body: Any) -> dict[str, Any]:
-    ev = await _suggestion(conn, event_id)
+    ev = await _suggestion(conn, rules, event_id)
     task_id = await _open_task(conn, ev.id, ev.is_mock)
     result = await unverified.confirm_task(conn, rules, task_id, actor, **body)
     await audit.record(conn, actor, "suggestion.confirmed", "event", ev.id,
@@ -125,7 +128,7 @@ async def confirm(conn: Conn, rules: AlertRules, event_id: str, actor: Actor,
 
 async def take_down(conn: Conn, rules: AlertRules, event_id: str, actor: Actor,
                     reason: str) -> dict[str, Any]:
-    ev = await _suggestion(conn, event_id)
+    ev = await _suggestion(conn, rules, event_id)
     task_id = await _open_task(conn, ev.id, ev.is_mock)
     await decide(conn, rules, task_id, actor, decision=ReviewDecision.REJECT, notes=reason,
                  incident_id=None, stance="supports", title=None, timing_override=None,
@@ -134,11 +137,12 @@ async def take_down(conn: Conn, rules: AlertRules, event_id: str, actor: Actor,
     return {"event_id": ev.id, "taken_down": True}
 
 
-async def update_suggestion(conn: Conn, event_id: str, actor: Actor, *, title: str | None,
+async def update_suggestion(conn: Conn, rules: AlertRules, event_id: str, actor: Actor, *,
+                            title: str | None,
                             summary: str | None, severity: str | None,
                             categories: list[str] | None) -> dict[str, Any]:
     """`categories` must already be checked and ordered. The moderator's own words only."""
-    ev = await _suggestion(conn, event_id)
+    ev = await _suggestion(conn, rules, event_id)
     changes = {k: v for k, v in (("title", (title or "").strip() or None),
                                  ("summary", (summary or "").strip() or None),
                                  ("severity", severity), ("categories", categories)) if v}

@@ -115,3 +115,28 @@ def test_actions_on_an_unknown_or_hidden_item_refused(sg):  # noqa: F811
     outside = asyncio.run(run(sg, eid))
     assert call(sg, "POST", f"/v1/review/suggestions/{outside}/update",
                 {"title": "x y z"}).status_code == 409
+
+
+def test_list_has_the_current_official_warning(sg):  # noqa: F811
+    """Review I2: a CAP Update flagged as a near-copy of the warning it replaces is the live
+    warning on the map, so it must be in the moderator's list too."""
+    from datetime import UTC, datetime, timedelta
+
+    from test_cap import T0, ref
+    from test_cap import cap_xml as cx
+    from test_feed_part_a import ingest_items as ingest
+
+    from cheqworld.connectors.sachet import cap_to_raw_item, parse_cap
+    raws = [cap_to_raw_item(parse_cap(x), x, datetime.now(UTC), is_mock=False)
+            for x in (cx("A1"), cx("U1", "Update", T0 + timedelta(hours=1), ref("A1")))]
+    ingest(sg, raws)
+
+    async def mark(conn):
+        await conn.execute(text(
+            "UPDATE events SET duplicate_of = (SELECT id FROM events WHERE raw_item_id = :a), "
+            "duplicate_method = 'near_text' WHERE raw_item_id = :u"),
+            {"a": raws[0].id, "u": raws[1].id})
+    asyncio.run(run(sg, mark))
+    [on_map] = feed(sg)
+    listed = {x["event_id"]: x for x in call(sg, "GET", "/v1/review/suggestions").json()}
+    assert on_map["id"] in listed and listed[on_map["id"]]["shown"] is True

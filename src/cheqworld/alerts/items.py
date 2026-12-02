@@ -125,11 +125,11 @@ def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None)
     News: the title is made by the system and the article's own words are never used."""
     from datetime import timedelta
 
-    from cheqworld.alerts.service import SUGGESTION_SOURCE_KINDS
+    from cheqworld.alerts.service import suggestion_kind
     from cheqworld.review.service import default_title
 
     cfg = rules.api_suggestions
-    kind = SUGGESTION_SOURCE_KINDS[str(ev.source.type)]
+    kind = suggestion_kind(rules, ev.source.id, ev.source.type) or "news"
     edit = (ev.extra or {}).get("suggestion") or {}
     found = [c.label for c in ev.categories]
     if kind == "satellite_fire" and not [c for c in found if c != taxonomy.fallback]:
@@ -184,7 +184,9 @@ def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None)
         "place_name": place,
         "source": {"id": ev.source.id, "name": ev.source.name,
                    "attribution": ev.source.attribution, "url": ev.source.url},
-        "original_url": ev.original_url,
+        # News: no article link (its address usually carries the headline words; review
+        # 2 Dec 2026). The moderator still sees it in the report detail.
+        "original_url": None if kind == "news" else ev.original_url,
         "timestamps": ev.timestamps,
         "ends_at": ends,
         "updated_by_moderator": bool(edit),
