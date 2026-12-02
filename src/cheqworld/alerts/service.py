@@ -6,10 +6,10 @@ Never implies safety: every response carries the coverage notice and per-source 
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import and_, exists, false, func, or_, select
+from sqlalchemy import and_, case, exists, false, func, literal, or_, select
 
 from cheqworld.alerts.categories import topics_of
-from cheqworld.alerts.items import add_distance, event_item, incident_item
+from cheqworld.alerts.items import add_distance, incident_item, suggestion_item
 from cheqworld.alerts.severity import LEVELS
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, SourceConfig, Taxonomy, load_taxonomy
@@ -21,9 +21,18 @@ from cheqworld.db.types import geog_point
 from cheqworld.fast_alerts.display import feed_items as fast_alert_feed_items
 from cheqworld.sources.service import source_statuses
 
+# API suggestions (Omar 2 Dec 2026): the raw item source type -> what the public pin says.
+SUGGESTION_SOURCE_KINDS = {"official_agency": "official_warning", "satellite": "satellite_fire",
+                           "recognized_org": "earthquake", "publisher": "news"}
+
 
 def displayable_feed_filter(settings: Settings, rules: AlertRules):
-    """SQL condition (events JOIN raw_items) for feed events shown without moderator review.
+    """SQL condition (events JOIN raw_items) for API items shown as "API suggestions" (Omar
+    2 Dec 2026): permitted source, inside Uttarakhand, not past, shown at once (a pending review
+    task does not hide it), gone once a moderator decided (an incident replaces a confirmed
+    one; a take-down or close removes it), fires / quakes / news after hide_after_hours, official
+    warnings at their own expiry. News only with ONE clear place (gazetteer match), also with
+    an unclear time.
 
     Official CAP warnings show only the current version of their chain (ingestion/cap.py): never
     a superseded or withdrawn message, never a Cancel. For them the chain, not the near-duplicate
@@ -39,16 +48,28 @@ def displayable_feed_filter(settings: Settings, rules: AlertRules):
     is_cap = exists().where(c.c.raw_item_id == r.c.id)
     current_cap = exists().where(c.c.raw_item_id == r.c.id, c.c.superseded_by.is_(None),
                                  c.c.withdrawn.is_(False), c.c.msg_type.in_(["Alert", "Update"]))
+    official = r.c.source_type == "official_agency"
+    news = r.c.source_type == "publisher"
+    hours = float(rules.api_suggestions["hide_after_hours"])
+    in_force = or_(r.c.expires_at > now,
+                   and_(r.c.expires_at.is_(None),
+                        r.c.retrieved_at >= now - timedelta(hours=settings.live_window_hours)))
     return and_(
-        r.c.source_type.in_([rule["source_type"] for rule in rules.auto_display]),
-        e.c.review_required.is_(False),
+        r.c.source_type.in_(list(SUGGESTION_SOURCE_KINDS)),
         e.c.location_quality != "outside_coverage",  # outside Uttarakhand: never shown
-        e.c.timing_classification.in_(PUBLIC_TIMINGS),
+        # Past (POST) never; news usually has no clear time: shown as "time not clear".
+        or_(e.c.timing_classification.in_(PUBLIC_TIMINGS),
+            and_(news, e.c.timing_classification == "UNCLEAR")),
+        # News only with ONE place from the Uttarakhand gazetteer (not ambiguous, not missing).
+        or_(~news, and_(e.c.location_quality == "approximate", e.c.location.isnot(None))),
         or_(and_(~is_cap, e.c.duplicate_of.is_(None)), current_cap),
         permission,
-        or_(r.c.expires_at > now,
-            and_(r.c.expires_at.is_(None),
-                 r.c.retrieved_at >= now - timedelta(hours=settings.live_window_hours))),
+        # Any decision ends the suggestion (confirm: the incident is the pin now; take-down;
+        # a close - the system's tidy-up comes after 48 h, long after the 24 h anyway).
+        e.c.review_decision.is_(None),
+        case((official, in_force),
+             else_=and_(r.c.received_at >= now - timedelta(hours=hours),
+                        or_(r.c.expires_at.is_(None), r.c.expires_at > now))),
     )
 
 
@@ -90,14 +111,15 @@ async def feed_display_reason(conn: Conn, settings: Settings, rules: AlertRules,
         select(shown, e.c.is_mock, e.c.location_quality, e.c.review_required,
                e.c.review_decision, e.c.review_decided_by, e.c.timing_classification,
                e.c.duplicate_of, r.c.id.label("raw_id"), r.c.source_id, r.c.expires_at,
-               r.c.retrieved_at)
+               r.c.retrieved_at, r.c.received_at, r.c.source_type,
+               literal(float(rules.api_suggestions["hide_after_hours"])).label(
+                   "hide_after_hours"))
         .select_from(e.join(r, r.c.id == e.c.raw_item_id)).where(e.c.id == event_id))).first()
     if row is None or row.shown:
         return None
     words = _feed_reason(settings, row)
-    if words is None and row.review_required:
-        return review_state_words(rules, row.review_decision, row.review_decided_by) \
-            or "not shown: waiting for a moderator"
+    if words is None and row.review_decision is not None:   # a decision ends a suggestion
+        return review_state_words(rules, row.review_decision, row.review_decided_by)
     if words is None:
         words = await _late_feed_reason(conn, settings, row)
     return "not shown: " + words
@@ -117,7 +139,10 @@ def _feed_reason(settings: Settings, row) -> str | None:
 async def _late_feed_reason(conn: Conn, settings: Settings, row) -> str:
     """The reasons checked after the moderator step: timing, CAP chain, copies, age."""
     c = t.cap_messages
-    if row.timing_classification not in PUBLIC_TIMINGS:
+    if row.source_type == "publisher" and row.location_quality != "approximate":
+        return "a news mention without one clear Uttarakhand place"
+    if row.timing_classification not in PUBLIC_TIMINGS and not (
+            row.source_type == "publisher" and row.timing_classification == "UNCLEAR"):
         return "not current or upcoming"
     cap = (await conn.execute(select(c.c.superseded_by, c.c.withdrawn, c.c.msg_type)
                               .where(c.c.raw_item_id == row.raw_id))).first()
@@ -132,6 +157,9 @@ async def _late_feed_reason(conn: Conn, settings: Settings, row) -> str:
     if row.expires_at is None and \
             row.retrieved_at < now - timedelta(hours=settings.live_window_hours):
         return f"older than {settings.live_window_hours:g} h"
+    if row.source_type != "official_agency" and row.received_at < now - timedelta(
+            hours=float(row.hide_after_hours)):
+        return f"an API suggestion older than {float(row.hide_after_hours):g} h"
     return "not shown by the display rules"
 
 
@@ -179,9 +207,8 @@ async def current_alerts(
     events = await repo.load_events(
         conn, repo.events_select().where(displayable_feed_filter(settings, rules))
         .order_by(t.raw_items.c.received_at.desc()).limit(limit))
-    for ev in events:
-        if rule := rules.auto_display_rule(ev.source.type):
-            alerts.append(event_item(ev, rule, rules, taxonomy, lang))
+    for ev in events:   # API suggestions (2 Dec 2026)
+        alerts.append(suggestion_item(ev, rules, taxonomy, lang))
 
     # Unverified items from community reports (before moderator review), labelled.
     alerts.extend(await fast_alert_feed_items(conn, settings, rules, taxonomy, lang))

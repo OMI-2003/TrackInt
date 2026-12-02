@@ -178,9 +178,9 @@ async def test_mock_connector_feeds_alerts_with_labels(ctx, registry):
         feed = await current_alerts(conn, ctx.settings, rules_for(), registry)
         jobs = (await conn.execute(select(t.jobs))).mappings().all()
     [alert] = feed["alerts"]
-    assert alert["kind"] == "official_warning" and alert["is_mock"]
-    assert alert["label"].startswith("MOCK DATA")
-    assert "not confirmation of on-ground damage" in alert["label"]
+    assert (alert["kind"], alert["source_kind"]) == ("api_suggestion", "official_warning")
+    assert alert["is_mock"] and alert["label"].startswith("MOCK DATA")
+    assert "not confirmation of damage" in alert["label"]
     assert "does NOT mean" in feed["notice"]
     assert {j["status"] for j in jobs} == {"succeeded"}
 

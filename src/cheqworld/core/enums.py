@@ -86,6 +86,7 @@ class AlertKind(StrEnum):
     SATELLITE_DETECTION = "satellite_detection"
     MODERATED_INCIDENT = "moderated_incident"
     UNVERIFIED_REPORT = "unverified_report"   # fast alert, before moderator review
+    API_SUGGESTION = "api_suggestion"         # an API item before moderator review (2 Dec 2026)
 
 
 class Role(StrEnum):

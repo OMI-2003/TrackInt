@@ -11,7 +11,9 @@ from cheqworld.alerts.categories import order_categories
 from cheqworld.alerts.i18n import pick
 from cheqworld.alerts.risk_score import risk
 from cheqworld.alerts.severity import (
+    LEVELS,
     for_cap,
+    for_earthquake,
     for_satellite,
     main_category,
     suggest_for_report,
@@ -115,3 +117,82 @@ def _point_latlon(location) -> tuple[float, float] | None:
 def add_distance(item: dict[str, Any], lat: float | None, lon: float | None) -> None:
     here = _point_latlon(item.get("location")) if lat is not None else None
     item["distance_m"] = round(haversine_m(lat, lon, *here), 1) if here else None
+
+
+def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None) -> dict:
+    """An API item as an "API suggestion" pin (Omar 2 Dec 2026): what the source says, labelled
+    "not checked by a moderator", with the moderator's updates (event.extra.suggestion) on top.
+    News: the title is made by the system and the article's own words are never used."""
+    from datetime import timedelta
+
+    from cheqworld.alerts.service import SUGGESTION_SOURCE_KINDS
+    from cheqworld.review.service import default_title
+
+    cfg = rules.api_suggestions
+    kind = SUGGESTION_SOURCE_KINDS[str(ev.source.type)]
+    edit = (ev.extra or {}).get("suggestion") or {}
+    found = [c.label for c in ev.categories]
+    if kind == "satellite_fire" and not [c for c in found if c != taxonomy.fallback]:
+        found = ["fire"]
+    cats = order_categories(rules, taxonomy, edit.get("categories") or found) \
+        or [taxonomy.fallback]
+    if kind == "official_warning":
+        level = for_cap(rules, ev.extra.get("severity"))
+    elif kind == "satellite_fire":
+        level = for_satellite(rules)
+    elif kind == "earthquake":
+        level = for_earthquake(rules, ev.extra.get("magnitude"))
+    else:   # news: from its categories, never above news_max_severity (nobody checked it)
+        cap = cfg["news_max_severity"]
+        level = suggest_for_report(rules, cats, "")
+        if LEVELS.index(level) > LEVELS.index(cap):
+            level = cap
+    level = edit.get("severity") or level
+    loc = ev.location
+    place = (loc.candidates[0].name if loc.candidates else None) or loc.district
+    if edit.get("title"):
+        title = edit["title"]
+    elif kind in ("satellite_fire", "news"):
+        title = default_title(rules, cats, place)
+    else:
+        title = ev.text.cleaned[:200]
+    language = "hi" if lang == "hi" else "en"
+    label = cfg["labels"][kind][language].format(source_name=ev.source.name)
+    if kind == "news" and str(ev.timing.classification) == "UNCLEAR":
+        label += " " + cfg["unclear_time"][language]
+    if edit:
+        label += " " + cfg["updated"][language]
+    if lang is None:   # both languages, like the other feed labels without `lang`
+        label = label + " / " + cfg["labels"][kind]["hi"].format(source_name=ev.source.name)
+    received = ev.timestamps.received_at
+    ends = ev.timestamps.expires_at if kind == "official_warning" else \
+        received + timedelta(hours=float(cfg["hide_after_hours"]))
+    topic = "fire" if kind == "satellite_fire" and not edit.get("categories") \
+        else _topic_of(rules, taxonomy, cats)
+    return {
+        "kind": AlertKind.API_SUGGESTION,
+        "source_kind": kind,
+        "id": ev.id,
+        "label": _label(label, ev.is_mock, rules),
+        "title": title,
+        "summary": edit.get("summary"),   # the moderator's own words only
+        "state": "not_verified",
+        "timing": ev.timing.classification,
+        "categories": cats,
+        "location": loc.point,
+        "area_description": loc.area_description,
+        "place_name": place,
+        "source": {"id": ev.source.id, "name": ev.source.name,
+                   "attribution": ev.source.attribution, "url": ev.source.url},
+        "original_url": ev.original_url,
+        "timestamps": ev.timestamps,
+        "ends_at": ends,
+        "updated_by_moderator": bool(edit),
+        "is_mock": ev.is_mock,
+        "severity": {"level": level, "source": "confirmed" if edit.get("severity")
+                     else "suggested"},
+        "risk": risk(rules, severity=level, verified=False,
+                     official=kind == "official_warning", people=1, unconfirmed_hours=0,
+                     timing=str(ev.timing.classification), lang=lang or "en", community=False),
+        "topic": topic_obj(taxonomy, topic, lang),
+    }

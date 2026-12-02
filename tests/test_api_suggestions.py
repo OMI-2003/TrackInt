@@ -1,0 +1,188 @@
+"""API suggestions (Omar 2 Dec 2026): every permitted API item inside Uttarakhand shows at once
+on the public map as an "API suggestion" - fires (before a moderator checks them), earthquakes,
+official warnings and news with ONE clear place - until a moderator confirms, takes it down, or
+24 hours pass (official warnings: until their own expiry)."""
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from apiutil import run_db as run
+from fastapi.testclient import TestClient
+from sqlalchemy import select, text
+from test_feed_part_a import ingest_items, official
+from test_place_matching_pipeline import place
+from test_risk import NOW, firms_fire, usgs_quake
+
+from cheqworld.connectors.usgs import parse_usgs
+from cheqworld.core.enums import ReportType, SourceType
+from cheqworld.db import repo
+from cheqworld.db import tables as t
+from cheqworld.main import create_app
+from cheqworld.schemas.common import SourceRef, Timestamps
+from cheqworld.schemas.records import RawItem
+
+ALL = "sachet,nasa_firms,usgs_earthquakes,gdelt"
+
+
+@pytest.fixture
+def sg(fa):
+    s = fa.model_copy(update={"unverified_display_enabled": True, "fast_alerts_enabled": False,
+                              "sources_use_permitted": ALL})
+    asyncio.run(run(s, lambda c: repo.upsert_places(c, [
+        place(21, "Gauchar", "town", 30.28, 79.16, "Chamoli"),
+        place(22, "Joshimath", "town", 30.55, 79.56, "Chamoli")])))
+    return s
+
+
+def news(key: str, words: str, hours_ago: float = 0) -> RawItem:
+    when = datetime.now(UTC) - timedelta(hours=hours_ago)
+    return RawItem(source=SourceRef(id="gdelt", name="GDELT", type=SourceType.PUBLISHER),
+                   report_type=ReportType.FEED_ITEM, external_id=key, original_text=words,
+                   timestamps=Timestamps(received_at=when, retrieved_at=when), content_hash=key)
+
+
+def sql(s, statement, **params):
+    async def go(conn):
+        await conn.execute(text(statement), params)
+    asyncio.run(run(s, go))
+
+
+def feed(s) -> list[dict]:
+    with TestClient(create_app(s)) as client:
+        res = client.get("/v1/alerts")
+    assert res.status_code == 200, res.text
+    return res.json()["alerts"]
+
+
+def kinds(s) -> list[tuple[str, str | None]]:
+    return sorted((a["kind"], a.get("source_kind")) for a in feed(s))
+
+
+def event_ids(s, source_id: str) -> list[str]:
+    async def go(conn):
+        e, r = t.events, t.raw_items
+        return list((await conn.execute(select(e.c.id).join(r, r.c.id == e.c.raw_item_id)
+                                        .where(r.c.source_id == source_id))).scalars())
+    return asyncio.run(run(s, go))
+
+
+def age(s, source_id: str, hours: float) -> None:
+    sql(s, "UPDATE raw_items SET received_at = now() - make_interval(secs => :h), "
+           "retrieved_at = now() - make_interval(secs => :h) WHERE source_id = :src",
+        h=hours * 3600, src=source_id)
+
+
+def test_fire_inside_shows_before_review(sg):
+    ingest_items(sg, [firms_fire(30.5, 79.5)])
+    assert kinds(sg) == [("api_suggestion", "satellite_fire")]
+
+
+def test_fire_leaves_after_24_hours(sg):
+    ingest_items(sg, [firms_fire(30.5, 79.5)])
+    age(sg, "nasa_firms", 24.1)
+    assert kinds(sg) == []
+
+
+def test_news_with_one_place_shows_with_unclear_time(sg):
+    ingest_items(sg, [news("n1", "Landslide near Gauchar, houses damaged")])
+    [item] = feed(sg)
+    assert (item["kind"], item["source_kind"]) == ("api_suggestion", "news")
+    assert "Gauchar" in item["title"] and "houses damaged" not in item["title"]
+
+
+def test_news_with_two_places_or_none_never_shows(sg):
+    ingest_items(sg, [news("n2", "Landslide between Gauchar and Joshimath"),
+                      news("n3", "Landslide somewhere in the hills")])
+    assert kinds(sg) == []
+
+
+def test_news_past_never_shows(sg):
+    ingest_items(sg, [news("n4", "Last year's landslide near Gauchar killed 3 people in 2024")])
+    assert kinds(sg) == []
+
+
+def test_official_warning_stays_until_its_expiry(sg):
+    ingest_items(sg, [official()])
+    age(sg, "sachet", 30)                                  # older than 24 h, still in force
+    sql(sg, "UPDATE raw_items SET expires_at = now() + interval '1 day' WHERE source_id='sachet'")
+    assert kinds(sg) == [("api_suggestion", "official_warning")]
+    sql(sg, "UPDATE raw_items SET expires_at = now() - interval '1 minute' "
+            "WHERE source_id='sachet'")
+    assert kinds(sg) == []
+
+
+def test_moderator_close_removes_it_and_confirm_replaces_it(sg):
+    ingest_items(sg, [firms_fire(30.5, 79.5), firms_fire(30.1, 78.6)])
+    assert len(feed(sg)) == 2
+    first, second = event_ids(sg, "nasa_firms")
+    sql(sg, "UPDATE events SET review_decision = 'reject' WHERE id = :e", e=first)
+    assert len(feed(sg)) == 1
+    sql(sg, "UPDATE events SET review_decision = 'acknowledge', review_decided_by = 'mod1' "
+            "WHERE id = :e", e=second)
+    assert feed(sg) == []
+
+
+def test_not_permitted_source_never_shows(sg):
+    s = sg.model_copy(update={"sources_use_permitted": "sachet"})
+    ingest_items(s, [firms_fire(30.5, 79.5), news("n5", "Landslide near Gauchar")])
+    assert kinds(s) == []
+
+
+def test_quake_inside_shows(sg):
+    [raw] = parse_usgs({"features": [usgs_quake(4.6, 79.3, 30.4, "us9")]}, NOW, is_mock=False)
+    ingest_items(sg, [raw])
+    assert kinds(sg) == [("api_suggestion", "earthquake")]
+
+
+# ------------------------------------------------------------- the public pin (Task 2)
+def page(s, alert_id, **params):
+    with TestClient(create_app(s)) as client:
+        return client.get(f"/v1/alerts/{alert_id}", params=params)
+
+
+def test_pin_has_kind_source_label_and_end_time(sg):
+    ingest_items(sg, [firms_fire(30.5, 79.5)])
+    with TestClient(create_app(sg)) as client:
+        [en] = client.get("/v1/alerts", params={"lang": "en"}).json()["alerts"]
+        [hi] = client.get("/v1/alerts", params={"lang": "hi"}).json()["alerts"]
+    assert en["label"].startswith("API suggestion: satellite fire detection")
+    assert "not checked by a moderator" in en["label"] and "API सुझाव" in hi["label"]
+    received = datetime.fromisoformat(en["timestamps"]["received_at"])
+    assert datetime.fromisoformat(en["ends_at"]) - received == timedelta(hours=24)
+    assert en["source"]["id"] == "nasa_firms" and en["title"].startswith("Fire near")
+    assert en["updated_by_moderator"] is False and en["summary"] is None
+
+
+def test_news_page_never_shows_the_article(sg):
+    ingest_items(sg, [news("n6", "Landslide near Gauchar, houses damaged badly")])
+    [item] = feed(sg)
+    body = page(sg, item["id"]).json()
+    assert body["source_kind"] == "news" and body["description"] is None
+    assert "houses damaged" not in str(body)
+
+
+def test_severity_rules(sg):
+    [raw] = parse_usgs({"features": [usgs_quake(5.2, 79.3, 30.4, "us8")]}, NOW, is_mock=False)
+    ingest_items(sg, [raw, news("n7", "Landslide near Gauchar")])
+    by = {a["source_kind"]: a for a in feed(sg)}
+    from cheqworld.alerts.severity import for_earthquake
+    from cheqworld.config_files import load_alert_rules
+    assert by["earthquake"]["severity"]["level"] == for_earthquake(
+        load_alert_rules(sg.config_dir), 5.2)
+    assert by["news"]["severity"]["level"] == "moderate"        # landslide is high: capped
+
+
+def test_moderator_update_shows_on_the_pin(sg):
+    ingest_items(sg, [firms_fire(30.5, 79.5)])
+    [item] = feed(sg)
+    sql(sg, """UPDATE events SET extra = extra || jsonb_build_object('suggestion',
+               jsonb_build_object('title', 'Forest fire above Gopeshwar',
+                                  'summary', 'Forest staff on the way.', 'severity', 'high',
+                                  'categories', jsonb_build_array('fire')))
+               WHERE id = :e""", e=item["id"])
+    [pin] = feed(sg)
+    assert (pin["title"], pin["summary"], pin["severity"]) == (
+        "Forest fire above Gopeshwar", "Forest staff on the way.",
+        {"level": "high", "source": "confirmed"})
+    assert pin["updated_by_moderator"] is True and pin["kind"] == "api_suggestion"

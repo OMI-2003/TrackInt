@@ -63,16 +63,26 @@ def items(s, **params):
     return res.json()["alerts"]
 
 
+# Since 2 Dec 2026 API items are kind "api_suggestion" with a source_kind (Omar's API
+# suggestions); the older names here mean that source kind.
+OLD_KINDS = {"official_warning": "official_warning", "satellite_detection": "satellite_fire"}
+
+
+def is_kind(a, kind):
+    return a["kind"] == kind or (a["kind"] == "api_suggestion"
+                                 and a.get("source_kind") == OLD_KINDS.get(kind))
+
+
 def by_kind(alerts, kind):
-    return [a for a in alerts if a["kind"] == kind]
+    return [a for a in alerts if is_kind(a, kind)]
 
 
 def test_every_item_has_severity_risk_topic(ug):
     report(ug, "Landslide near the village, road blocked")
     ingest_items(ug, [official(), satellite(30.5, 79.4)])
     alerts = items(ug)
-    assert {a["kind"] for a in alerts} >= {"unverified_report", "official_warning",
-                                           "satellite_detection"}
+    assert {a["kind"] for a in alerts} >= {"unverified_report", "api_suggestion"}
+    assert {a.get("source_kind") for a in alerts} >= {"official_warning", "satellite_fire"}
     for a in alerts:
         assert set(a["severity"]) == {"level", "source"}
         assert set(a["risk"]) == {"score", "band", "band_name", "reasons"}
@@ -110,7 +120,7 @@ def test_nearest_first_and_items_without_a_point_last(ug):
     alerts = items(ug, lat=30.1, lon=79.1)
     dists = [a["distance_m"] for a in alerts]
     assert dists[0] < dists[1] and dists[-1] is None
-    assert alerts[-1]["kind"] == "official_warning"
+    assert alerts[-1]["source_kind"] == "official_warning"
 
 
 def test_unverified_text_is_cleaned_and_can_be_hidden(ug):
@@ -200,14 +210,18 @@ def alert_page(s, alert_id, **params):
 
 
 def shown_id(s, kind):
-    [eid] = [a["id"] for a in items(s) if a["kind"] == kind]
+    [eid] = [a["id"] for a in items(s) if is_kind(a, kind)]
     return eid
 
 
-def test_feed_item_needing_review_is_not_public(ug):
+def test_feed_item_waiting_for_review_is_shown_until_a_decision(ug):
+    """Omar 2 Dec 2026 (B): an API item is shown at once as a suggestion, also while its review
+    task waits; a moderator's decision takes it off."""
     ingest_items(ug, [satellite(30.5, 79.4)])
     eid = shown_id(ug, "satellite_detection")
     sql(ug, "UPDATE events SET review_required = true WHERE id = :i", i=eid)
+    assert len(by_kind(items(ug), "satellite_detection")) == 1
+    sql(ug, "UPDATE events SET review_decision = 'reject' WHERE id = :i", i=eid)
     assert by_kind(items(ug), "satellite_detection") == []
     assert alert_page(ug, eid).status_code in (404, 410)
 

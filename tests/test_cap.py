@@ -162,7 +162,7 @@ async def public_warnings(ctx, rules, registry) -> list[str]:
                         sources_use_permitted="sachet")
     async with ctx.engine.connect() as conn:
         feed = await current_alerts(conn, settings, rules, registry)
-    return [a["title"] for a in feed["alerts"] if a["kind"] == "official_warning"]
+    return [a["title"] for a in feed["alerts"] if a.get("source_kind") == "official_warning"]
 
 
 async def test_public_feed_shows_only_the_current_version(ctx, rules, registry):

@@ -7,8 +7,8 @@ from typing import Any
 
 from sqlalchemy import select
 
-from cheqworld.alerts.service import feed_display_reason, review_state_words
-from cheqworld.alerts.severity import for_cap, for_satellite, suggest_for_report
+from cheqworld.alerts.service import feed_display_reason
+from cheqworld.alerts.severity import suggest_for_report
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules
 from cheqworld.db import Conn, repo
@@ -51,8 +51,11 @@ def _timing_reason(reasons: list[str], feed: bool = False) -> str:
             return r
     return "time sent by the source" if feed else "dates sent with the report"
 FALLBACK = "other"
-FEED_SHOWN = {"official_warning": "on the map as an official warning",
-              "satellite_detection": "on the map as a satellite detection (not ground-confirmed)"}
+FEED_SHOWN = {   # API suggestions (2 Dec 2026)
+    "official_warning": "on the map as an API suggestion (official warning)",
+    "satellite_fire": "on the map as an API suggestion (satellite fire, not ground-confirmed)",
+    "earthquake": "on the map as an API suggestion (earthquake)",
+    "news": "on the map as an API suggestion (news mention, its words never shown)"}
 
 
 def _step(key: str, ok: bool | None, title: str, detail: str) -> dict[str, Any]:
@@ -90,8 +93,9 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
     raw = await repo.get_raw_item(conn, report_id)
     if raw is None:
         return None
-    feed_kind = next((rule["kind"] for rule in rules.auto_display
-                      if rule["source_type"] == str(raw.source.type)), None)
+    from cheqworld.alerts.service import SUGGESTION_SOURCE_KINDS
+
+    feed_kind = SUGGESTION_SOURCE_KINDS.get(str(raw.source.type))
     is_feed = str(raw.source.type) != "user_report"   # any outside source, not only auto-display
     kinds = (f"item from {raw.source.name}" if is_feed else
              ", ".join(sorted({str(m.kind) for m in raw.media})) or str(raw.report_type))
@@ -163,25 +167,21 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
         dup = "a new event"
     steps.append(_step("duplicate", None, "Duplicates and same event", dup))
 
-    if feed_kind == "official_warning":   # the same level the public card shows (alerts/items.py)
-        level = for_cap(rules, ev.extra.get("severity"))
-    elif feed_kind is not None:
-        level = for_satellite(rules)
+    if feed_kind is not None:   # the same level the public pin shows (alerts/items.py)
+        from cheqworld.alerts.items import suggestion_item
+        from cheqworld.config_files import load_taxonomy
+
+        level = suggestion_item(ev, rules, load_taxonomy(settings.config_dir),
+                                None)["severity"]["level"]
     else:
         level = suggest_for_report(rules, [c.label for c in ev.categories], ev.text.analysis_text)
     steps.append(_step("severity", None, "Severity", f"{level} (suggested by the rules)"))
 
-    if feed_kind is not None:   # official warning / satellite detection: the feed rules decide
+    if feed_kind is not None:   # every API item: the suggestion rules decide (2 Dec 2026)
         reason = await feed_display_reason(conn, settings, rules, event_id)
         steps.append(_step("shown", reason is None, "Shown to the public",
                            FEED_SHOWN.get(feed_kind, "on the map") if reason is None
                            else reason))
-    elif is_feed:   # earthquakes, news: public only through a moderator's published incident
-        steps.append(_step("shown", False, "Shown to the public",
-                           review_state_words(rules, ev.review.decision and str(ev.review.decision),
-                                              ev.review.decided_by)
-                           or f"not shown on its own: {raw.source.name} items reach the public "
-                              "only through a moderator's published incident"))
     if is_feed:
         steps.append(_step("push", False, "Push notification",
                            "no push: only citizen-report alerts can push today"))

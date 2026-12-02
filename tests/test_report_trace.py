@@ -147,7 +147,7 @@ def test_official_warning_trace_is_shown(feeds):
 def test_satellite_trace_is_shown_as_not_ground_confirmed(feeds):
     st = feed_trace(feeds, satellite(30.5, 79.4))
     assert st["shown"]["ok"] is True
-    assert "satellite detection (not ground-confirmed)" in st["shown"]["detail"]
+    assert "satellite fire, not ground-confirmed" in st["shown"]["detail"]   # 2 Dec 2026
 
 
 def test_feed_not_permitted_says_why(feeds):
@@ -173,11 +173,13 @@ def test_expired_warning_trace_says_why(feeds):
 
 
 def test_satellite_waiting_for_moderator_trace(feeds):
+    """2 Dec 2026 (B): a fire waiting for its moderator is already on the map as a suggestion."""
     raw = satellite(30.5, 79.4)
     ingest_items(feeds, [raw])
     sql(feeds, "update events set review_required = true where raw_item_id = :i", i=raw.id)
     st = steps(feeds, raw.id)[0]
-    assert st["shown"]["detail"] == "not shown: waiting for a moderator"
+    assert st["shown"]["detail"] == ("on the map as an API suggestion (satellite fire, "
+                                     "not ground-confirmed)")
 
 
 def test_mock_feed_item_with_mock_mode_off_says_why(feeds):
@@ -244,11 +246,12 @@ def test_fire_made_into_incident(feeds):
 def test_earthquake_trace_uses_feed_words(feeds):
     from cheqworld.connectors.usgs import parse_usgs
     [raw] = parse_usgs({"features": [usgs_quake(4.6, 78.55, 30.5, "us9")]}, NOW, is_mock=False)
+    feeds = feeds.model_copy(update={"sources_use_permitted": "sachet,nasa_firms,usgs_earthquakes"})
     st = feed_trace(feeds, raw)
     assert st["saved"]["detail"].startswith("item from ")
     assert st["filter"]["detail"] == "not used: only citizen reports are checked"
-    assert st["shown"]["detail"].startswith("not shown on its own: ")
-    assert "published incident" in st["shown"]["detail"]
+    # API suggestions (2 Dec 2026): a quake inside Uttarakhand is on the map at once
+    assert st["shown"]["detail"] == "on the map as an API suggestion (earthquake)"
     assert "no usable place or time" not in st["shown"]["detail"]
     assert st["push"]["detail"] == "no push: only citizen-report alerts can push today"
     assert "GPS" not in st["place"]["detail"]

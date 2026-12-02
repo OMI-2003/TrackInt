@@ -10,9 +10,10 @@ from typing import Any
 import httpx
 from sqlalchemy import func, select
 
+from cheqworld.alerts.items import suggestion_item
 from cheqworld.alerts.service import active_published_incidents, displayable_feed_filter
 from cheqworld.config import Settings
-from cheqworld.config_files import AlertRules
+from cheqworld.config_files import AlertRules, load_taxonomy
 from cheqworld.core.geo import coarse_point, point_to_polyline_m
 from cheqworld.db import Conn, repo
 from cheqworld.db import tables as t
@@ -130,9 +131,11 @@ async def hazards_near_route(conn: Conn, settings: Settings, rules: AlertRules,
     dist_by_id = {r.id: float(r.distance_m) for r in await conn.execute(q)}
     for ev in await repo.load_events(conn,
                                      repo.events_select().where(e.c.id.in_(list(dist_by_id)))):
-        hazards.append({"kind": ev.source.type, "id": ev.id, "title": ev.text.cleaned[:200],
+        # The public pin's own title and categories (news: never the article's words).
+        pin = suggestion_item(ev, rules, load_taxonomy(settings.config_dir), None)
+        hazards.append({"kind": ev.source.type, "id": ev.id, "title": pin["title"],
                         "source": ev.source.name,
-                        "categories": [c.label for c in ev.categories],
+                        "categories": pin["categories"],
                         "point": ev.location.point, "is_mock": ev.is_mock,
                         "distance_from_route_m": round(dist_by_id[ev.id])})
 

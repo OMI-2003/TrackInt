@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import and_, select
 
 from cheqworld.alerts.i18n import pick
-from cheqworld.alerts.items import event_item, incident_item
+from cheqworld.alerts.items import incident_item, suggestion_item
 from cheqworld.alerts.service import active_published_incidents, displayable_feed_filter
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, SourceConfig, Taxonomy
@@ -135,14 +135,17 @@ async def alert_page(conn: Conn, settings: Settings, rules: AlertRules,
         lines.sort(key=lambda x: x["at"], reverse=True)
         return {**shown[0], "description": shown[0]["text"], "timeline": lines, **base}
 
-    # An official warning or satellite detection that may be shown.
+    # An API suggestion (2 Dec 2026): official warning, fire, earthquake or news.
     evs = await repo.load_events(conn, repo.events_select().where(
         t.events.c.id == alert_id, displayable_feed_filter(settings, rules)))
-    if evs and (rule := rules.auto_display_rule(evs[0].source.type)):
+    if evs:
         ev = evs[0]
-        item = event_item(ev, rule, rules, taxonomy, lang)
+        item = suggestion_item(ev, rules, taxonomy, lang)
         at = ev.timestamps.event_time or ev.timestamps.received_at
-        return {**item, "description": ev.text.cleaned, "district": ev.location.district,
+        # News: never the article's words (hard rule 3) - only the moderator's summary.
+        words = item["summary"] if item["source_kind"] == "news" else \
+            (item["summary"] or ev.text.cleaned)
+        return {**item, "description": words, "district": ev.location.district,
                 "timeline": [_line(at, item["label"])], **base}
     raise NotFound
 

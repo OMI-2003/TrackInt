@@ -1,7 +1,7 @@
 # Approved alert/display rules (decision 8). Changing this file changes what the public sees -
 # treat every change as requiring sign-off. Read once at start-up: restart the API and the
 # worker after editing (`cheqworld demo stop --keep-database`, `demo start`).
-version: "2026.12-r5"   # r5 (1 Dec 2026): confirmed alerts end; r2 (16 Nov 2026): district risk levels; r3 (17 Nov 2026): fast alerts; r4 (19 Nov 2026): Part A
+version: "2026.12-r6"   # r6 (2 Dec 2026): API suggestions; r5 (1 Dec 2026): confirmed alerts end; r2 (16 Nov 2026): district risk levels; r3 (17 Nov 2026): fast alerts; r4 (19 Nov 2026): Part A
 
 # Items from these source types may be DISPLAYED (not verified) without moderator review, only if:
 #   - the source id is listed in SOURCES_USE_PERMITTED (written confirmation of reuse terms),
@@ -207,6 +207,34 @@ basis_chips:
   called_officials: {en: "Checked with police or officials", hi: "पुलिस या अधिकारियों से पुष्टि"}
   official_warning: {en: "Matches an official warning", hi: "सरकारी चेतावनी से मेल"}
   several_reports: {en: "Several independent reports", hi: "कई अलग-अलग लोगों की सूचना"}
+
+# API suggestions (Omar 2 Dec 2026): every permitted API item inside Uttarakhand is shown at once
+# as an "API suggestion" (fires before a moderator checks them, earthquakes, official warnings,
+# and news only with ONE clear place - its own words never copied), until a moderator confirms
+# it (the incident replaces it), takes it down, or hide_after_hours pass. Official warnings stay
+# until their own expiry. News never above news_max_severity (nobody checked it). No push.
+api_suggestions:
+  hide_after_hours: 24
+  news_max_severity: moderate
+  labels:
+    official_warning:
+      en: "API suggestion: official warning from {source_name}. A warning, not confirmation of damage."
+      hi: "API सुझाव: {source_name} की सरकारी चेतावनी। यह चेतावनी है, नुकसान की पुष्टि नहीं।"
+    satellite_fire:
+      en: "API suggestion: satellite fire detection by {source_name}, not ground-confirmed and not checked by a moderator."
+      hi: "API सुझाव: {source_name} के उपग्रह से आग का पता चला; ज़मीन पर पुष्टि नहीं, मॉडरेटर ने जाँच नहीं की।"
+    earthquake:
+      en: "API suggestion: earthquake reported by {source_name}, not checked by a moderator."
+      hi: "API सुझाव: {source_name} द्वारा भूकंप की सूचना, मॉडरेटर ने जाँच नहीं की।"
+    news:
+      en: "API suggestion: mentioned in the news ({source_name}), not checked by a moderator."
+      hi: "API सुझाव: समाचार में ज़िक्र ({source_name}), मॉडरेटर ने जाँच नहीं की।"
+  unclear_time:
+    en: "Time not clear."
+    hi: "समय स्पष्ट नहीं।"
+  updated:
+    en: "Details updated by a moderator."
+    hi: "मॉडरेटर ने जानकारी बदली।"
 
 # Confirmed alerts end (Omar 1 Dec 2026): a live confirmed alert ends by itself (state
 # "expired", by system, no push) after this many hours without activity (a change by the

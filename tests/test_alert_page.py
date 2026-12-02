@@ -38,7 +38,8 @@ def page(s, alert_id, **params):
 
 def feed_ids(s, kind):
     with TestClient(create_app(s)) as client:
-        return [a["id"] for a in client.get("/v1/alerts").json()["alerts"] if a["kind"] == kind]
+        return [a["id"] for a in client.get("/v1/alerts").json()["alerts"]
+                if a["kind"] == kind or a.get("source_kind") == kind]
 
 
 def publish_incident(s, rid, *, verify=False, code=None):
@@ -141,10 +142,11 @@ def test_unpublished_incident_is_gone(ug):
 
 def test_official_and_satellite_pages(ug):
     ingest_items(ug, [official(), satellite(30.5, 79.4)])
-    for kind in ("official_warning", "satellite_detection"):
+    for kind in ("official_warning", "satellite_fire"):   # API suggestions (2 Dec 2026)
         [item_id] = feed_ids(ug, kind)
         body = page(ug, item_id).json()
-        assert body["kind"] == kind and body["source"]["name"]
+        assert (body["kind"], body["source_kind"]) == ("api_suggestion", kind)
+        assert body["source"]["name"]
         assert body["timeline"] and body["description"]
 
 
