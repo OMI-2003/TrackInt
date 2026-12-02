@@ -427,6 +427,25 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   red chip). Hints only, never verification; the public never sees them. Badges, "My points"
   for the reporter and leaderboards: later.
 
+## Journey planner (Omar 2 Dec 2026; branch until MVP-ready)
+
+- Routing is back in scope (25 Nov: "dropped for now"): Omar wants Google-Maps-style journey
+  planning from free parts only, taking disasters into account, in the demo.
+- Omar's principle: "my work should be to suggest the best possible way around; now it's their
+  wish to continue with their wish." Every journey returns a SUGGESTED route around known
+  road-blocking hazards AND the FASTEST direct road with every hazard on it.
+- Route-around: reports (moderator-confirmed AND UNVERIFIED) of road_blockage, landslide, flood,
+  cloudburst, dam_break, snow_avalanche (500 m + 1 km public rounding). Step-down: confirmed +
+  UNVERIFIED -> confirmed only -> "no known way around". Official district warnings, satellite
+  fires, earthquakes, news and other categories are only listed. Bridge damage (part of
+  infrastructure_outage with power cuts) is warn-only until split. All in config/routing.yaml.
+- Engine: Valhalla (free, Docker, `exclude_polygons`) next to OSRM; `VALHALLA_URL` empty = off
+  -> OSRM, hazards listed only. `/v1/routes` unchanged. Trips are not stored.
+- Hazards are the public map's items (rounded report places, public titles). An area holding the
+  start or end is not excluded (warning). Times: x1.3-1.8 hill districts, x1.0-1.2 plains, range.
+- Place search: our own OSM places + facilities, EN/HI/diacritics, small typos after the first 3
+  letters (no database add-on).
+
 ## Work queue housekeeping (Omar 2 Dec 2026; branch until MVP-ready)
 
 - Found 2 Dec: all 276 failed + 1 given-up jobs were feed checks (no internet while the Mac

@@ -42,6 +42,8 @@ Every login, failed login, lock and account change is in the audit log.
 | GET | `/v1/facilities/nearby?lat=&lon=&kinds=&radius_m=&limit=` | Nearby help (hospital, clinic, police, fire_station, shelter, pharmacy, assembly_point) |
 | GET | `/v1/geo/resolve?q=` | Place-name lookup in the gazetteer (returns all candidates; flags ambiguity) |
 | POST | `/v1/routes` | Route + known hazards near route (503 until OSRM is configured) |
+| GET | `/v1/places/search?q=&limit=` | Journey planner: villages, towns and facilities by English / Hindi / slightly misspelt name (offline, our OSM data) |
+| POST | `/v1/journeys` | Journey planner: SUGGESTED route around road-blocking reports + FASTEST direct road with every hazard (Valhalla; OSRM fallback lists hazards only) |
 
 ### `POST /v1/reports` form fields
 

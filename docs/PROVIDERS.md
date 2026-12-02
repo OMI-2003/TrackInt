@@ -160,3 +160,34 @@ Behaviour of `POST /v1/routes`:
 
 Routes never claim safety. They flag known hazards within `ROUTE_HAZARD_BUFFER_M` and show
 source freshness.
+
+## Valhalla (journey planner, 2 Dec 2026)
+
+Approved by Omar 2 Dec 2026 (journey planner, approach B). Free, open-source routing engine in
+Docker next to OSRM. Unlike OSRM it takes `exclude_polygons` per request, so a suggested route can
+go around a reported landslide. Image `ghcr.io/valhalla/valhalla-scripted`, pinned by version and
+digest in `docker-compose.yml`, profile `routing`, port `127.0.0.1:8002`. Input: the same
+`Local-Tools/map-data/uttarakhand.osm.pbf` as OSRM.
+
+Build the road data once (and again only when the OSM extract is refreshed):
+
+```bash
+mkdir -p ../Local-Tools/valhalla && cp ../Local-Tools/map-data/uttarakhand.osm.pbf ../Local-Tools/valhalla/
+docker compose --profile routing up -d valhalla     # first start builds valhalla_tiles.tar (minutes)
+docker logs -f cheqworld-valhalla                   # wait for the service to start
+curl -s http://127.0.0.1:8002/status                # answers when ready
+```
+
+Then raise the limit on avoid areas in `../Local-Tools/valhalla/valhalla.json`:
+`service_limits.max_exclude_polygons_length` = `max_exclude_perimeter_m` from
+`config/routing.yaml` (default 200000), and restart: `docker compose restart valhalla`.
+`.env`: `VALHALLA_URL=http://127.0.0.1:8002`. `cheqworld demo start/check/stop` handle it.
+
+Behaviour of `POST /v1/journeys` (rules in `config/routing.yaml`):
+- Hazards = the public map's items. Road-blocking categories from reports (confirmed and
+  UNVERIFIED) are areas to go around (500 m + 1 km for the public rounding); everything else,
+  and every official warning, satellite fire, earthquake and news item, is only listed.
+- Step-down: around confirmed + UNVERIFIED -> around confirmed only -> `no_way_around`. The
+  fastest direct road is always returned too. Areas holding the start or end are not excluded.
+- `VALHALLA_URL` empty or Valhalla down: OSRM routes with hazards listed (`engine: "osrm"`).
+- Times: engine time x 1.3-1.8 in hill districts, 1.0-1.2 elsewhere, shown as a range.

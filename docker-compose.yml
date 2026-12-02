@@ -40,6 +40,26 @@ services:
       - ../Local-Tools/osrm:/data:ro
     restart: "no"
 
+  # Valhalla routing for the journey planner (approved 2 Dec 2026): like OSRM, but each request can
+  # EXCLUDE areas, so a suggested route goes around a reported landslide. Road data is built once
+  # from Local-Tools/map-data/uttarakhand.osm.pbf into ../Local-Tools/valhalla (docs/PROVIDERS.md).
+  # Start: docker compose --profile routing up -d valhalla  ->  http://127.0.0.1:8002/status
+  valhalla:
+    image: ghcr.io/valhalla/valhalla-scripted:PIN-AFTER-APPROVAL
+    container_name: cheqworld-valhalla
+    profiles: ["routing"]
+    environment:
+      - use_tiles_ignore_pbf=True
+      - build_elevation=False
+      - build_admins=False
+      - build_time_zones=False
+      - serve_tiles=True
+    ports:
+      - "127.0.0.1:8002:8002"
+    volumes:
+      - ../Local-Tools/valhalla:/custom_files
+    restart: "no"
+
   # pgAdmin: a browser viewer for the database (approved 13 Nov 2026). Optional, runs only when
   # started:  docker compose --profile admin up -d pgadmin   ->  http://localhost:5050
   # Logs in to pgAdmin with PGADMIN_EMAIL / PGADMIN_PASSWORD from .env, then connects to

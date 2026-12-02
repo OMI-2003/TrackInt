@@ -430,6 +430,56 @@ When `ambiguous` is true, **let the user choose** (show the `district`).
 
 ---
 
+### 3.7b Journey planner: find a place – `GET /v1/places/search?q=…&limit=8` (2 Dec 2026)
+
+For the From / To boxes. `q` 2–60 characters; English, Hindi or a slightly misspelt name
+("josimath" finds Joshimath); villages, towns and facilities (hospital, police…). Offline, our
+own OpenStreetMap data. Ask after the user stops typing (~300 ms), from 2 letters.
+
+```json
+{"query": "joshimath", "attribution": "Place names © OpenStreetMap contributors (ODbL).",
+ "results": [{"id": "place:3f1…", "name": "Joshīmath", "name_hi": "जोशीमठ", "kind": "town",
+              "district": "Chamoli", "point": {"lat": 30.555, "lon": 79.565},
+              "source": "OpenStreetMap"}]}
+```
+
+### 3.7c Journey planner: plan – `POST /v1/journeys` (2 Dec 2026)
+
+Owner's rule: **suggest the best way around; the traveller decides.** Show every route returned.
+
+```json
+{"origin": {"place_id": "place:3f1…"}, "destination": {"lat": 30.11, "lon": 78.27}, "lang": "en"}
+```
+```json
+{"notice": "Routes from OpenStreetMap data. … No alert does not mean a road is passable …",
+ "status": "ok", "engine": "valhalla", "warnings": [], "district_warnings": [],
+ "sources": ["…"],
+ "routes": [
+  {"kind": "suggested", "name": "Suggested: around known hazards", "distance_m": 52000.0,
+   "duration_engine_s": 4800, "time_estimate": {"min_s": 6240, "max_s": 8640},
+   "geometry": {"type": "LineString", "coordinates": [[78.03, 30.32], "…"]},
+   "hazards_avoided": [{"title": "Landslide near Tapovan", "kind": "moderated_incident",
+                        "confirmed": true, "avoid_radius_m": 1500, "point": {"…": "…"},
+                        "distance_from_start_m": 18200, "…": "…"}],
+   "hazards_on_route": [],
+   "why": "Goes around Landslide near Tapovan (CONFIRMED); about 26 min longer than the direct road."},
+  {"kind": "fastest", "name": "Fastest: direct", "…": "…",
+   "hazards_on_route": [{"title": "Landslide near Tapovan", "…": "…"}],
+   "why": "Passes Landslide near Tapovan (CONFIRMED). Your choice: check official advice before you go."}
+ ]}
+```
+
+- `kind`: `suggested` (goes around road-blocking reports, thick line), `fastest` (direct road,
+  dashed), `other`. With nothing to go around there is one `suggested` route.
+- `status: "no_way_around"`: only the `fastest` route and a `message` ("No known way around …").
+  Show the message prominently.
+- Hazard labels: `kind` moderated_incident = CONFIRMED, unverified_report = UNVERIFIED,
+  api_suggestion + `source_kind` official_warning / satellite_fire / earthquake / news.
+- `district_warnings`: official warnings for districts the route crosses (no point on the map).
+- `time_estimate` is a range; never show one exact time. Always show `notice` and `warnings`.
+- `422`: no road route / a point far outside the map / unknown `place_id`. `503`: no engine.
+- Never call a route "safe" or "clear".
+
 ## 4. Moderator console (login required)
 
 ### 4.1 Log in, stay logged in, log out

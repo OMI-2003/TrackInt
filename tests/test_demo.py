@@ -441,3 +441,66 @@ def test_queue_line_still_flags_a_stuck_queue():
     stats = {"counts": {"queued": 4}, "oldest_ready_age_s": 900}
     c = demo.queue_check(stats, {"feed_checks": 0, "reports_and_push": 0})
     assert c.status == demo.FAIL and "oldest 15 min" in c.detail
+
+
+# ------------------------------------------- Valhalla route-around (journey planner, 2 Dec 2026)
+
+class _Answer:
+    def __init__(self, code):
+        self.status_code = code
+
+
+def valhalla_settings(settings, tmp_path, url="http://127.0.0.1:8002", built=True):
+    tools = tmp_path / "tools"
+    (tools / "valhalla").mkdir(parents=True)
+    if built:
+        (tools / "valhalla" / "valhalla_tiles.tar").write_bytes(b"x")
+    return settings.model_copy(update={"valhalla_url": url, "local_tools_dir": tools})
+
+
+def test_valhalla_line_when_switched_off(settings, tmp_path):
+    c = demo.valhalla_check(valhalla_settings(settings, tmp_path, url=""))
+    assert c.status == demo.INFO and "VALHALLA_URL" in c.detail
+
+
+def test_valhalla_line_when_data_is_missing(settings, tmp_path):
+    c = demo.valhalla_check(valhalla_settings(settings, tmp_path, built=False))
+    assert c.status == demo.WARN and "Local-Tools/valhalla" in c.detail
+
+
+def test_valhalla_line_when_not_answering_or_ready(settings, tmp_path, monkeypatch):
+    s = valhalla_settings(settings, tmp_path)
+    monkeypatch.setattr(demo, "_get", lambda url, timeout=5: None)
+    assert demo.valhalla_check(s).status == demo.FAIL
+    seen = []
+    monkeypatch.setattr(demo, "_get", lambda url, timeout=5: seen.append(url) or _Answer(200))
+    c = demo.valhalla_check(s)
+    assert c.status == demo.OK and seen == ["http://127.0.0.1:8002/status"]
+    assert c.name == "Route-around (Valhalla)"
+
+
+def test_check_lists_the_valhalla_line(settings, monkeypatch):
+    monkeypatch.setattr(demo, "docker_running", lambda: True)
+    monkeypatch.setattr(demo, "_get", lambda url, timeout=5: None)
+    monkeypatch.setattr(demo, "find_processes", lambda match: [])
+    names = [c.name for c in demo.run_checks(settings)]
+    assert names.index("Map routing (OSRM)") + 1 == names.index("Route-around (Valhalla)")
+
+
+def test_compose_runs_valhalla_only_on_this_mac():
+    import yaml
+    compose = yaml.safe_load((PROJECT_ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
+    v = compose["services"]["valhalla"]
+    assert v["profiles"] == ["routing"] and v["container_name"] == "cheqworld-valhalla"
+    assert all(str(p).startswith("127.0.0.1:") for p in v["ports"])
+    assert "@sha256:" in v["image"]                                   # pinned like OSRM
+
+
+def test_stop_also_stops_valhalla(settings, monkeypatch):
+    ran = []
+    monkeypatch.setattr(demo, "find_processes", lambda match: [])
+    monkeypatch.setattr(demo, "docker_running", lambda: True)
+    monkeypatch.setattr(demo, "_run", lambda cmd, **kw: ran.append(cmd) or
+                        subprocess.CompletedProcess(cmd, 0, "", ""))
+    demo.stop(settings)
+    assert any("valhalla" in cmd for cmd in ran)

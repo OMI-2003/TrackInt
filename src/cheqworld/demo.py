@@ -32,6 +32,7 @@ API_HOST, API_PORT = "127.0.0.1", 8000
 API_URL = f"http://{API_HOST}:{API_PORT}"
 
 POSTGRES, OSRM = "cheqworld-postgres", "cheqworld-osrm"
+VALHALLA = "cheqworld-valhalla"
 # Dehradun -> Rishikesh: a short route that must exist in the Uttarakhand routing data.
 OSRM_PROBE = "/route/v1/driving/78.0322,30.3165;78.2676,30.0869?overview=false"
 
@@ -84,6 +85,28 @@ def container_state(name: str) -> str:
 
 def osrm_data_present(settings: Settings) -> bool:
     return any((settings.local_tools_dir / "osrm").glob("uttarakhand.osrm*"))
+
+
+def valhalla_data_present(settings: Settings) -> bool:
+    """Valhalla's road data, built once from the Uttarakhand map file (docs/PROVIDERS.md)."""
+    folder = settings.local_tools_dir / "valhalla"
+    return (folder / "valhalla_tiles.tar").exists() or (folder / "valhalla_tiles").is_dir()
+
+
+def valhalla_check(settings: Settings) -> Check:
+    """Journey planner (2 Dec 2026): Valhalla lets suggested routes go around hazards. Without
+    it journeys still work through OSRM, but only list the hazards on the way."""
+    name = "Route-around (Valhalla)"
+    if not settings.valhalla_url:
+        return Check(INFO, name, "switched off (VALHALLA_URL empty): journeys use OSRM and only "
+                                 "show hazards on the way")
+    if not valhalla_data_present(settings):
+        return Check(WARN, name, "road data missing in Local-Tools/valhalla (docs/PROVIDERS.md); "
+                                 "journeys use OSRM")
+    r = _get(settings.valhalla_url.rstrip("/") + "/status")
+    if r is not None and r.status_code == 200:
+        return Check(OK, name, "answers: suggested routes can go around reported road blocks")
+    return Check(FAIL, name, "no answer: `cheqworld demo start` (journeys fall back to OSRM)")
 
 
 def port_in_use(host: str = API_HOST, port: int = API_PORT) -> bool:
@@ -208,6 +231,17 @@ def start(settings: Settings) -> None:
         if not _wait(lambda: (r := _get(probe)) is not None and r.status_code == 200, 60, 2):
             raise DemoError("Map routing did not answer within 60 seconds.")
         _say("    ready")
+    if settings.valhalla_url and valhalla_data_present(settings):
+        if container_state(VALHALLA) != "running":
+            if _run(["docker", "compose", "--profile", "routing", "up", "-d", "valhalla"]) \
+                    .returncode != 0:
+                raise DemoError("Could not start the route-around container (valhalla).")
+        probe = settings.valhalla_url.rstrip("/") + "/status"
+        if not _wait(lambda: (r := _get(probe)) is not None and r.status_code == 200, 120, 2):
+            raise DemoError("Route-around (Valhalla) did not answer within 120 seconds.")
+        _say("    route-around (Valhalla): ready")
+    elif settings.valhalla_url:
+        _say("    route-around (Valhalla): skipped, road data missing in Local-Tools/valhalla")
 
     logs = run_dir(settings)
     _say("3/5 API ...")
@@ -290,7 +324,8 @@ def stop(settings: Settings, keep_database: bool = False) -> None:
     if not docker_running():
         _say("Docker is not running: nothing more to stop")
         return
-    res = _run(["docker", "compose", "--profile", "routing", "stop", "osrm", "postgres"])
+    res = _run(["docker", "compose", "--profile", "routing", "stop", "osrm", "valhalla",
+                "postgres"])
     _say("Database and map routing: stopped" if res.returncode == 0
          else "Database and map routing: could not be stopped (see `docker compose ps`)")
 
@@ -556,6 +591,7 @@ def run_checks(settings: Settings) -> list[Check]:
         checks.append(Check(OK, "Map routing (OSRM)", "answers (Dehradun -> Rishikesh)")
                       if r is not None and r.status_code == 200
                       else Check(FAIL, "Map routing (OSRM)", "no answer: `cheqworld demo start`"))
+    checks.append(valhalla_check(settings))
 
     r = _get(f"{API_URL}/health/ready")
     if r is not None and r.status_code == 200:
