@@ -1,0 +1,88 @@
+# Journey planner rules (Omar, 2 Dec 2026): "suggest the best possible way around; then it's
+# their wish". The suggested route goes around hazards of these categories (confirmed AND
+# UNVERIFIED reports; step-down: confirmed only, then "no known way around"); the fastest route
+# is always shown too. Everything else - and every official district warning, satellite fire,
+# earthquake and news item - is only shown along the route, never routed around.
+# Restart the API after editing.
+version: "j1"
+
+# category id (config/taxonomy.yaml) -> metres to keep away from the hazard's public point.
+# Bridge damage is part of infrastructure_outage (also power cuts), so it is warn-only for now.
+route_around:
+  road_blockage: 500
+  landslide: 500
+  flood: 500
+  cloudburst: 500
+  dam_break: 500
+  snow_avalanche: 500
+
+# Report points are public only to about 1 km: add this so the area still covers the spot.
+rounding_margin_m: 1000
+
+# Valhalla limits the total border length of avoid areas (its own config must allow this).
+max_exclude_perimeter_m: 200000
+
+# Travel time = engine time x factor (min, max), weighted by the share of the route in hill
+# districts. Engines guess speed from road type; hill roads are much slower in real life.
+hill_districts: [Almora, Bageshwar, Chamoli, Champawat, Dehradun, Nainital, Pauri Garhwal,
+                 Pithoragarh, Rudraprayag, Tehri Garhwal, Uttarkashi]
+time_factor_hill: [1.3, 1.8]
+time_factor_plains: [1.0, 1.2]
+
+texts:
+  notice:
+    en: >-
+      Routes from OpenStreetMap data. Hazards come only from reports, moderator-confirmed alerts
+      and permitted official and satellite sources currently in the system. No alert does not
+      mean a road is passable or that it is safe to travel. Times are estimates: hill roads are
+      often slower. Check official advice before travelling. In an emergency call 112.
+    hi: >-
+      रास्ते OpenStreetMap के आँकड़ों से। ख़तरे सिर्फ़ रिपोर्टों, मॉडरेटर द्वारा पुष्टि किए गए अलर्ट और
+      अनुमत सरकारी व उपग्रह स्रोतों से हैं जो अभी सिस्टम में हैं। कोई अलर्ट न होने का मतलब यह नहीं कि सड़क
+      खुली है या यात्रा सुरक्षित है। समय अनुमान है: पहाड़ी सड़कों पर अक्सर ज़्यादा समय लगता है। यात्रा से
+      पहले सरकारी सलाह देखें। आपात स्थिति में 112 पर कॉल करें।
+  suggested:
+    en: "Suggested: around known hazards"
+    hi: "सुझाया गया: ज्ञात ख़तरों से बचकर"
+  fastest:
+    en: "Fastest: direct"
+    hi: "सबसे तेज़: सीधा रास्ता"
+  other:
+    en: "Another route"
+    hi: "दूसरा रास्ता"
+  why_avoids:
+    en: "Goes around {hazards}; about {minutes} min longer than the direct road."
+    hi: "{hazards} से बचकर जाता है; सीधे रास्ते से लगभग {minutes} मिनट ज़्यादा।"
+  why_clear:
+    en: "No known hazards on this road right now."
+    hi: "इस सड़क पर अभी कोई ज्ञात ख़तरा नहीं।"
+  why_passes:
+    en: "Passes {hazards}. Your choice: check official advice before you go."
+    hi: "{hazards} से होकर जाता है। फ़ैसला आपका: जाने से पहले सरकारी सलाह देखें।"
+  unverified_not_avoided:
+    en: "Could not go around unverified reports: {hazards}. They are shown on the route."
+    hi: "असत्यापित रिपोर्टों से बचकर रास्ता नहीं मिला: {hazards}। ये रास्ते पर दिखाई गई हैं।"
+  no_way_around:
+    en: "No known way around. {hazards}. Wait, turn back or check official advice."
+    hi: "बचकर जाने का कोई ज्ञात रास्ता नहीं। {hazards}। रुकें, लौटें या सरकारी सलाह देखें।"
+  start_inside:
+    en: "Your start is inside an area with a reported hazard: {hazards}. Check official advice before you set off."
+    hi: "आपकी शुरुआत की जगह रिपोर्ट किए गए ख़तरे वाले इलाक़े में है: {hazards}। निकलने से पहले सरकारी सलाह देखें।"
+  end_inside:
+    en: "Your destination is inside an area with a reported hazard: {hazards}. Check official advice before you set off."
+    hi: "आपकी मंज़िल रिपोर्ट किए गए ख़तरे वाले इलाक़े में है: {hazards}। निकलने से पहले सरकारी सलाह देखें।"
+  too_many_areas:
+    en: "Too many hazard areas to go around at once; the farthest ones are only shown: {hazards}."
+    hi: "एक साथ बहुत सारे ख़तरे वाले इलाक़े हैं; सबसे दूर वाले सिर्फ़ दिखाए गए हैं: {hazards}।"
+  fallback:
+    en: "Going around hazards is not available right now; routes show the hazards on the way only."
+    hi: "अभी ख़तरों से बचकर रास्ता उपलब्ध नहीं; रास्तों पर सिर्फ़ ख़तरे दिखाए गए हैं।"
+  district_warning:
+    en: "Official warning for {district}: {title}"
+    hi: "{district} के लिए सरकारी चेतावनी: {title}"
+  labels_confirmed:
+    en: "CONFIRMED"
+    hi: "पुष्टि हुई"
+  labels_unverified:
+    en: "UNVERIFIED"
+    hi: "असत्यापित"

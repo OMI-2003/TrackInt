@@ -184,6 +184,42 @@ def load_alert_rules(config_dir: Path) -> AlertRules:
     )
 
 
+@dataclass(frozen=True)
+class RoutingRules:
+    """config/routing.yaml: what makes a suggested route go around, travel-time factors and the
+    journey texts (EN/HI). Journey planner, 2 Dec 2026."""
+    version: str
+    route_around: dict[str, int]
+    rounding_margin_m: int
+    max_exclude_perimeter_m: int
+    hill_districts: frozenset[str]
+    time_factor_hill: tuple[float, float]
+    time_factor_plains: tuple[float, float]
+    texts: dict[str, dict[str, str]]
+
+    def text(self, key: str, lang: str, **values: str) -> str:
+        pair = self.texts[key]
+        return pair.get(lang, pair["en"]).format(**values)
+
+
+@lru_cache(maxsize=8)
+def load_routing_rules(config_dir: Path) -> RoutingRules:
+    """Cached: read once per process (restart the API after editing the file)."""
+    data = load_yaml(config_dir / "routing.yaml")
+    texts = {k: {lang: " ".join(str(v).split()) for lang, v in pair.items()}
+             for k, pair in data["texts"].items()}
+    return RoutingRules(
+        version=str(data["version"]),
+        route_around={str(k): int(v) for k, v in data["route_around"].items()},
+        rounding_margin_m=int(data["rounding_margin_m"]),
+        max_exclude_perimeter_m=int(data["max_exclude_perimeter_m"]),
+        hill_districts=frozenset(data["hill_districts"]),
+        time_factor_hill=tuple(float(x) for x in data["time_factor_hill"]),
+        time_factor_plains=tuple(float(x) for x in data["time_factor_plains"]),
+        texts=texts,
+    )
+
+
 def load_model_register(config_dir: Path) -> list[dict[str, Any]]:
     return load_yaml(config_dir / "model_register.yaml").get("models", [])
 
