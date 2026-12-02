@@ -145,3 +145,56 @@ def test_gate_never_rewrites_moderator_categories(fa):
     mine = next(r for r in rows if r["id"] == g["id"])
     assert (mine["categories"], mine["hazard"]) == (["heavy_rain"], "heavy_rain")
     assert mine["pushed"] is False                 # the moderator ruled flood out: no push
+
+
+# ------------------------------------------------ review fixes (2 Dec 2026)
+def test_public_items_always_lead_with_the_most_serious(fa):
+    """Review I1: incidents from before (or made through the generic API) may store an
+    unordered list; the public item still leads with the most serious, without 'other'."""
+    s = _ug(fa)
+    inc = published_incident(s, "Road blocked by a slide", EventTiming.LIVE, 30.7)
+    _sql(s, "UPDATE incidents SET categories = ARRAY['road_blockage','other','landslide'] "
+            "WHERE id = :i", i=inc)
+    [item] = _feed(s)
+    assert item["categories"] == ["landslide", "road_blockage"]
+    assert item["topic"]["id"] == "land"
+
+
+def test_generic_decision_stores_an_ordered_list(fa):
+    from apiutil import MOD
+    s = _ug(fa).model_copy(update={"unverified_display_enabled": False})
+    report(s, "Landslide near the village, road blocked")
+
+    async def task_id(conn):
+        return (await conn.execute(select(t.review_tasks.c.id))).scalar_one()
+    tid = asyncio.run(run(s, task_id))
+    with TestClient(create_app(s)) as client:
+        res = client.post(f"/v1/review/tasks/{tid}/decision", headers=MOD, json={
+            "decision": "create_incident", "notes": "ok",
+            "confirmed_categories": ["road_blockage", "other", "landslide"]})
+    assert res.status_code == 200, res.text
+
+    async def cats(conn):
+        return (await conn.execute(select(t.incidents.c.categories))).scalar_one()
+    assert asyncio.run(run(s, cats)) == ["landslide", "road_blockage"]
+
+
+def test_a_report_read_just_before_the_moderator_saved_cannot_overwrite(fa, monkeypatch):
+    """Review I2: a worker that read the group just before the moderator's "Change category"
+    must not write its stale list over the moderator's choice."""
+    from cheqworld.fast_alerts import groups
+    s = _ug(fa)
+    report(s, "Road blocked near the village, long jam", ip="10.0.0.1")
+    [g] = alerts(s)
+    stale = dict(g)                                   # what the worker read (flag still false)
+    _sql(s, "UPDATE fast_alerts SET categories = ARRAY['infrastructure_outage'], "
+            "hazard = 'infrastructure_outage', categories_by_moderator = true WHERE id = :g",
+         g=g["id"])
+
+    async def stale_partner(conn, event):
+        return stale
+    monkeypatch.setattr(groups, "_partner_group", stale_partner)
+    report(s, "Landslide near the village, road blocked", lat=30.501, ip="10.0.0.2")
+    [g2] = alerts(s)
+    assert (g2["categories"], g2["hazard"]) == (["infrastructure_outage"], "infrastructure_outage")
+    assert g2["last_report_at"] > g["last_report_at"]  # the report still joined the group

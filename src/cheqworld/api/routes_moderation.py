@@ -266,7 +266,7 @@ class DecisionIn(BaseModel):
 
 
 @router.post("/review/tasks/{task_id}/decision", summary="Record a moderator decision")
-async def decide(task_id: str, body: DecisionIn, engine: DB, rules: Rules,
+async def decide(task_id: str, body: DecisionIn, engine: DB, rules: Rules, taxonomy: TaxonomyDep,
                  actor: Actor = ModeratorActor):
     location = None
     if body.location_lat is not None and body.location_lon is not None:
@@ -277,7 +277,9 @@ async def decide(task_id: str, body: DecisionIn, engine: DB, rules: Rules,
                 conn, rules, task_id, actor, decision=body.decision, notes=body.notes,
                 incident_id=body.incident_id, stance=body.stance, title=body.title,
                 timing_override=body.timing_override,
-                confirmed_categories=body.confirmed_categories, location_override=location,
+                confirmed_categories=checked_categories(rules, taxonomy,
+                                                        body.confirmed_categories),
+                location_override=location,
                 apply_to_related=body.apply_to_related, severity=body.severity,
                 summary=body.summary, reject_reason=body.reject_reason)
     except (service.NotFound, service.Conflict) as exc:

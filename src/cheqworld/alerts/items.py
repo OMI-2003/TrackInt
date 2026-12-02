@@ -7,6 +7,7 @@ Every builder keeps the keys the feed had before Part A, and adds `severity`, `r
 
 from typing import Any
 
+from cheqworld.alerts.categories import order_categories
 from cheqworld.alerts.i18n import pick
 from cheqworld.alerts.risk_score import risk
 from cheqworld.alerts.severity import (
@@ -50,7 +51,9 @@ def incident_item(inc, rules: AlertRules, taxonomy: Taxonomy, lang: str | None) 
         "title": inc.title,
         "state": inc.state,
         "timing": inc.timing,
-        "categories": inc.categories,
+        # Always the most serious first, 'other' only alone (review 2 Dec 2026): incidents
+        # from before 1 Dec, or made through the generic API, may store another order.
+        "categories": order_categories(rules, taxonomy, inc.categories),
         # About 1 km: an incident starts at its first report's exact GPS point (audit 30 Nov).
         "location": coarse_point(inc.location),
         "place_name": inc.place_name,
@@ -84,7 +87,7 @@ def event_item(ev, rule: dict, rules: AlertRules, taxonomy: Taxonomy,
         "title": ev.text.cleaned[:200],
         "state": "not_verified",
         "timing": ev.timing.classification,
-        "categories": categories,
+        "categories": order_categories(rules, taxonomy, categories),
         "location": ev.location.point,
         "area_description": ev.location.area_description,
         "source": {"name": ev.source.name, "attribution": ev.source.attribution,

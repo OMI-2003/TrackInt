@@ -160,9 +160,14 @@ async def track(conn: Conn, settings: Settings, rules: AlertRules, taxonomy: Tax
             before = group_categories(group)
             cats = capped(rules, taxonomy, before + labels)
             if cats != before:
-                values.update(categories=cats, hazard=cats[0])
+                follow = {"categories": cats, "hazard": cats[0]}
                 if cats != [taxonomy.fallback]:
-                    values["topic"] = taxonomy.topic_of(cats[0])
+                    follow["topic"] = taxonomy.topic_of(cats[0])
+                # Only while no moderator has set them meanwhile (review 2 Dec 2026: the group
+                # was read without a lock; a "Change category" saved since must win).
+                await conn.execute(update(fa).where(fa.c.id == group["id"],
+                                                    fa.c.categories_by_moderator.is_(False))
+                                   .values(**follow))
         if LEVELS.index(severity) > LEVELS.index(group["severity"] or "low"):
             values["severity"] = severity
         if not group["public_text"] and (words := public_words(event)):

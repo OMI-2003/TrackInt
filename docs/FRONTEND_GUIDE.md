@@ -624,12 +624,14 @@ CONFIRMED push if one went out. `basis`: `saw_myself`, `called_officials`, `offi
 `POST /v1/incidents/{id}/details` `{"severity"?, "summary"?, "categories"?}`.
 
 **Categories for moderators (1 Dec 2026, the moderator page uses this):** every card of
-`/v1/review/tasks`, `/v1/review/unverified` (also each report in `reports[]`), `/v1/review/now`
-and `/v1/review/live` carries `categories` (ordered, the leading one first) and
-`model_pick` `{label, score, sure, ticked}` or null: the AI model's own first pick for the
+`/v1/review/tasks`, `/v1/review/unverified`, `/v1/review/now` and `/v1/review/live` carries
+`categories` (ordered, the leading one first); task and group cards (and each report in a
+group's `reports[]`) also carry `model_pick` `{label, score, sure, ticked}` or null: the AI
+model's own first pick for the
 report, kept at intake before anyone decides (`sure` = at least 90%; `ticked` = among the
 suggested categories). Groups also have `categories_by_moderator`. `categories` in a confirm
-(group or task) = what the moderator ticked: 1-4 ids from `GET /v1/categories`, otherwise
+(group or task), and `confirmed_categories` in `POST /v1/review/tasks/{id}/decision`, = what the
+moderator ticked: 1-4 ids from `GET /v1/categories`, otherwise
 `422` ("Choose at least one category", "At most 4 categories", "Unknown category 'x'"); they
 are stored for the incident (also one made earlier from a report) and for every report.
 `POST /v1/review/unverified/{id}/categories` `{"categories": [...]}` corrects an UNVERIFIED

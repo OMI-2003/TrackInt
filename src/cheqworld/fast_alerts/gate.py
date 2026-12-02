@@ -135,12 +135,16 @@ async def consider(conn: Conn, settings: Settings, rules: AlertRules,
                  ).scalar_one() or loc.district
         values = {"pushed": True, "trigger_rule": rule, "radius_m": radius,
                   "pushed_hazard": hazard, "last_report_at": now}
-        if not own.categories_by_moderator:
-            # The pushed hazard joins the list; the most serious still leads (1 Dec 2026).
-            cats = capped(rules, taxonomy_of(settings), group_categories(own._mapping)
-                          + [hazard])
-            values.update(categories=cats, hazard=cats[0])
         await conn.execute(update(fa).where(fa.c.id == alert_id).values(**values))
+        if not own.categories_by_moderator:
+            # The pushed hazard joins the list; the most serious still leads (1 Dec 2026) -
+            # only while no moderator has set them meanwhile (review 2 Dec 2026).
+            taxonomy = taxonomy_of(settings)
+            cats = capped(rules, taxonomy, group_categories(own._mapping) + [hazard])
+            await conn.execute(update(fa).where(fa.c.id == alert_id,
+                                                fa.c.categories_by_moderator.is_(False))
+                               .values(categories=cats, hazard=cats[0],
+                                       topic=taxonomy.topic_of(cats[0])))
         await _attach(conn, alert_id, event_ids)
         await _mark_urgent(conn, list((await conn.execute(
             select(fe.c.event_id).where(fe.c.fast_alert_id == alert_id))).scalars()))
