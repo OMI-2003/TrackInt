@@ -163,6 +163,19 @@ async def resolve_place(engine: DB, settings: SettingsDep,
     }
 
 
+@router.get("/places/search", summary="Find a place or facility by name (journey planner)")
+async def place_search(engine: DB, settings: SettingsDep,
+                       q: str = Query(..., min_length=2, max_length=60),
+                       limit: int = Query(8, ge=1, le=20)):
+    """Villages, towns and facilities in and around Uttarakhand by English, Hindi or a slightly
+    misspelt name, from our own OpenStreetMap data (no outside service)."""
+    from cheqworld.journeys.places import ATTRIBUTION, search_places
+
+    async with engine.connect() as conn:
+        results = await search_places(conn, q, limit=limit, mock_mode=settings.mock_mode)
+    return {"query": q, "results": results, "attribution": ATTRIBUTION}
+
+
 class RouteIn(BaseModel):
     origin_lat: float = Field(..., ge=-90, le=90)
     origin_lon: float = Field(..., ge=-180, le=180)
