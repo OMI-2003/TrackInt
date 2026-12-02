@@ -142,3 +142,13 @@ def test_valhalla_vertex_limit_keeps_the_areas_nearest_the_route():
 
 def test_vertex_limit_is_in_config():
     assert ROUTING.max_exclude_vertices == 100
+
+
+def test_feed_items_with_a_geopoint_location_work():
+    """Live check 2 Dec 2026: API suggestion items carry a GeoPoint object, not a dict."""
+    from cheqworld.schemas.common import GeoPoint
+
+    it = item("api_suggestion", ["fire"], source_kind="satellite_fire")
+    it["location"] = GeoPoint.from_latlon(30.2, 78.15)
+    h = hz.hazard_from_item(it, ROUTING)
+    assert (h.lat, h.lon) == (30.2, 78.15)

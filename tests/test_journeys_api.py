@@ -8,6 +8,7 @@ import asyncio
 import pytest
 from apiutil import run_db as run
 from fastapi.testclient import TestClient
+from test_api_suggestions import sg  # noqa: F401  (fixture: map shows API suggestions)
 
 from cheqworld.config import Settings
 from cheqworld.config_files import load_routing_rules
@@ -51,7 +52,8 @@ class Fake:
     """Fake engines: `with_exclusions(n_rings)` decides what Valhalla answers."""
 
     def __init__(self, monkeypatch, items=(), *, with_exclusions=None, valhalla_up=True,
-                 osrm_up=True, districts=(("Tehri Garhwal", 1.0),), direct_extra=()):
+                 osrm_up=True, districts=(("Tehri Garhwal", 1.0),), direct_extra=(),
+                 real_hazards=False):
         self.calls = []
         self.items = list(items)
 
@@ -83,7 +85,8 @@ class Fake:
 
         monkeypatch.setattr(service, "valhalla_routes", valhalla)
         monkeypatch.setattr(service, "osrm_routes", osrm)
-        monkeypatch.setattr(service, "known_hazards", hazards)
+        if not real_hazards:
+            monkeypatch.setattr(service, "known_hazards", hazards)
         monkeypatch.setattr(service, "route_districts", districts_of)
 
 
@@ -307,3 +310,18 @@ def test_hazards_far_from_the_route_are_not_measured(s, monkeypatch):
                         lambda *a: calls.append(1) or real(*a))
     assert plan(s).status_code == 200
     assert len(calls) < 20
+
+
+def test_real_map_items_go_through_the_planner(sg, monkeypatch):  # noqa: F811
+    """Live check 2 Dec 2026 found a 500: a real API suggestion carries a GeoPoint. Here the
+    hazards come from the real public map (a satellite fire ingested like the connector)."""
+    from test_feed_part_a import ingest_items
+    from test_risk import firms_fire
+
+    ingest_items(sg, [firms_fire(30.2, 78.15)])
+    Fake(monkeypatch, real_hazards=True)
+    s = sg.model_copy(update={"valhalla_url": "http://valhalla.test"})
+    res = plan(s)
+    assert res.status_code == 200, res.text
+    on = res.json()["routes"][0]["hazards_on_route"]
+    assert [h["source_kind"] for h in on] == ["satellite_fire"]

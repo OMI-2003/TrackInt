@@ -66,8 +66,11 @@ def hazard_from_item(item: dict[str, Any], routing: RoutingRules) -> Hazard | No
     """One public map item -> a Hazard; None for past events (never routed or shown)."""
     if str(item.get("timing") or "") == "POST":
         return None
-    point = item.get("location")
-    lon, lat = point["coordinates"] if point else (None, None)
+    point = item.get("location")   # GeoJSON dict (reports) or GeoPoint (API suggestions)
+    if point is None:
+        lon, lat = None, None
+    else:
+        lon, lat = point["coordinates"] if isinstance(point, dict) else point.coordinates
     kind = str(item["kind"])
     cats = list(item.get("categories") or [])
     from_report = kind in REPORT_KINDS
