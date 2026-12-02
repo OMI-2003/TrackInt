@@ -7,7 +7,8 @@ unlike the DOC 2.0 search API we used first (it kept answering HTTP 429).
 
 Each poll reads the index files (lastupdate*.txt), then every GKG file of the last hour that has
 not been read before (remembered in `http_cache` once its items are stored), so a missed poll is
-filled in. The latest file is checked against the MD5 in the index.
+filled in. The latest file is checked against the MD5 in the index. A download whose connection
+GDELT drops is tried once more after 3 s (2 Dec 2026).
 
 Items are typed as `publisher`, always require moderator review, and keep the original publisher
 URL/domain. GDELT matches an article if Uttarakhand appears anywhere in it, so only articles
@@ -15,6 +16,7 @@ whose HEADLINE names an Uttarakhand place and a hazard from the taxonomy are kep
 (`is_relevant`); the rest are dropped before storage.
 """
 
+import asyncio
 import csv
 import hashlib
 import html
@@ -46,6 +48,10 @@ INDEX_FILES = {"english": "lastupdate.txt", "translation": "lastupdate-translati
 ATTRIBUTION = "Discovered via The GDELT Project. Original publisher: {domain}"
 SLOT = timedelta(minutes=15)
 CATCH_UP_SLOTS = 4             # the latest file + the 3 before it = the last hour per stream
+# GDELT's server often drops a connection while a file is read (2 Dec 2026: ~1 in 3 polls).
+# Such a download is tried once more after a short wait; no retry without internet.
+RETRY_WAIT_S = 3.0
+RETRYABLE = (httpx.ReadError, httpx.ReadTimeout, httpx.RemoteProtocolError)
 MAX_ZIP_BYTES = 40_000_000     # real files are 2-6 MB; refuse anything absurd
 UTTARAKHAND_ADM1 = "IN39"      # GDELT/FIPS code (GDELT still calls it "Uttaranchal")
 
@@ -201,6 +207,15 @@ def unzip_gkg(data: bytes, file: GkgFile) -> str:
         raise ConnectorError(f"GDELT file is not a valid single-file zip: {file.url}") from exc
 
 
+async def _get(client: httpx.AsyncClient, url: str) -> httpx.Response:
+    """GET `url`; if GDELT drops the connection, wait RETRY_WAIT_S and try once more."""
+    try:
+        return await client.get(url)
+    except RETRYABLE:
+        await asyncio.sleep(RETRY_WAIT_S)
+        return await client.get(url)
+
+
 class GdeltConnector(Connector):
     source_id = "gdelt"
     uses_fetch_state = True
@@ -210,12 +225,12 @@ class GdeltConnector(Connector):
         taxonomy = load_taxonomy(settings.config_dir)
         kept: list[RawItem] = []
         for stream, index_name in INDEX_FILES.items():
-            resp = await client.get(BASE_URL + index_name)
+            resp = await _get(client, BASE_URL + index_name)
             resp.raise_for_status()
             for file in recent_files(parse_index(resp.text)):
                 if state and await state.has_fetched(file.url):
                     continue
-                r = await client.get(file.url)
+                r = await _get(client, file.url)
                 if r.status_code == 404:
                     # Older slot: GDELT skipped it. Newest file: the index sometimes lists it a
                     # little before it is uploaded. Either way read the other files now; a file

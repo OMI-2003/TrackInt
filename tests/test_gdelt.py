@@ -220,3 +220,62 @@ async def test_newest_file_listed_but_not_uploaded_yet_does_not_fail_the_run():
     assert len(items) == 2  # from the translation stream
     assert state.notes["gdelt_newest_not_yet_available"] == 1
     assert not any(u.endswith("/20261116054500.gkg.csv.zip") for u in state.remembered)
+
+
+# ------------------------------------------- one retry when GDELT drops the connection (2 Dec 2026)
+
+NEWEST_EN = "20261116054500.gkg.csv.zip"
+
+
+def _real_articles() -> str:
+    mock = render_fixture((FIXTURES_DIR / "gdelt_gkg_mock.tsv").read_text(encoding="utf-8"), NOW)
+    return mock.replace("MOCK: ", "").replace("mock-", "real-")
+
+
+def _dropping(name: str, error: type[httpx.TransportError], times: int, seen: list[str]):
+    """The test server, but `name` raises `error` on its first `times` requests."""
+    english = _real_articles()
+    real, drops = _server(english, english, seen), {"left": times}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("/" + name) and drops["left"]:
+            drops["left"] -= 1
+            seen.append(name)
+            raise error("server dropped the connection", request=req)
+        return real(req)
+    return handler
+
+
+@pytest.fixture
+def no_wait(monkeypatch):
+    import cheqworld.connectors.gdelt as gdelt
+
+    monkeypatch.setattr(gdelt, "RETRY_WAIT_S", 0)
+
+
+@pytest.mark.anyio
+async def test_a_dropped_connection_is_tried_once_more(no_wait):
+    seen: list[str] = []
+    async with _client(_dropping(NEWEST_EN, httpx.ReadError, 1, seen)) as client:
+        items = await GdeltConnector().fetch_live(client, Settings(_env_file=None), NOW,
+                                                  FakeState())
+    assert len(items) == 2
+    assert seen.count(NEWEST_EN) == 2
+
+
+@pytest.mark.anyio
+async def test_a_second_drop_fails_the_poll(no_wait):
+    seen: list[str] = []
+    async with _client(_dropping(NEWEST_EN, httpx.ReadTimeout, 99, seen)) as client:
+        with pytest.raises(httpx.ReadTimeout):
+            await GdeltConnector().fetch_live(client, Settings(_env_file=None), NOW, FakeState())
+    assert seen.count(NEWEST_EN) == 2
+
+
+@pytest.mark.anyio
+async def test_no_internet_is_not_retried(no_wait):
+    seen: list[str] = []
+    async with _client(_dropping("lastupdate.txt", httpx.ConnectError, 99, seen)) as client:
+        with pytest.raises(httpx.ConnectError):
+            await GdeltConnector().fetch_live(client, Settings(_env_file=None), NOW, FakeState())
+    assert seen.count("lastupdate.txt") == 1
