@@ -107,6 +107,9 @@ class Settings(BaseSettings):
     satellite_inside_review: bool = True
 
     osrm_url: str = ""
+    # Journey planner (2 Dec 2026): Valhalla routing engine that can go around hazard areas.
+    # Empty = off: journeys fall back to OSRM and only show hazards along the way.
+    valhalla_url: str = ""
     fcm_enabled: bool = False
     # Push notifications through Firebase (step 9C, approved 17 Nov 2026). The key file stays
     # outside Git (Local-Tools/secrets); it is never logged or sent anywhere except to Google.
