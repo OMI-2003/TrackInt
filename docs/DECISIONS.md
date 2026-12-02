@@ -427,6 +427,25 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   red chip). Hints only, never verification; the public never sees them. Badges, "My points"
   for the reporter and leaderboards: later.
 
+## API suggestions on the map (Omar 2 Dec 2026; branch until MVP-ready)
+
+- Every permitted API item inside Uttarakhand is shown at once on the public map as an **API
+  suggestion** (`kind: api_suggestion`, `source_kind` official_warning / satellite_fire /
+  earthquake / news), labelled "not checked by a moderator", drawn differently from reports.
+  Replaces the former `official_warning` / `satellite_detection` feed kinds.
+- **B (Omar):** satellite fires show at once, before a moderator checks them (replaces the 25 Nov
+  "moderator first" rule for display; district risk still counts only checked fires).
+- **A (Omar):** news (GDELT) is shown when it names ONE clear Uttarakhand place; the system makes
+  the title; the article's words are never shown. `gdelt` added to the demo's
+  `SOURCES_USE_PERMITTED`. News with an unclear time is shown as "time not clear" (Claude's call).
+- Fires, earthquakes and news leave **after 24 h** (`api_suggestions.hide_after_hours`);
+  official warnings stay until their own expiry. Any moderator decision ends a suggestion.
+- Moderator tab **API suggestions** (replaces Background): Confirm (Verified incident replaces
+  it), Update (title, description, severity, categories; stays a suggestion), Take down (reason).
+- Severity: quakes by magnitude (`severity.earthquake`), news from its categories but never above
+  moderate. No push for suggestions. Earthquakes: inside Uttarakhand only for now (Omar asked
+  whether to show quakes within 100 km; open).
+
 ## Categories on the moderator page, several per report (Omar 1 Dec 2026; branch until MVP-ready)
 
 - Asked 30 Nov, approved 1 Dec ("both are approved", "approved from my side"): see and sort by

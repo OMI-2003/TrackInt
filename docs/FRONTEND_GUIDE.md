@@ -171,10 +171,18 @@ see section 7).
 }
 ```
 
-- `kind`: `moderated_incident` (published by a moderator), `official_warning` (e.g. IMD/NDMA via
-  SACHET), `satellite_detection` (NASA FIRMS) or `unverified_report` (fast alert, below). The
-  official and satellite kinds appear only for sources the backend owner has been permitted to
-  display.
+- `kind`: `moderated_incident` (published by a moderator), `unverified_report` (a citizen
+  report, below) or **`api_suggestion`** (2 Dec 2026, replaces the former `official_warning` and
+  `satellite_detection`): an item from an outside API shown at once, **not checked by a
+  moderator**, only for sources the backend owner has been permitted to display. Its
+  `source_kind`: `official_warning` (NDMA SACHET), `satellite_fire` (NASA FIRMS),
+  `earthquake` (USGS, inside Uttarakhand) or `news` (GDELT, only with one clear Uttarakhand
+  place; the article's words are never shown, the title is made by the system; `timing` may be
+  `UNCLEAR`: say "time not clear"). Also: `source` {id, name, attribution, url}, `place_name`,
+  `ends_at` (fires, quakes, news leave the feed 24 h after arrival; official warnings at their
+  expiry), `summary` (a moderator's own words, or null), `updated_by_moderator`. Draw it
+  differently from reports (the demo uses a hollow square) and always show its `label`. When a
+  moderator confirms one, a `moderated_incident` replaces it; a take-down removes it.
 - `state` (incidents): `preliminary`, `verified`, `updated`, `corrected`. Resolved, expired and
   retracted incidents leave the feed. Since 1 Dec 2026 a confirmed alert also leaves by itself
   after **24 hours without activity** (no change, no public update, no new report; the backend
@@ -602,6 +610,17 @@ other reports as evidence, `reject` rejects them all (`related_decided` lists th
 If the event's timing is `UNCLEAR`, `create_incident` answers `409 "Set timing_override
 (PRE/LIVE/POST) before creating an incident."`: ask the moderator whether it is expected,
 happening now or over, and send `timing_override`.
+
+**API suggestions (2 Dec 2026, the moderator page's "API suggestions" tab uses this):**
+`GET /v1/review/suggestions` lists API items of the last 24 h (official warnings while in
+force) inside Uttarakhand that no moderator decided yet: `event_id`, `task_id`, `source_kind`,
+`source`, `title`, `summary`, `place_name`, `categories`, `model_pick`, `severity`, `timing`,
+`received_at`, `ends_at`, `updated_by_moderator`, `shown` and `why_not` (when not on the map),
+shown ones first. `POST /v1/review/suggestions/{event_id}/confirm` (same body as a task
+confirm; `timing` needed when UNCLEAR) → a Verified incident replaces the pin;
+`.../take-down` `{"reason"}` (at least 3 characters) → off the map at once;
+`.../update` `{"title"?, "summary"?, "severity"?, "categories"?}` → the pin changes, stays a
+suggestion. `404` unknown item, `409` outside Uttarakhand, not an API item, or already decided.
 
 **Live alerts and ending them (1 Dec 2026, the moderator page's Confirmed tab uses this):**
 `GET /v1/review/live` lists every alert live on the public map (also those without a report
