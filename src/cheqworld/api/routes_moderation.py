@@ -579,6 +579,79 @@ async def unverified_categories(group_id: str, body: CategoriesIn, engine: DB, r
         raise _http(exc) from exc
 
 
+# ---------- API suggestions (Omar 2 Dec 2026) ----------
+
+@router.get("/review/suggestions", summary="API suggestions: on the map, or why not")
+async def review_suggestions(engine: DB, settings: SettingsDep, rules: Rules,
+                             taxonomy: TaxonomyDep, actor: Actor = ModeratorActor):
+    """API items (official warnings, satellite fires, earthquakes, news with one clear place)
+    of the last 24 h (official warnings while in force) inside Uttarakhand that no moderator
+    decided yet: those on the public map first, then the others with `why_not`."""
+    from cheqworld.review import suggestions
+
+    async with engine.connect() as conn:
+        return await suggestions.list_suggestions(conn, settings, rules, taxonomy)
+
+
+@router.post("/review/suggestions/{event_id}/confirm",
+             summary="Confirm an API suggestion: a Verified, published incident replaces it")
+async def confirm_suggestion(event_id: str, body: ConfirmIn, engine: DB, rules: Rules,
+                             taxonomy: TaxonomyDep, actor: Actor = ModeratorActor):
+    from cheqworld.review import suggestions
+
+    cats = checked_categories(rules, taxonomy, body.categories)
+    try:
+        async with engine.begin() as conn:
+            return await suggestions.confirm(
+                conn, rules, event_id, actor, basis=body.basis, note=body.note,
+                severity=body.severity, title=body.title, summary=body.summary,
+                categories=cats, timing=body.timing)
+    except (service.NotFound, service.Conflict) as exc:
+        raise _http(exc) from exc
+
+
+class TakeDownIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=2000)
+
+
+@router.post("/review/suggestions/{event_id}/take-down",
+             summary="Take an API suggestion off the map (reason required)")
+async def take_down_suggestion(event_id: str, body: TakeDownIn, engine: DB, rules: Rules,
+                               actor: Actor = ModeratorActor):
+    from cheqworld.review import suggestions
+
+    try:
+        async with engine.begin() as conn:
+            return await suggestions.take_down(conn, rules, event_id, actor, body.reason)
+    except (service.NotFound, service.Conflict) as exc:
+        raise _http(exc) from exc
+
+
+class SuggestionUpdateIn(BaseModel):
+    title: str | None = Field(None, max_length=200)
+    summary: str | None = Field(None, max_length=2000, description="Public words: your own")
+    severity: Level | None = None
+    categories: list[str] | None = None
+
+
+@router.post("/review/suggestions/{event_id}/update",
+             summary="Update an API suggestion (it stays a suggestion)")
+async def update_suggestion(event_id: str, body: SuggestionUpdateIn, engine: DB, rules: Rules,
+                            taxonomy: TaxonomyDep, actor: Actor = ModeratorActor):
+    """Title, description (your own words; a news item's words are never shown), severity and
+    categories (1-4) on the public pin, marked "updated by a moderator"."""
+    from cheqworld.review import suggestions
+
+    cats = checked_categories(rules, taxonomy, body.categories)
+    try:
+        async with engine.begin() as conn:
+            return await suggestions.update_suggestion(
+                conn, event_id, actor, title=body.title, summary=body.summary,
+                severity=body.severity, categories=cats)
+    except (service.NotFound, service.Conflict) as exc:
+        raise _http(exc) from exc
+
+
 class RejectIn(BaseModel):
     reason: str = Field(..., min_length=3, max_length=2000)
     reject_reason: RejectReason | None = Field(
