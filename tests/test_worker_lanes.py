@@ -261,3 +261,38 @@ async def test_housekeeping_ends_quiet_confirmed_alerts(ctx, monkeypatch):
     monkeypatch.setattr(worker, "_pause", pause)
     await asyncio.wait_for(run_forever(ctx, handlers={}, stop=stop), timeout=10)
     assert calls == [24]
+
+
+async def test_housekeeping_deletes_old_finished_jobs(ctx, monkeypatch, caplog):
+    """Housekeeping (2 Dec 2026): the hourly run deletes finished jobs older than
+    WORK_QUEUE_KEEP_DAYS (14) and logs how many."""
+    from sqlalchemy import func, select, update
+
+    from cheqworld.db import tables as t
+
+    w = t.work_queue
+    async with ctx.engine.begin() as conn:
+        old = await queue.enqueue(conn, "poll_source", payload={"source_id": "x"})
+        fresh = await queue.enqueue(conn, "poll_source", payload={"source_id": "y"})
+        await conn.execute(update(w).where(w.c.id == old).values(
+            status="succeeded", finished_at=func.now() - func.make_interval(0, 0, 0, 15)))
+        await conn.execute(update(w).where(w.c.id == fresh).values(
+            status="succeeded", finished_at=func.now()))
+    stop = asyncio.Event()
+
+    async def idle(_ctx, _wid, _handlers=None, **_kw):
+        stop.set()
+        return None
+
+    async def pause(_stop, seconds):
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(worker, "run_once", idle)
+    monkeypatch.setattr(worker, "_pause", pause)
+    with caplog.at_level(logging.INFO, logger="cheqworld.jobs.worker"):
+        await asyncio.wait_for(run_forever(ctx, handlers={}, stop=stop), timeout=10)
+    async with ctx.engine.connect() as conn:
+        left = set((await conn.execute(select(w.c.id))).scalars())
+    assert old not in left and fresh in left
+    assert any("Removed 1 finished job(s) older than 14 days" in r.getMessage()
+               for r in caplog.records)

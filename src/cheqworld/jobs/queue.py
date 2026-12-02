@@ -148,6 +148,18 @@ def _ended_at():
     return func.coalesce(q.c.finished_at, q.c.updated_at)
 
 
+async def cleanup_finished(conn: Conn, keep_days: int) -> int:
+    """Delete finished jobs (succeeded / failed / dead) that ended more than `keep_days` ago.
+    Queued and running jobs are never touched. Failed / given-up report jobs are kept:
+    GET /v1/reports/{id} answers 'failed' from them. Returns how many rows were deleted."""
+    report_failed = (q.c.kind == "process_report") & q.c.status.in_(("failed", "dead"))
+    result = await conn.execute(q.delete().where(
+        q.c.status.in_(("succeeded", "failed", "dead")),
+        _ended_at() < func.now() - timedelta(days=keep_days),
+        ~report_failed))
+    return result.rowcount
+
+
 async def recent_failures(conn: Conn, hours: int = 24) -> dict[str, int]:
     """Failed / given-up jobs of the last `hours`: feed checks apart from report and push jobs
     (a failed feed check is tried again at its next interval; a failed report is not)."""

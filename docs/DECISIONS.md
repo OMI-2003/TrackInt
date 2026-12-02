@@ -427,6 +427,20 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   red chip). Hints only, never verification; the public never sees them. Badges, "My points"
   for the reporter and leaderboards: later.
 
+## Work queue housekeeping (Omar 2 Dec 2026; branch until MVP-ready)
+
+- Found 2 Dec: all 276 failed + 1 given-up jobs were feed checks (no internet while the Mac
+  slept, GDELT server drops, slow FIRMS answers); no report or push job had failed. Old failed
+  feed checks are NOT re-run (each fetched "the latest data at that moment").
+- `cheqworld demo check` shows failures of the last 24 h only, feed checks apart from report /
+  push jobs; a failed report or push job in the last 24 h is a warning. `/health/ready` unchanged.
+- The worker's hourly housekeeping deletes finished work queue jobs older than
+  `WORK_QUEUE_KEEP_DAYS` (default 14). Never deleted: queued / running jobs and failed or
+  given-up report jobs (GET /v1/reports/{id} answers "failed" from them). The feed run log
+  (`jobs` table) is not cleaned.
+- GDELT: when its server drops the connection while a file is read (ReadError, ReadTimeout,
+  RemoteProtocolError), wait 3 s and try that download once more. No retry with no internet.
+
 ## API suggestions on the map (Omar 2 Dec 2026; branch until MVP-ready)
 
 - Every permitted API item inside Uttarakhand is shown at once on the public map as an **API

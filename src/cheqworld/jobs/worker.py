@@ -244,6 +244,11 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
                         hidden = await expire_stale(conn, ctx.settings, rules, utcnow())
                         ended = await end_quiet_incidents(conn, ctx.settings, rules, utcnow())
                         pushed = await cleanup_push(conn, utcnow())
+                        jobs_removed = await queue.cleanup_finished(
+                            conn, ctx.settings.work_queue_keep_days)
+                    if jobs_removed:
+                        log.info("Removed %s finished job(s) older than %s days from the work "
+                                 "queue", jobs_removed, ctx.settings.work_queue_keep_days)
                     if any(pushed.values()):
                         log.info("Push cleanup: %s", pushed)
                     if any(removed.values()):

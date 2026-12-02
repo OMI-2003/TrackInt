@@ -3,6 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]  # .../Project-Code
@@ -90,6 +91,9 @@ class Settings(BaseSettings):
     poll_time_limit_s: float = 120
     worker_max_backoff_s: float = 60
     worker_lease_minutes: float = 10
+    # Housekeeping (2 Dec 2026): finished work queue jobs older than this are deleted hourly
+    # (failed report jobs are kept: the reporter's status answer reads them).
+    work_queue_keep_days: int = Field(14, ge=1)
 
     sources_enabled: str = ""
     sources_use_permitted: str = ""

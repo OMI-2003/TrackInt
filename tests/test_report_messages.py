@@ -64,3 +64,31 @@ def test_repeat_message_has_hindi(shown):
     send(shown)
     again = send(shown)
     assert again["status"] == "already_received" and "112" in again["message_hi"]
+
+
+def test_old_processed_report_still_says_processed_after_cleanup(shown):
+    """Housekeeping (2 Dec 2026) deletes finished jobs after 14 days; the reporter's status
+    comes from the stored event, so it must stay 'processed'."""
+    import anyio
+    from sqlalchemy import func, update
+
+    from cheqworld.db import create_engine
+    from cheqworld.db import tables as t
+    from cheqworld.jobs import queue
+
+    rid = send(shown)["report_id"]
+    drain_worker(shown)
+
+    async def age_and_clean() -> int:
+        engine = create_engine(shown)
+        try:
+            async with engine.begin() as conn:
+                w = t.work_queue
+                await conn.execute(update(w).where(w.c.raw_item_id == rid).values(
+                    finished_at=func.now() - func.make_interval(0, 0, 0, 15)))
+                return await queue.cleanup_finished(conn, keep_days=14)
+        finally:
+            await engine.dispose()
+
+    assert anyio.run(age_and_clean) >= 1
+    assert status_of(shown, rid)["status"] == "processed"

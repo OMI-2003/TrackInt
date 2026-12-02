@@ -251,3 +251,34 @@ async def test_recent_failures_counts_last_24_hours_and_splits_feeds(ctx):
     await finished_job(ctx, "poll_source", "succeeded", timedelta(hours=1))  # not a failure
     async with ctx.engine.connect() as conn:
         assert await queue.recent_failures(conn) == {"feed_checks": 2, "reports_and_push": 1}
+
+
+async def test_cleanup_finished_removes_only_old_finished_jobs(ctx):
+    old, young = timedelta(days=15), timedelta(days=13)
+    gone = [await finished_job(ctx, "poll_source", "succeeded", old),
+            await finished_job(ctx, "poll_source", "failed", old),
+            await finished_job(ctx, "poll_source", "dead", old, finished_at_null=True),
+            await finished_job(ctx, "send_notification", "failed", old),
+            await finished_job(ctx, "process_report", "succeeded", old)]
+    kept = [await finished_job(ctx, "process_report", "failed", old),   # reporter's status
+            await finished_job(ctx, "process_report", "dead", old),
+            await finished_job(ctx, "poll_source", "succeeded", young)]
+    waiting = await add(ctx, "poll_source")
+    running = await add(ctx, "poll_source")
+    async with ctx.engine.begin() as conn:
+        await conn.execute(update(q).where(q.c.id == waiting).values(
+            run_after=func.now() - old, updated_at=func.now() - old))
+        await conn.execute(update(q).where(q.c.id == running).values(
+            status="running", locked_by="w1", locked_at=func.now() - old,
+            updated_at=func.now() - old))
+        assert await queue.cleanup_finished(conn, keep_days=14) == len(gone)
+        left = set((await conn.execute(select(q.c.id))).scalars())
+    assert left == {*kept, waiting, running}
+
+
+def test_work_queue_keep_days_setting():
+    from pydantic import ValidationError
+
+    assert Settings(_env_file=None).work_queue_keep_days == 14
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, work_queue_keep_days=0)
