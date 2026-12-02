@@ -730,6 +730,61 @@
         }
       }
     },
+    "/v1/places/search": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Find a place or facility by name (journey planner)",
+        "description": "Villages, towns and facilities in and around Uttarakhand by English, Hindi or a slightly\nmisspelt name, from our own OpenStreetMap data (no outside service).",
+        "operationId": "place_search_v1_places_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 60,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 1,
+              "default": 8,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/routes": {
       "post": {
         "tags": [
