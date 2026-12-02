@@ -296,3 +296,39 @@ async def test_housekeeping_deletes_old_finished_jobs(ctx, monkeypatch, caplog):
     assert old not in left and fresh in left
     assert any("Removed 1 finished job(s) older than 14 days" in r.getMessage()
                for r in caplog.records)
+
+
+async def test_a_failing_job_cleanup_does_not_undo_the_other_housekeeping(ctx, monkeypatch,
+                                                                          caplog):
+    """Review 2 Dec 2026: the job cleanup has its own transaction, so an error there never rolls
+    back the moderator-visible hourly steps (here: removing an ended sender block)."""
+    from datetime import timedelta
+
+    from sqlalchemy import func, insert, select
+
+    from cheqworld.db import tables as t
+
+    b = t.blocked_senders
+    async with ctx.engine.begin() as conn:
+        await conn.execute(insert(b).values(sender_hash="ended", blocked_by="omar",
+                                            blocked_until=func.now() - timedelta(days=1)))
+    stop = asyncio.Event()
+
+    async def broken(conn, keep_days):
+        raise RuntimeError("cleanup broke")
+
+    async def idle(_ctx, _wid, _handlers=None, **_kw):
+        stop.set()
+        return None
+
+    async def pause(_stop, seconds):
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(worker.queue, "cleanup_finished", broken)
+    monkeypatch.setattr(worker, "run_once", idle)
+    monkeypatch.setattr(worker, "_pause", pause)
+    with caplog.at_level(logging.INFO, logger="cheqworld.jobs.worker"):
+        await asyncio.wait_for(run_forever(ctx, handlers={}, stop=stop), timeout=10)
+    async with ctx.engine.connect() as conn:
+        assert (await conn.execute(select(func.count()).select_from(b))).scalar_one() == 0
+    assert any("Cleaning old work queue jobs failed" in r.getMessage() for r in caplog.records)

@@ -244,11 +244,6 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
                         hidden = await expire_stale(conn, ctx.settings, rules, utcnow())
                         ended = await end_quiet_incidents(conn, ctx.settings, rules, utcnow())
                         pushed = await cleanup_push(conn, utcnow())
-                        jobs_removed = await queue.cleanup_finished(
-                            conn, ctx.settings.work_queue_keep_days)
-                    if jobs_removed:
-                        log.info("Removed %s finished job(s) older than %s days from the work "
-                                 "queue", jobs_removed, ctx.settings.work_queue_keep_days)
                     if any(pushed.values()):
                         log.info("Push cleanup: %s", pushed)
                     if any(removed.values()):
@@ -264,6 +259,16 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
                                      "end_after_hours_without_activity"])
                 except Exception as exc:  # noqa: BLE001 - keep the worker alive
                     outage.failed(exc, ctx.settings, "Housekeeping failed")
+                # Own transaction (review 2 Dec 2026): an error here never undoes the steps above.
+                try:
+                    async with ctx.engine.begin() as conn:
+                        jobs_removed = await queue.cleanup_finished(
+                            conn, ctx.settings.work_queue_keep_days)
+                    if jobs_removed:
+                        log.info("Removed %s finished job(s) older than %s days from the work "
+                                 "queue", jobs_removed, ctx.settings.work_queue_keep_days)
+                except Exception as exc:  # noqa: BLE001 - keep the worker alive
+                    outage.failed(exc, ctx.settings, "Cleaning old work queue jobs failed")
             if time.monotonic() - last_release >= RELEASE_EVERY_S:
                 last_release = time.monotonic()
                 try:
