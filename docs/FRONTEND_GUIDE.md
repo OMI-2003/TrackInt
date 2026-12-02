@@ -187,11 +187,11 @@ see section 7).
   (30 Nov 2026). The same applies to `/v1/alerts/{id}`, route hazards (`point` and
   `distance_from_route_m` are measured from the rounded point) and push messages. Moderators
   see the exact point in `/v1/incidents/{id}`.
-- `categories`: hazard types. Current list: `heavy_rain`, `thunderstorm_lightning`,
-  `cloudburst`, `flood`, `dam_break`, `snow_avalanche`, `fog`, `landslide`, `earthquake`, `fire`,
-  `road_blockage`, `accident`, `crime`, `protest`, `infrastructure_outage`, `wildlife_attack`,
-  `medical_emergency`, `other` (from `config/taxonomy.yaml`; English and Hindi names come with
-  `lang`).
+- `categories`: hazard types; **an item may have several** (1 Dec 2026), the **first one
+  leads** (the most serious: it gives the title, icon and `topic`; e.g. `["landslide",
+  "road_blockage"]`). `other` only when nothing else fits; at most 4. Names, topics and order
+  of seriousness: `GET /v1/categories` (below) - never hard-code the list, new categories are
+  added in the backend's config.
 - `sources[].freshness`: `fresh`, `stale`, `unavailable` or `not_applicable`.
 
 `GET /v1/sources` returns the same `sources` list on its own (for a "data status" screen).
@@ -221,6 +221,20 @@ see section 7).
 Query parameters: `lat` + `lon` (nearest first; items without a point last), `min_severity`
 (`high` = the design's "Alerts" tab), `topic`, `lang` (`en` or `hi`: labels, titles of system
 items, notice, names and reasons in one language; without it the texts stay as before).
+`topic=x` returns an item when its own `topic` OR any of its `categories` is in topic x (a
+landslide that blocks a road is also in `traffic`; 1 Dec 2026).
+
+**Categories list (1 Dec 2026) - `GET /v1/categories` (no login):**
+
+```json
+{"topics": [{"id": "weather", "names": {"en": "Weather", "hi": "मौसम"}}, "…8 topics"],
+ "categories": [{"id": "landslide", "topic": "land", "names": {"en": "Landslide", "hi": "भूस्खलन"},
+                 "level": "high"}, "…17 + other"],
+ "fallback": "other", "max_per_item": 4}
+```
+Use it for category names (EN/HI), icons per `id`, the topic of each category and, in the
+report form, the reporter's `topic` choice. `level` is the default seriousness (the leading
+category of an item is the one with the highest level).
 
 **Every usable report now appears at once** (`kind: "unverified_report"`, when the backend owner
 has switched "show at once" on): one item per event with `report_count` / `people_count`, the
@@ -607,7 +621,22 @@ CONFIRMED push if one went out. `basis`: `saw_myself`, `called_officials`, `offi
 `summary`, `categories`, `timing` (needed when timing is UNCLEAR). `POST …/reject`
 `{"reason"}` rejects them all; `POST …/hide-text` / `…/show-text`. Later edits:
 `POST /v1/incidents/{id}/updates` `{"text", "text_hi"?}` (public timeline line) and
-`POST /v1/incidents/{id}/details` `{"severity"?, "summary"?}`.
+`POST /v1/incidents/{id}/details` `{"severity"?, "summary"?, "categories"?}`.
+
+**Categories for moderators (1 Dec 2026, the moderator page uses this):** every card of
+`/v1/review/tasks`, `/v1/review/unverified` (also each report in `reports[]`), `/v1/review/now`
+and `/v1/review/live` carries `categories` (ordered, the leading one first) and
+`model_pick` `{label, score, sure, ticked}` or null: the AI model's own first pick for the
+report, kept at intake before anyone decides (`sure` = at least 90%; `ticked` = among the
+suggested categories). Groups also have `categories_by_moderator`. `categories` in a confirm
+(group or task) = what the moderator ticked: 1-4 ids from `GET /v1/categories`, otherwise
+`422` ("Choose at least one category", "At most 4 categories", "Unknown category 'x'"); they
+are stored for the incident (also one made earlier from a report) and for every report.
+`POST /v1/review/unverified/{id}/categories` `{"categories": [...]}` corrects an UNVERIFIED
+alert before confirming: the public item follows at once (title, topic, suggested severity),
+no push; from then on no new report changes them; `409` once confirmed or cancelled (then use
+`POST /v1/incidents/{id}/details` `{"categories"}`: the system title follows, a typed title
+stays).
 
 **Quick path for one task (26 Nov 2026, the moderator page uses this on every task card):**
 `POST /v1/review/tasks/{task_id}/confirm` with the same body as the group confirm (`basis`

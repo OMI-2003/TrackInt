@@ -427,6 +427,31 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   red chip). Hints only, never verification; the public never sees them. Badges, "My points"
   for the reporter and leaderboards: later.
 
+## Categories on the moderator page, several per report (Omar 1 Dec 2026; branch until MVP-ready)
+
+- Asked 30 Nov, approved 1 Dec ("both are approved", "approved from my side"): see and sort by
+  category, and make sure the category is right before it goes public; reports can have
+  **several** categories.
+- **Tick all that apply, the most serious leads** (Claude's call, Omar handed over the how):
+  the leading category = the existing severity order (`severity.defaults`; ties keep the order
+  given) and gives the title, icon and topic; `other` only alone; at most 4.
+- Moderator page: category chips on every card, a **topic filter** (a card shows under every
+  topic of its categories), one **picker** in both confirm forms (pre-ticked; "Leads: …"),
+  **Change category** on UNVERIFIED alerts (public item follows at once, no push) and on live
+  alerts (system title follows, a typed title stays). Lists from the new public
+  `GET /v1/categories` (no list in the page code).
+- UNVERIFIED alerts keep a list (migration 0013): until a moderator sets it the reports add up;
+  once set, nothing automatic changes it and the push gate never contradicts it. Push follow-ups
+  name the hazard people were warned about (`pushed_hazard`). A vague (`other`) alert keeps the
+  reporter's topic. Public `/v1/alerts?topic=` matches any category of an item.
+- Fixed on the way: a group confirm stored the AI's guess as the moderator's categories for every
+  report but the first (`evaluation_examples`); now every report gets the moderator's choice.
+- **The AI model categorizes first, so its accuracy can be checked** (Omar): intake keeps the
+  model's own 3 best labels for every report (`event.extra.category_model_top`, no threshold);
+  cards show "AI model: X 62%". Pre-ticks unchanged (keywords + model when at least 90% sure;
+  Claude's call: an unsure model label is shown, not ticked). `/monitor` → "Category model vs
+  your decisions" (all time, confirmed reports with a stored pick).
+
 ## Uttarakhand on the map (Omar 1 Dec 2026; branch until MVP-ready)
 
 - New public API `GET /v1/map/coverage`: the Uttarakhand border and its districts (simplified

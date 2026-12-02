@@ -36,6 +36,7 @@ Every login, failed login, lock and account change is in the audit log.
 | GET | `/v1/reports/{report_id}` | Processing status of a submitted report (status only) |
 | GET | `/v1/alerts?lat=&lon=&min_severity=&topic=&lang=` | Published incidents + permitted official/satellite items + UNVERIFIED groups (Part A), **with source freshness and coverage notice**. Every item has `severity` {level, source}, `risk` {score 0-100, band, band_name, reasons with points}, `topic` {id, name}, `distance_m`. `min_severity=high` = the "Alerts" tab; `lat`+`lon` sort nearest first; `lang=en|hi` one language (absent: texts as before) |
 | GET | `/v1/map/coverage` | The covered area for the map (1 Dec 2026): Uttarakhand border `state` {name, name_hi, bbox [w,s,e,n], geometry} and its `districts` (EN/HI names) as simplified GeoJSON — the same OpenStreetMap lines the backend checks reports against; `border_margin_m` (1000), `notice` {en, hi}, `attribution`, `licence`. `state` null when no boundaries are loaded |
+| GET | `/v1/categories` | Every category (id, topic, names EN/HI, default `level`) and the 8 topics; `max_per_item` 4 (1 Dec 2026). Items may have several `categories`, the first (most serious) leads; `/v1/alerts?topic=` matches any of them |
 | GET | `/v1/alerts/{id}` | One public item (any kind) with `description` and a public timeline; 404 unknown, 410 no longer shown; a confirmed group's id opens its incident (`replaced_by`) |
 | GET | `/v1/sources` | Status/freshness of every data source |
 | GET | `/v1/facilities/nearby?lat=&lon=&kinds=&radius_m=&limit=` | Nearby help (hospital, clinic, police, fire_station, shelter, pharmacy, assembly_point) |
@@ -88,6 +89,7 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 | POST | `/v1/incidents/{id}/publish` | Show in public alerts with the state label; 409 for a past event (timing POST: only current or expected events are public, 30 Nov 2026) |
 | POST | `/v1/incidents/{id}/unpublish` | Remove from public alerts (reason required) |
 | GET | `/v1/review/live` | Alerts live on the public map (1 Dec 2026): `last_activity_at`, `ends_at` (ends by itself after `confirmed_alerts.end_after_hours_without_activity`, 24 h), `group_id`, `report_count`; end one with `transition` to `resolved` (over) or `retracted` (taken down) |
+| POST | `/v1/review/unverified/{id}/categories` | Correct an UNVERIFIED alert's categories before confirming (1-4 ids, 422 otherwise; 409 once confirmed/cancelled); the public item follows; no push (1 Dec 2026). Review lists carry `categories` + `model_pick` (the AI model's own first pick); confirm `categories` checked the same way; `POST /v1/incidents/{id}/details` takes `categories` |
 | – | waiting time | Queue cards, groups and Now items carry `waiting_minutes` + `waiting_level` (ok / amber ≥ 30 min / red ≥ 2 h; 26 Nov 2026) |
 | GET | `/v1/review/background/options` | Kinds (news, satellite) and hours (6, 12, 24) for closing old Background items |
 | POST | `/v1/review/background/close` | `{kinds, older_than_hours, dry_run}` → `{count}`; closes pending old Background items as `acknowledge` (reopenable, audited `review.bulk_closed`) |

@@ -91,6 +91,17 @@ after seeing the test sentences; measure again on real reports). The test sets w
 written by Claude from typical report styles; replace/extend them with real moderator-checked
 reports when available.
 
+### Accuracy against the moderator's decisions (1 Dec 2026, Omar)
+At intake the backend keeps the model's own 3 best labels for every report
+(`event.extra.category_model_top`: all labels scored, no threshold, keywords ignored), before
+anyone decides. When the moderator confirms (ticks the final categories; several possible, the
+most serious leads), `/monitor` and `GET /v1/admin/monitor` (`category_accuracy`) count, over
+all confirmed reports with a stored pick (latest decision per report; rejected ones have no
+right category and do not count): the model's first pick = the leading category, the first pick
+is one of the moderator's categories, the keyword rules found the leading category (for
+comparison), and how many first picks were below the 0.9 threshold. Evaluation only; nothing
+is trained on these decisions.
+
 ## "Possibly the same event" - step 8C, 16 Nov 2026 (no model)
 
 Tested `intfloat/multilingual-e5-small` (MIT, 118M parameters, rev 614241f) on labelled report

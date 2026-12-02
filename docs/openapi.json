@@ -470,6 +470,26 @@
         }
       }
     },
+    "/v1/categories": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Every category and topic, with English and Hindi names",
+        "description": "The categories a report or alert can have (an item may have several, the most serious\nleads), each with its topic, names (en, hi) and default seriousness `level`; plus the 8\ntopics and `max_per_item`. Built from the config files: a new category appears here\nwithout code changes.",
+        "operationId": "categories_v1_categories_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/map/coverage": {
       "get": {
         "tags": [
@@ -2112,6 +2132,7 @@
           "moderation"
         ],
         "summary": "Confirm a whole group in one call: Verified + published",
+        "description": "`categories`: what the moderator ticked (several possible, the most serious leads),\nstored for the incident (also one made earlier from a report) and for every report.",
         "operationId": "confirm_unverified_v1_review_unverified__group_id__confirm_post",
         "security": [
           {
@@ -2197,6 +2218,65 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ConfirmIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review/unverified/{group_id}/categories": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Correct an UNVERIFIED alert's categories before confirming",
+        "description": "The public item changes at once (title, topic, suggested severity); from now on no\nreport or rule changes the categories by itself. No push. 409 once confirmed or cancelled\n(then change the live alert: `POST /v1/incidents/{id}/details`).",
+        "operationId": "unverified_categories_v1_review_unverified__group_id__categories_post",
+        "security": [
+          {
+            "Login token": []
+          },
+          {
+            "API key (scripts)": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoriesIn"
               }
             }
           }
@@ -3349,6 +3429,23 @@
         ],
         "title": "BulkCloseIn"
       },
+      "CategoriesIn": {
+        "properties": {
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Categories",
+            "description": "1-4 category ids (GET /v1/categories); the most serious leads"
+          }
+        },
+        "type": "object",
+        "required": [
+          "categories"
+        ],
+        "title": "CategoriesIn"
+      },
       "ConfirmIn": {
         "properties": {
           "basis": {
@@ -3642,6 +3739,21 @@
               }
             ],
             "title": "Summary"
+          },
+          "categories": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Categories",
+            "description": "1-4 category ids; the system title follows the leading one, a typed title stays"
           }
         },
         "type": "object",
