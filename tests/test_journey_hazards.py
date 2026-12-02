@@ -127,3 +127,18 @@ def test_known_hazards_reads_the_public_map(monkeypatch):
     found = asyncio.run(hz.known_hazards(None, Settings(_env_file=None), None, {}, ROUTING,
                                          lang="hi"))
     assert [h.route_around for h in found] == [True, False] and seen["lang"] == "hi"
+
+
+def test_valhalla_vertex_limit_keeps_the_areas_nearest_the_route():
+    """Review 2 Dec 2026: Valhalla refuses more than 100 corner points of avoid areas (error
+    176); each area has 13, so at most 7 fit. The nearest to the route are kept."""
+    many = [hazard(lat=30.2 + k * 0.05, lon=78.15 + k * 0.05) for k in range(10)]
+    route = [[78.03, 30.32], [78.15, 30.2], [78.27, 30.11]]
+    ex = hz.exclusion_set(many, include_unverified=True, origin=ORIGIN, dest=DEST,
+                          max_perimeter_m=10**9, max_vertices=100, near=route)
+    assert len(ex.used) == 7 and sum(len(r) for r in ex.rings) <= 100
+    assert many[0] in ex.used and many[9] in ex.dropped
+
+
+def test_vertex_limit_is_in_config():
+    assert ROUTING.max_exclude_vertices == 100

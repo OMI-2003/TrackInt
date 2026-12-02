@@ -21,6 +21,9 @@ rounding_margin_m: 1000
 
 # Valhalla limits the total border length of avoid areas (its own config must allow this).
 max_exclude_perimeter_m: 200000
+# ...and at most this many corner points in all (Valhalla's max_exclude_polygons_vertices, default
+# 100 = 7 areas of 13 points). The areas nearest the route are kept; the others are only shown.
+max_exclude_vertices: 100
 
 # Travel time = engine time x factor (min, max), weighted by the share of the route in hill
 # districts. Engines guess speed from road type; hill roads are much slower in real life.
@@ -47,6 +50,9 @@ texts:
   fastest:
     en: "Fastest: direct"
     hi: "सबसे तेज़: सीधा रास्ता"
+  suggested_direct:
+    en: "Suggested route"
+    hi: "सुझाया गया रास्ता"
   other:
     en: "Another route"
     hi: "दूसरा रास्ता"

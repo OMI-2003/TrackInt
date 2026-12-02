@@ -101,12 +101,14 @@ def _covers(h: Hazard, point: tuple[float, float]) -> bool:
 
 def exclusion_set(hazards: list[Hazard], *, include_unverified: bool,
                   origin: tuple[float, float], dest: tuple[float, float],
-                  max_perimeter_m: float) -> Exclusions:
+                  max_perimeter_m: float, max_vertices: int = 100,
+                  near: list[list[float]] | None = None) -> Exclusions:
     """The areas a suggested route must avoid. An area holding the start or end is never
-    excluded (the trip cannot avoid it; the caller warns instead). Over Valhalla's border-length
-    limit, the areas farthest from the straight trip line are dropped first (only shown)."""
+    excluded (the trip cannot avoid it; the caller warns instead). Over Valhalla's limits (total
+    border length, total corner points) the areas farthest from `near` (the direct route; else
+    the straight trip line) are dropped first and only shown."""
     out = Exclusions()
-    line = [[origin[1], origin[0]], [dest[1], dest[0]]]
+    line = near or [[origin[1], origin[0]], [dest[1], dest[0]]]
     chosen = []
     for h in hazards:
         if not h.route_around or (not h.confirmed and not include_unverified):
@@ -119,13 +121,14 @@ def exclusion_set(hazards: list[Hazard], *, include_unverified: bool,
         if not (at_start or at_end):
             chosen.append(h)
     chosen.sort(key=lambda h: point_to_polyline_m(h.lat, h.lon, line))
-    total = 0.0
+    total, corners = 0.0, 0
     for h in chosen:
         size = _perimeter(h.radius_m)
-        if total + size > max_perimeter_m:
+        if total + size > max_perimeter_m or corners + len(h.area) > max_vertices:
             out.dropped.append(h)
             continue
         total += size
+        corners += len(h.area)
         out.used.append(h)
         out.rings.append(h.area)
     out.used.sort(key=lambda h: hazards.index(h))

@@ -504,3 +504,17 @@ def test_stop_also_stops_valhalla(settings, monkeypatch):
                         subprocess.CompletedProcess(cmd, 0, "", ""))
     demo.stop(settings)
     assert any("valhalla" in cmd for cmd in ran)
+
+
+def test_a_valhalla_problem_never_stops_the_demo(settings, tmp_path, monkeypatch, capsys):
+    """Review 2 Dec 2026: Valhalla is optional (journeys fall back to OSRM), so a missing image
+    or a slow start only prints a warning; the API and worker still start."""
+    s = valhalla_settings(settings, tmp_path)
+    monkeypatch.setattr(demo, "container_state", lambda name: "missing")
+    monkeypatch.setattr(demo, "_run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", ""))
+    demo.start_valhalla(s)
+    assert "could not start" in capsys.readouterr().out
+    monkeypatch.setattr(demo, "_run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "", ""))
+    monkeypatch.setattr(demo, "_wait", lambda *a, **k: False)
+    demo.start_valhalla(s)
+    assert "did not answer" in capsys.readouterr().out

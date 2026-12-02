@@ -85,16 +85,36 @@ def _names(hazards: list[Hazard], routing: RoutingRules, lang: str) -> str:
     return ", ".join(_name(h, routing, lang) for h in hazards[:MAX_NAMED])
 
 
-def _on_route(h: Hazard, coords: list[list[float]], settings: Settings) -> float | None:
-    if h.lat is None:
+def _box(coords: list[list[float]], margin_m: float) -> tuple[float, float, float, float]:
+    """Bounding box of a route widened by `margin_m` (degrees; generous in longitude)."""
+    dlat = margin_m / 111_320.0
+    dlon = dlat * 1.3          # cos(latitude) >= 0.77 in and around Uttarakhand
+    lons, lats = [c[0] for c in coords], [c[1] for c in coords]
+    return (min(lons) - dlon, min(lats) - dlat, max(lons) + dlon, max(lats) + dlat)
+
+
+def _in_box(h: Hazard, box: tuple[float, float, float, float]) -> bool:
+    """Cheap first check (review 2 Dec 2026): a long hill route has ~7,600 points, so hazards
+    far from it are skipped before any distance is measured."""
+    return h.lat is not None and box[0] <= h.lon <= box[2] and box[1] <= h.lat <= box[3]
+
+
+BOX_MARGIN_M = 5_000.0
+
+
+def _on_route(h: Hazard, coords: list[list[float]], settings: Settings,
+              box: tuple[float, float, float, float] | None = None) -> float | None:
+    if h.lat is None or (box is not None and not _in_box(h, box)):
         return None
     d = point_to_polyline_m(h.lat, h.lon, coords)
     return d if d <= max(settings.route_hazard_buffer_m, h.radius_m) else None
 
 
-def _blocks(h: Hazard, coords: list[list[float]]) -> bool:
-    return h.route_around and h.lat is not None and \
-        point_to_polyline_m(h.lat, h.lon, coords) <= h.radius_m
+def _blocks(h: Hazard, coords: list[list[float]],
+            box: tuple[float, float, float, float] | None = None) -> bool:
+    if not h.route_around or h.lat is None or (box is not None and not _in_box(h, box)):
+        return False
+    return point_to_polyline_m(h.lat, h.lon, coords) <= h.radius_m
 
 
 def _same_road(a: list[list[float]], b: list[list[float]]) -> bool:
@@ -133,12 +153,19 @@ def _snap_check(routes: list[dict], origin: Point, dest: Point) -> list[str]:
     return warnings
 
 
-async def _try(settings: Settings, origin: Point, dest: Point, ex: Exclusions) -> dict | None:
+class _Down:
+    """Valhalla failed on a later call (limit error, timeout): keep the direct road."""
+
+
+async def _try(settings: Settings, origin: Point, dest: Point,
+               ex: Exclusions) -> dict | None | type[_Down]:
     try:
         return (await valhalla_routes(settings, origin, dest, exclude=ex.rings,
                                       alternates=1))[0]
     except NoRouteFound:
         return None
+    except RoutingUnavailable:
+        return _Down
 
 
 async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, registry: dict,
@@ -166,33 +193,49 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
         warnings.append(routing.text("fallback", lang))
         picked = [("fastest", fastest, []), *[("other", r, []) for r in extra]]
     else:
-        full = exclusion_set(hazards, include_unverified=True, origin=origin, dest=dest,
-                             max_perimeter_m=routing.max_exclude_perimeter_m)
+        near = fastest["coords"][::max(1, len(fastest["coords"]) // 300)]
+        fbox = _box(fastest["coords"], max(BOX_MARGIN_M, settings.route_hazard_buffer_m))
+        full = exclusion_set([h for h in hazards if not h.route_around or _in_box(h, _box(
+                                 fastest["coords"], 200_000))],
+                             include_unverified=True, origin=origin, dest=dest,
+                             max_perimeter_m=routing.max_exclude_perimeter_m,
+                             max_vertices=routing.max_exclude_vertices, near=near)
         for key, group in (("start_inside", full.inside_start), ("end_inside", full.inside_end)):
             if group:
                 warnings.append(routing.text(key, lang, hazards=_names(group, routing, lang)))
         if full.dropped:
             warnings.append(routing.text("too_many_areas", lang,
                                          hazards=_names(full.dropped, routing, lang)))
-        blocking = [h for h in full.used if _blocks(h, fastest["coords"])]
+        blocking = [h for h in full.used if _blocks(h, fastest["coords"], fbox)]
         if not blocking:
             picked = [("suggested", fastest, []), *[("other", r, []) for r in extra]]
         else:
             suggested, avoided = await _try(settings, origin, dest, full), full.used
-            if suggested is None:
-                sure = exclusion_set(hazards, include_unverified=False, origin=origin,
-                                     dest=dest, max_perimeter_m=routing.max_exclude_perimeter_m)
-                if any(_blocks(h, fastest["coords"]) for h in sure.used):
+            if suggested is _Down:
+                warnings.append(routing.text("fallback", lang))
+                picked = [("fastest", fastest, [])]
+            elif suggested is None:
+                sure = exclusion_set(full.used + full.dropped, include_unverified=False,
+                                     origin=origin, dest=dest,
+                                     max_perimeter_m=routing.max_exclude_perimeter_m,
+                                     max_vertices=routing.max_exclude_vertices, near=near)
+                if any(_blocks(h, fastest["coords"], fbox) for h in sure.used):
                     suggested, avoided = await _try(settings, origin, dest, sure), sure.used
+                    if suggested is _Down:
+                        suggested = None
+                        warnings.append(routing.text("fallback", lang))
                 else:   # only UNVERIFIED reports block it: the direct road is the suggestion
                     suggested, avoided = fastest, []
                 if suggested is not None:
+                    sbox = _box(suggested["coords"], BOX_MARGIN_M)
                     passed = [h for h in full.used if not h.confirmed
-                              and _blocks(h, suggested["coords"])]
+                              and _blocks(h, suggested["coords"], sbox)]
                     if passed:
                         warnings.append(routing.text("unverified_not_avoided", lang,
                                                      hazards=_names(passed, routing, lang)))
-            if suggested is None:
+            if picked:
+                pass                       # the direct road only (Valhalla failed above)
+            elif suggested is None:
                 status = "no_way_around"
                 message = routing.text("no_way_around", lang,
                                        hazards=_names(sorted(blocking, key=lambda h: not
@@ -201,8 +244,9 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
             elif suggested is fastest or _same_road(suggested["coords"], fastest["coords"]):
                 picked = [("suggested", fastest, [])]
             else:
-                gone = [h for h in avoided if _blocks(h, fastest["coords"])
-                        and not _blocks(h, suggested["coords"])]
+                sbox = _box(suggested["coords"], BOX_MARGIN_M)
+                gone = [h for h in avoided if _blocks(h, fastest["coords"], fbox)
+                        and not _blocks(h, suggested["coords"], sbox)]
                 picked = [("suggested", suggested, gone), ("fastest", fastest, [])]
 
     out_routes = []
@@ -213,14 +257,17 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
         districts = await route_districts(conn, r["coords"])
         route_districts_seen |= {name for name, _ in districts}
         t = _time(r["duration_s"], districts, routing)
+        rbox = _box(r["coords"], max(BOX_MARGIN_M, settings.route_hazard_buffer_m))
         on = []
         for h in hazards:
-            d = _on_route(h, r["coords"], settings)
+            d = _on_route(h, r["coords"], settings, rbox)
             if d is not None and h not in avoided:
                 on.append((d, h))
         on_out = [_hazard_out(h, r["coords"], d) for d, h in
                   sorted(on, key=lambda p: _along_m(r["coords"], p[1].lat, p[1].lon))]
-        out_routes.append({"kind": kind, "name": routing.text(kind, lang),
+        # A suggested route that goes around nothing is just "Suggested route" (review 2 Dec).
+        name_key = "suggested_direct" if kind == "suggested" and not avoided else kind
+        out_routes.append({"kind": kind, "name": routing.text(name_key, lang),
                            "distance_m": round(r["distance_m"], 1),
                            "duration_engine_s": round(r["duration_s"]),
                            "time_estimate": t,

@@ -93,6 +93,25 @@ def valhalla_data_present(settings: Settings) -> bool:
     return (folder / "valhalla_tiles.tar").exists() or (folder / "valhalla_tiles").is_dir()
 
 
+def start_valhalla(settings: Settings) -> None:
+    """Start the route-around engine if configured. Optional (journeys fall back to OSRM), so a
+    problem here only prints a warning and the demo carries on (review 2 Dec 2026)."""
+    if not settings.valhalla_url:
+        return
+    if not valhalla_data_present(settings):
+        _say("    route-around (Valhalla): skipped, road data missing in Local-Tools/valhalla")
+        return
+    if container_state(VALHALLA) != "running" and _run(
+            ["docker", "compose", "--profile", "routing", "up", "-d", "valhalla"]).returncode != 0:
+        _say("    route-around (Valhalla): could not start the container; journeys use OSRM")
+        return
+    probe = settings.valhalla_url.rstrip("/") + "/status"
+    if not _wait(lambda: (r := _get(probe)) is not None and r.status_code == 200, 120, 2):
+        _say("    route-around (Valhalla): did not answer within 120 s; journeys use OSRM")
+        return
+    _say("    route-around (Valhalla): ready")
+
+
 def valhalla_check(settings: Settings) -> Check:
     """Journey planner (2 Dec 2026): Valhalla lets suggested routes go around hazards. Without
     it journeys still work through OSRM, but only list the hazards on the way."""
@@ -231,17 +250,7 @@ def start(settings: Settings) -> None:
         if not _wait(lambda: (r := _get(probe)) is not None and r.status_code == 200, 60, 2):
             raise DemoError("Map routing did not answer within 60 seconds.")
         _say("    ready")
-    if settings.valhalla_url and valhalla_data_present(settings):
-        if container_state(VALHALLA) != "running":
-            if _run(["docker", "compose", "--profile", "routing", "up", "-d", "valhalla"]) \
-                    .returncode != 0:
-                raise DemoError("Could not start the route-around container (valhalla).")
-        probe = settings.valhalla_url.rstrip("/") + "/status"
-        if not _wait(lambda: (r := _get(probe)) is not None and r.status_code == 200, 120, 2):
-            raise DemoError("Route-around (Valhalla) did not answer within 120 seconds.")
-        _say("    route-around (Valhalla): ready")
-    elif settings.valhalla_url:
-        _say("    route-around (Valhalla): skipped, road data missing in Local-Tools/valhalla")
+    start_valhalla(settings)
 
     logs = run_dir(settings)
     _say("3/5 API ...")

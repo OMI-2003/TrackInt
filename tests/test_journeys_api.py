@@ -64,6 +64,8 @@ class Fake:
             answer = with_exclusions(len(exclude)) if with_exclusions else [route(DETOUR, 52, 80)]
             if answer is None:
                 raise NoRouteFound("no path")
+            if answer == "down":
+                raise RoutingUnavailable("error 176 / timeout")
             return answer
 
         async def osrm(settings, origin, dest, alternatives=True, client=None):
@@ -275,3 +277,33 @@ def test_a_point_a_bit_off_the_road_is_a_warning(s, monkeypatch):
     Fake(monkeypatch)
     body = plan(s, origin={"lat": 30.34, "lon": 78.03}).json()        # ~2.2 km from the road
     assert any("origin is about 2.2 km" in w for w in body["warnings"])
+
+
+# ------------------------------------------------------------- review fixes (2 Dec 2026)
+
+def test_valhalla_failing_on_the_second_call_still_gives_the_fastest_road(s, monkeypatch):
+    Fake(monkeypatch, [CONFIRMED_SLIDE], with_exclusions=lambda n: "down")
+    res = plan(s)
+    assert res.status_code == 200
+    body = res.json()
+    assert kinds(body) == ["fastest"] and ROUTING.text("fallback", "en") in body["warnings"]
+    assert titles(body["routes"][0]["hazards_on_route"]) == ["Landslide near Tapovan"]
+
+
+def test_a_direct_route_is_not_called_around_hazards(s, monkeypatch):
+    Fake(monkeypatch, [FIRE])
+    r = plan(s).json()["routes"][0]
+    assert r["kind"] == "suggested" and r["name"] == ROUTING.text("suggested_direct", "en")
+    Fake(monkeypatch, [CONFIRMED_SLIDE])
+    assert plan(s).json()["routes"][0]["name"] == ROUTING.text("suggested", "en")
+
+
+def test_hazards_far_from_the_route_are_not_measured(s, monkeypatch):
+    far = [item("moderated_incident", ["fire"], 29.0 + k * 0.001, 80.5) for k in range(200)]
+    Fake(monkeypatch, far)
+    calls = []
+    real = service.point_to_polyline_m
+    monkeypatch.setattr(service, "point_to_polyline_m",
+                        lambda *a: calls.append(1) or real(*a))
+    assert plan(s).status_code == 200
+    assert len(calls) < 20

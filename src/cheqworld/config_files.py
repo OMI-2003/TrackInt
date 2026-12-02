@@ -192,6 +192,7 @@ class RoutingRules:
     route_around: dict[str, int]
     rounding_margin_m: int
     max_exclude_perimeter_m: int
+    max_exclude_vertices: int
     hill_districts: frozenset[str]
     time_factor_hill: tuple[float, float]
     time_factor_plains: tuple[float, float]
@@ -213,6 +214,7 @@ def load_routing_rules(config_dir: Path) -> RoutingRules:
         route_around={str(k): int(v) for k, v in data["route_around"].items()},
         rounding_margin_m=int(data["rounding_margin_m"]),
         max_exclude_perimeter_m=int(data["max_exclude_perimeter_m"]),
+        max_exclude_vertices=int(data.get("max_exclude_vertices", 100)),
         hill_districts=frozenset(data["hill_districts"]),
         time_factor_hill=tuple(float(x) for x in data["time_factor_hill"]),
         time_factor_plains=tuple(float(x) for x in data["time_factor_plains"]),
