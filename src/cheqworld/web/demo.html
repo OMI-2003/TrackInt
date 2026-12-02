@@ -84,6 +84,13 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card2); }
 #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(92vw, 520px); padding: 10px 14px;
          border-radius: 12px; background: var(--fg); color: var(--bg); font-size: 14px; z-index: 1000; }
+/* Journey planner (Omar 2 Dec 2026): suggest the best way around; the traveller decides. */
+.sugg { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sugg button { width: 100%; text-align: left; }
+.route { display: grid; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+.route.on { outline: 2px solid var(--accent); }
+.route ul { margin: 0; padding-left: 18px; font-size: 13px; }
+.stop { border-left: 3px solid var(--crit); padding-left: 10px; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -115,6 +122,24 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
     <section class="card">
       <h2 id="t-alerts">Alerts</h2>
       <div class="list" id="list"></div>
+    </section>
+
+    <section class="card" id="journey">
+      <h2 id="t-journey">Plan a journey</h2>
+      <div class="muted" id="t-journey-help">Suggests a way around reported road blocks and always shows the direct road too. You decide.</div>
+      <label><span id="t-from">From</span>
+        <div class="row"><input id="jFrom" autocomplete="off" placeholder="e.g. Dehradun" style="flex:1 1 160px">
+          <button type="button" id="jFromMap"><span id="t-onmap1">Tap on map</span></button></div></label>
+      <ul class="sugg" id="jFromList"></ul>
+      <label><span id="t-to">To</span>
+        <div class="row"><input id="jTo" autocomplete="off" placeholder="e.g. Joshimath" style="flex:1 1 160px">
+          <button type="button" id="jToMap"><span id="t-onmap2">Tap on map</span></button></div></label>
+      <ul class="sugg" id="jToList"></ul>
+      <div class="row">
+        <button type="button" id="jSwap"><span id="t-swap">Swap</span></button>
+        <button type="button" class="primary" id="jPlan"><span id="t-plan">Plan journey</span></button>
+      </div>
+      <div id="jResult" class="list" style="max-height:none"></div>
     </section>
 
     <section class="card" id="alertPage" hidden></section>
@@ -197,7 +222,9 @@ const UI = {
         "t-coverage": "Green line = Uttarakhand. Reports from inside the line are shown on the map; within about 1 km of the border a moderator decides first; from outside they are not shown.",
         "t-behind": "Behind the scenes", "t-behind-help": "What the backend did with the report you just sent. Needs a moderator login (it shows internal details).",
         "t-risk": "District risk", all: "All topics", none: "No known alerts. This does NOT mean the area is safe.", items: " alerts",
-        open: "Close", tapped: "Report place set on the map", nopl: "Add a place: use your location or tap the map." },
+        open: "Close", tapped: "Report place set on the map", nopl: "Add a place: use your location or tap the map.",
+        "t-journey": "Plan a journey", "t-journey-help": "Suggests a way around reported road blocks and always shows the direct road too. You decide.",
+        "t-from": "From", "t-to": "To", "t-onmap1": "Tap on map", "t-onmap2": "Tap on map", "t-swap": "Swap", "t-plan": "Plan journey" },
   hi: { "t-title": "ट्रैवेक्स · उत्तराखंड सुरक्षा नक्शा", "t-sub": "CheqWorld बैकएंड का डेमो (असली ऐप नहीं)। जानकारी हर 5 सेकंड में अपडेट होती है।",
         "t-mod": "मॉडरेटर पेज", "t-topic": "विषय", "t-alerts": "अलर्ट", "t-send": "सूचना भेजें", "t-what": "क्या हो रहा है?",
         "t-file": "फोटो, वॉयस नोट या दस्तावेज़ (वैकल्पिक)", "t-gps": "मेरी जगह इस्तेमाल करें", "t-when": "कब?", "t-sendbtn": "सूचना भेजें",
@@ -206,7 +233,9 @@ const UI = {
         "t-coverage": "हरी रेखा = उत्तराखंड। रेखा के अंदर की सूचनाएँ नक्शे पर दिखती हैं; सीमा के लगभग 1 किमी पास पहले मॉडरेटर फ़ैसला करता है; बाहर की सूचनाएँ नहीं दिखतीं।",
         "t-behind": "पर्दे के पीछे", "t-behind-help": "आपकी भेजी सूचना के साथ बैकएंड ने क्या किया। इसके लिए मॉडरेटर लॉगिन चाहिए।",
         "t-risk": "ज़िले का जोखिम", all: "सभी विषय", none: "कोई ज्ञात अलर्ट नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।", items: " अलर्ट",
-        open: "बंद करें", tapped: "सूचना की जगह नक्शे पर चुनी गई", nopl: "जगह जोड़ें: अपनी जगह इस्तेमाल करें या नक्शे पर टैप करें।" },
+        open: "बंद करें", tapped: "सूचना की जगह नक्शे पर चुनी गई", nopl: "जगह जोड़ें: अपनी जगह इस्तेमाल करें या नक्शे पर टैप करें।",
+        "t-journey": "यात्रा की योजना", "t-journey-help": "रिपोर्ट की गई सड़क रुकावटों से बचने का रास्ता सुझाता है और सीधा रास्ता भी दिखाता है। फ़ैसला आपका।",
+        "t-from": "कहाँ से", "t-to": "कहाँ तक", "t-onmap1": "नक्शे पर चुनें", "t-onmap2": "नक्शे पर चुनें", "t-swap": "बदलें", "t-plan": "रास्ता खोजें" },
 };
 const TOPICS = [["", "all"], ["weather", "Weather", "मौसम"], ["land", "Landslide & earthquake", "भूस्खलन और भूकंप"], ["fire", "Fire", "आग"],
                 ["traffic", "Traffic", "यातायात"], ["infrastructure", "Infrastructure", "बिजली, पुल और नेटवर्क"],
@@ -222,6 +251,7 @@ function setLang(l) {
   $("topic").value = keep;
   loadAlerts(); loadRisk(); drawCoverage();
   if (openId) openAlert(openId);
+  if (journeyShown) planJourney();
 }
 $("lang-en").addEventListener("click", () => setLang("en"));
 $("lang-hi").addEventListener("click", () => setLang("hi"));
@@ -239,7 +269,10 @@ function initMap() {
   map.createPane("coverage");                       // Uttarakhand: under the alert dots
   map.getPane("coverage").style.zIndex = 350;
   layer = L.layerGroup().addTo(map);
-  map.on("click", (e) => setPlace(e.latlng.lat, e.latlng.lng, 50, UI[lang].tapped));
+  map.on("click", (e) => {
+    if (journeyPick) { setJourneyPoint(journeyPick, { lat: e.latlng.lat, lon: e.latlng.lng }); return; }
+    setPlace(e.latlng.lat, e.latlng.lng, 50, UI[lang].tapped);
+  });
 }
 // Uttarakhand on the map (Omar 1 Dec 2026): the border the backend checks reports against
 // (GET /v1/map/coverage, OpenStreetMap), everything outside slightly grey, districts as thin
@@ -463,6 +496,142 @@ async function followTrace(reportId) {
     await new Promise((r) => setTimeout(r, 2000));
   }
 }
+
+// --------------------------------------------------------------------- journey planner
+// Omar, 2 Dec 2026: "suggest the best possible way around; then it's their wish". The page
+// shows every route the backend returns; clicking one only highlights it. Text via el() only.
+const JUI = {
+  en: { h: "h", min: "min", km: "km", fromStart: "from start", confirmed: "CONFIRMED", unverified: "UNVERIFIED",
+        official: "official warning", satellite: "satellite detection", quake: "earthquake", news: "news",
+        avoided: "Goes around:", passes: "On this route:", districts: "Official warnings on the way:",
+        pickFrom: "Tap the map to set the start", pickTo: "Tap the map to set the destination",
+        need: "Choose where from and where to.", none: "No match. Try another spelling or tap the map.",
+        mapPoint: "Point on the map", failed: "Could not plan the journey: " },
+  hi: { h: "घं", min: "मि", km: "किमी", fromStart: "शुरुआत से", confirmed: "पुष्टि हुई", unverified: "असत्यापित",
+        official: "सरकारी चेतावनी", satellite: "उपग्रह से पता चला", quake: "भूकंप", news: "ख़बर",
+        avoided: "इनसे बचकर:", passes: "इस रास्ते पर:", districts: "रास्ते में सरकारी चेतावनियाँ:",
+        pickFrom: "शुरुआत चुनने के लिए नक्शे पर टैप करें", pickTo: "मंज़िल चुनने के लिए नक्शे पर टैप करें",
+        need: "कहाँ से और कहाँ तक चुनें।", none: "कुछ नहीं मिला। दूसरी स्पेलिंग आज़माएँ या नक्शे पर टैप करें।",
+        mapPoint: "नक्शे पर चुनी जगह", failed: "रास्ता नहीं मिल सका: " },
+};
+function fmtDuration(s, l) {
+  const t = JUI[l] || JUI.en, m = Math.round(s / 60), h = Math.floor(m / 60), r = m % 60;
+  return h ? h + " " + t.h + " " + r + " " + t.min : r + " " + t.min;
+}
+function journeySummary(route, l) {
+  const t = JUI[l] || JUI.en, km = route.distance_m / 1000;
+  return { title: route.name,
+           time: fmtDuration(route.time_estimate.min_s, l) + " – " + fmtDuration(route.time_estimate.max_s, l),
+           distance: (km >= 10 ? Math.round(km) : km.toFixed(1)) + " " + t.km };
+}
+function hazardLine(h, l) {
+  const t = JUI[l] || JUI.en;
+  const tag = h.kind === "moderated_incident" ? t.confirmed : h.kind === "unverified_report" ? t.unverified
+    : h.source_kind === "official_warning" ? t.official : h.source_kind === "satellite_fire" ? t.satellite
+    : h.source_kind === "earthquake" ? t.quake : t.news;
+  const where = h.distance_from_start_m == null ? "" : " · " + Math.round(h.distance_from_start_m / 1000) + " " + t.km + " " + t.fromStart;
+  return h.title + " · " + tag + where;
+}
+function routeStyle(kind) {
+  if (kind === "suggested") return { weight: 7, color: "#1D5FD1", dashArray: null, opacity: 0.9 };
+  if (kind === "fastest") return { weight: 5, color: "#D2691E", dashArray: "8 8", opacity: 0.85 };
+  return { weight: 3, color: "#5B6573", dashArray: null, opacity: 0.6 };
+}
+let journeyPick = null, journeyShown = false, journeyLayer = null, journeyLines = [];
+const journeyPoints = { from: null, to: null };
+function setJourneyPoint(which, p) {
+  journeyPick = null;
+  journeyPoints[which] = p;
+  $(which === "from" ? "jFrom" : "jTo").value = p.name || (JUI[lang] || JUI.en).mapPoint + " " + p.lat.toFixed(3) + ", " + p.lon.toFixed(3);
+  $(which === "from" ? "jFromList" : "jToList").replaceChildren();
+}
+function wireSearch(which) {
+  const input = $(which === "from" ? "jFrom" : "jTo"), list = $(which === "from" ? "jFromList" : "jToList");
+  let timer = null, asked = 0;
+  input.addEventListener("input", () => {
+    journeyPoints[which] = null;
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 2) { list.replaceChildren(); return; }
+    timer = setTimeout(async () => {
+      const mine = ++asked;
+      let res;
+      try { res = await getJSON("/v1/places/search?limit=6&q=" + encodeURIComponent(q)); } catch (e) { return; }
+      if (mine !== asked) return;                     // a newer search already started
+      if (!res.results.length) { list.replaceChildren(el("li", { class: "muted" }, (JUI[lang] || JUI.en).none)); return; }
+      list.replaceChildren(...res.results.map((r) => el("li", null, el("button", { type: "button", onclick: () =>
+        setJourneyPoint(which, { place_id: r.id, lat: r.point.lat, lon: r.point.lon,
+                                 name: ((lang === "hi" && r.name_hi) || r.name) + (r.district ? ", " + r.district : "") }) },
+        ((lang === "hi" && r.name_hi) || r.name), el("span", { class: "muted" }, " · " + r.kind + (r.district ? " · " + r.district : ""))))));
+    }, 300);
+  });
+}
+function journeyBody(p) {
+  return p.place_id ? { place_id: p.place_id } : { lat: p.lat, lon: p.lon };
+}
+function highlight(i) {
+  journeyLines.forEach((line, k) => line.setStyle({ opacity: k === i ? 1 : 0.35 }));
+  document.querySelectorAll("#jResult .route").forEach((n, k) => n.classList.toggle("on", k === i));
+}
+async function planJourney() {
+  const t = JUI[lang] || JUI.en;
+  if (!journeyPoints.from || !journeyPoints.to) { toast(t.need); return; }
+  $("jPlan").disabled = true;
+  let body;
+  try {
+    const res = await fetch("/v1/journeys", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ origin: journeyBody(journeyPoints.from), destination: journeyBody(journeyPoints.to), lang }) });
+    body = await res.json();
+    if (!res.ok) { $("jResult").replaceChildren(el("div", { class: "stop" }, t.failed + (body.detail && typeof body.detail === "string" ? body.detail : res.status))); return; }
+  } catch (e) { toast(t.failed + e.message); return; }
+  finally { $("jPlan").disabled = false; }
+  journeyShown = true;
+  const out = [];
+  if (body.message) out.push(el("div", { class: "stop" }, body.message));
+  for (const w of body.warnings) out.push(el("div", { class: "notice" }, w));
+  if (body.district_warnings.length) out.push(el("div", null, el("b", null, t.districts),
+    el("ul", { class: "reasons" }, body.district_warnings.map((w) => el("li", null, w.text)))));
+  body.routes.forEach((r, i) => {
+    const sum = journeySummary(r, lang);
+    out.push(el("div", { class: "route", tabindex: "0", onclick: () => highlight(i) },
+      el("div", { class: "row between" }, el("b", { style: "color:" + routeStyle(r.kind).color }, sum.title),
+        el("span", { class: "muted" }, sum.time + " · " + sum.distance)),
+      el("div", null, r.why),
+      r.hazards_avoided.length ? el("div", null, el("span", { class: "muted" }, t.avoided),
+        el("ul", null, r.hazards_avoided.map((h) => el("li", null, hazardLine(h, lang))))) : null,
+      r.hazards_on_route.length ? el("div", null, el("span", { class: "muted" }, t.passes),
+        el("ul", null, r.hazards_on_route.map((h) => el("li", null, hazardLine(h, lang))))) : null));
+  });
+  out.push(el("div", { class: "notice" }, body.notice));
+  $("jResult").replaceChildren(...out);
+  if (!map) return;
+  if (journeyLayer) journeyLayer.remove();
+  journeyLayer = L.layerGroup().addTo(map);
+  journeyLines = [];
+  const all = [];
+  [...body.routes].reverse().forEach((r) => {
+    const pts = r.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+    all.push(...pts);
+    const line = L.polyline(pts, routeStyle(r.kind)).bindTooltip(el("span", null, r.name)).addTo(journeyLayer);
+    journeyLines.unshift(line);
+    for (const h of r.hazards_avoided) if (h.point && h.avoid_radius_m)
+      L.circle([h.point.coordinates[1], h.point.coordinates[0]], { radius: h.avoid_radius_m, color: "#C8262D", weight: 1, fillOpacity: 0.12 })
+        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer);
+    for (const h of r.hazards_on_route) if (h.point)
+      L.circleMarker([h.point.coordinates[1], h.point.coordinates[0]], { radius: 6, color: "#C8262D", fillOpacity: 0.8 })
+        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer);
+  });
+  if (all.length) map.fitBounds(all, { padding: [16, 16] });
+  highlight(0);
+}
+wireSearch("from"); wireSearch("to");
+$("jFromMap").addEventListener("click", () => { journeyPick = "from"; toast((JUI[lang] || JUI.en).pickFrom); });
+$("jToMap").addEventListener("click", () => { journeyPick = "to"; toast((JUI[lang] || JUI.en).pickTo); });
+$("jSwap").addEventListener("click", () => {
+  [journeyPoints.from, journeyPoints.to] = [journeyPoints.to, journeyPoints.from];
+  [$("jFrom").value, $("jTo").value] = [$("jTo").value, $("jFrom").value];
+});
+$("jPlan").addEventListener("click", planJourney);
 
 // --------------------------------------------------------------------------------- start
 initMap();

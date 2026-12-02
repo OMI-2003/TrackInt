@@ -108,6 +108,7 @@ def _hazard_out(h: Hazard, coords: list[list[float]], distance: float | None) ->
     return {"id": h.id, "kind": h.kind, "source_kind": h.source_kind, "label": h.label,
             "title": h.title, "categories": h.categories, "district": h.district,
             "confirmed": h.confirmed, "route_around": h.route_around,
+            "avoid_radius_m": h.radius_m or None,
             "point": None if h.lat is None else {"type": "Point",
                                                  "coordinates": [h.lon, h.lat]},
             "distance_from_route_m": None if distance is None else int(round(distance)),

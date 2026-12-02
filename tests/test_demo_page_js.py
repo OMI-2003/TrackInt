@@ -130,3 +130,63 @@ def test_no_state_draws_nothing(tmp_path):
 check(maskRings(null).length === 0, "no state");
 check(maskRings({ type: "Point", coordinates: [79, 30] }).length === 0, "not an area");
 """, tmp_path)
+
+
+# ----------------------------------------------- journey planner panel (Omar, 2 Dec 2026)
+
+def run_journey(body: str, tmp_path: Path) -> None:
+    code = (STUBS + page_code("JUI", "fmtDuration", "journeySummary", "hazardLine",
+                              "routeStyle") + "\n" + body + '\nsay("OK");\n')
+    script = tmp_path / "journey_test.js"
+    script.write_text(code, encoding="utf-8")
+    out = subprocess.run([RUNNER, str(script)], capture_output=True, text=True, timeout=30)
+    assert out.stdout.strip().endswith("OK"), out.stdout + out.stderr
+
+
+def test_journey_summary_shows_a_time_range_and_km(tmp_path):
+    run_journey("""
+const r = { name: "Suggested: around known hazards", distance_m: 318400,
+            time_estimate: { min_s: 33000, max_s: 45600 } };
+const en = journeySummary(r, "en");
+check(en.title === "Suggested: around known hazards", "title " + en.title);
+check(en.time === "9 h 10 min – 12 h 40 min", "time " + en.time);
+check(en.distance === "318 km", "km " + en.distance);
+const hi = journeySummary(r, "hi");
+check(hi.time === "9 घं 10 मि – 12 घं 40 मि", "hi time " + hi.time);
+check(journeySummary({ name: "x", distance_m: 2500, time_estimate: { min_s: 600, max_s: 720 } },
+                     "en").time === "10 min – 12 min", "short");
+check(journeySummary({ name: "x", distance_m: 2500, time_estimate: { min_s: 600, max_s: 720 } },
+                     "en").distance === "2.5 km", "short km");
+""", tmp_path)
+
+
+def test_hazard_lines_carry_their_label_and_never_say_safe(tmp_path):
+    run_journey("""
+const base = { title: "Landslide near Tapovan", distance_from_start_m: 41000 };
+const lines = [
+  hazardLine({ ...base, kind: "moderated_incident" }, "en"),
+  hazardLine({ ...base, kind: "unverified_report" }, "en"),
+  hazardLine({ ...base, kind: "api_suggestion", source_kind: "official_warning" }, "en"),
+  hazardLine({ ...base, kind: "api_suggestion", source_kind: "satellite_fire" }, "en"),
+  hazardLine({ ...base, kind: "api_suggestion", source_kind: "earthquake" }, "en"),
+  hazardLine({ ...base, kind: "api_suggestion", source_kind: "news" }, "en"),
+];
+check(lines[0] === "Landslide near Tapovan · CONFIRMED · 41 km from start", lines[0]);
+check(lines[1].includes("UNVERIFIED"), lines[1]);
+check(lines[2].includes("official warning"), lines[2]);
+check(lines[3].includes("satellite"), lines[3]);
+check(lines[4].includes("earthquake"), lines[4]);
+check(lines[5].includes("news"), lines[5]);
+for (const l of lines) check(!/safe/i.test(l), "says safe: " + l);
+check(hazardLine({ title: "T", kind: "unverified_report", distance_from_start_m: null }, "hi")
+      === "T · असत्यापित", "hi no distance");
+""", tmp_path)
+
+
+def test_route_styles_tell_the_routes_apart(tmp_path):
+    run_journey("""
+const s = routeStyle("suggested"), f = routeStyle("fastest"), o = routeStyle("other");
+check(s.weight > f.weight && f.weight > o.weight, "weights");
+check(!s.dashArray && f.dashArray, "fastest dashed");
+check(s.color !== f.color && f.color !== o.color, "colours");
+""", tmp_path)
