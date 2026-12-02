@@ -785,6 +785,46 @@
         }
       }
     },
+    "/v1/journeys": {
+      "post": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Plan a journey around known hazards (journey planner)",
+        "description": "A SUGGESTED route around road-blocking reports and the FASTEST direct road with every\nhazard on it: the traveller decides (Omar, 2 Dec 2026). Never says a road is safe.",
+        "operationId": "journeys_v1_journeys_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JourneyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/routes": {
       "post": {
         "tags": [
@@ -4074,6 +4114,76 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "JourneyIn": {
+        "properties": {
+          "origin": {
+            "$ref": "#/components/schemas/JourneyPoint"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/JourneyPoint"
+          },
+          "lang": {
+            "type": "string",
+            "enum": [
+              "en",
+              "hi"
+            ],
+            "title": "Lang",
+            "default": "en"
+          }
+        },
+        "type": "object",
+        "required": [
+          "origin",
+          "destination"
+        ],
+        "title": "JourneyIn"
+      },
+      "JourneyPoint": {
+        "properties": {
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id"
+          }
+        },
+        "type": "object",
+        "title": "JourneyPoint",
+        "description": "A start or end: a map point (lat, lon) or a place from /v1/places/search (place_id)."
       },
       "LifecycleState": {
         "type": "string",

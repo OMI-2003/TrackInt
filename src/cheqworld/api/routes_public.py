@@ -3,7 +3,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select, text
 
 from cheqworld.alerts.categories import category_list
@@ -174,6 +174,61 @@ async def place_search(engine: DB, settings: SettingsDep,
     async with engine.connect() as conn:
         results = await search_places(conn, q, limit=limit, mock_mode=settings.mock_mode)
     return {"query": q, "results": results, "attribution": ATTRIBUTION}
+
+
+class JourneyPoint(BaseModel):
+    """A start or end: a map point (lat, lon) or a place from /v1/places/search (place_id)."""
+    lat: float | None = Field(None, ge=-90, le=90)
+    lon: float | None = Field(None, ge=-180, le=180)
+    place_id: str | None = Field(None, max_length=80)
+
+    @model_validator(mode="after")
+    def _one_kind(self):
+        if self.place_id is None and (self.lat is None or self.lon is None):
+            raise ValueError("Give lat and lon, or a place_id from /v1/places/search.")
+        return self
+
+
+class JourneyIn(BaseModel):
+    origin: JourneyPoint
+    destination: JourneyPoint
+    lang: Literal["en", "hi"] = "en"
+
+
+async def _journey_point(conn, p: JourneyPoint) -> tuple[float, float]:
+    if p.place_id is None:
+        return (p.lat, p.lon)
+    what, _, pid = p.place_id.partition(":")
+    table = {"place": "places", "facility": "facilities"}.get(what)   # fixed names only
+    row = None if table is None else (await conn.execute(text(
+        f"SELECT ST_Y(location::geometry), ST_X(location::geometry) FROM {table} "
+        "WHERE id = :id"), {"id": pid})).first()
+    if row is None:
+        raise HTTPException(422, f"Unknown place_id {p.place_id!r}.")
+    return (float(row[0]), float(row[1]))
+
+
+@router.post("/journeys", summary="Plan a journey around known hazards (journey planner)")
+async def journeys(body: JourneyIn, engine: DB, settings: SettingsDep, rules: Rules,
+                   registry: Registry):
+    """A SUGGESTED route around road-blocking reports and the FASTEST direct road with every
+    hazard on it: the traveller decides (Omar, 2 Dec 2026). Never says a road is safe."""
+    from cheqworld.config_files import load_routing_rules
+    from cheqworld.journeys.service import plan_journey
+
+    routing = load_routing_rules(settings.config_dir)
+    async with engine.connect() as conn:
+        origin = await _journey_point(conn, body.origin)
+        dest = await _journey_point(conn, body.destination)
+        try:
+            result = await plan_journey(conn, settings, rules, registry, routing, origin, dest,
+                                        body.lang)
+        except NoRouteFound as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except RoutingUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        result["sources"] = await source_statuses(conn, settings, registry)
+    return result
 
 
 class RouteIn(BaseModel):

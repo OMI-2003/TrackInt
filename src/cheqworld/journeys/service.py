@@ -1,0 +1,253 @@
+"""Plan a journey (Omar, 2 Dec 2026): "my work should be to suggest the best possible way around;
+now it's their wish to continue with their wish."
+
+The traveller always gets a choice, never an order:
+- a SUGGESTED route that goes around road-blocking reports (step-down ladder: confirmed AND
+  UNVERIFIED -> confirmed only -> "no known way around"), and
+- the FASTEST direct road with every hazard on it, always shown.
+Nothing is treated as true: an avoided UNVERIFIED report is only a suggestion. Valhalla does the
+avoiding; without it the planner falls back to OSRM and only lists hazards. Trips are not stored.
+"""
+
+from typing import Any
+
+from sqlalchemy import text
+
+from cheqworld.config import Settings
+from cheqworld.config_files import AlertRules, RoutingRules
+from cheqworld.core.geo import haversine_m, point_to_polyline_m
+from cheqworld.db import Conn
+from cheqworld.geo.routing import (
+    FAR_FROM_ROAD_M,
+    MAX_SNAP_M,
+    NoRouteFound,
+    RoutingUnavailable,
+    osrm_routes,
+)
+from cheqworld.journeys.hazards import Exclusions, Hazard, exclusion_set, known_hazards
+from cheqworld.journeys.valhalla import valhalla_routes
+
+Point = tuple[float, float]   # (lat, lon)
+SAME_ROAD_M = 150.0           # two routes this close everywhere are the same road
+MAX_NAMED = 3
+
+
+async def route_districts(conn: Conn, coords: list[list[float]]) -> list[tuple[str, float]]:
+    """Districts the route runs through with their share of its length (0..1)."""
+    rows = (await conn.execute(text("""
+        SELECT b.name, ST_Length(ST_Intersection(b.area::geometry, CAST(:line AS geometry))
+                                 ::geography) AS m
+        FROM admin_boundaries b
+        WHERE b.admin_level = 5 AND ST_Intersects(b.area, CAST(:line AS geography))
+    """), {"line": _ewkt(coords)})).all() if coords else []
+    total = sum(float(r.m) for r in rows) or 1.0
+    return [(r.name, float(r.m) / total) for r in rows if float(r.m) > 0]
+
+
+def _ewkt(coords: list[list[float]]) -> str:
+    return "SRID=4326;LINESTRING(" + ",".join(f"{lon} {lat}" for lon, lat in coords) + ")"
+
+
+def _time(duration_s: float, districts: list[tuple[str, float]],
+          routing: RoutingRules) -> dict[str, int]:
+    """Engine time x factor range, weighted by the route's share in hill districts. No district
+    data = treated as hills (most roads here are; better too long than too short)."""
+    hill = sum(share for name, share in districts if name in routing.hill_districts) \
+        if districts else 1.0
+    lo = hill * routing.time_factor_hill[0] + (1 - hill) * routing.time_factor_plains[0]
+    hi = hill * routing.time_factor_hill[1] + (1 - hill) * routing.time_factor_plains[1]
+    return {"min_s": int(round(duration_s * lo / 60) * 60),
+            "max_s": int(round(duration_s * hi / 60) * 60)}
+
+
+def _along_m(coords: list[list[float]], lat: float, lon: float) -> int:
+    """Rough distance from the start along the route to the point nearest the hazard."""
+    best, run, best_run = float("inf"), 0.0, 0.0
+    for i, (x, y) in enumerate(coords):
+        if i:
+            px, py = coords[i - 1]
+            run += haversine_m(py, px, y, x)
+        d = haversine_m(lat, lon, y, x)
+        if d < best:
+            best, best_run = d, run
+    return int(round(best_run))
+
+
+def _name(h: Hazard, routing: RoutingRules, lang: str) -> str:
+    if h.kind == "moderated_incident":
+        return f"{h.title} ({routing.text('labels_confirmed', lang)})"
+    if h.kind == "unverified_report":
+        return f"{h.title} ({routing.text('labels_unverified', lang)})"
+    return h.title
+
+
+def _names(hazards: list[Hazard], routing: RoutingRules, lang: str) -> str:
+    return ", ".join(_name(h, routing, lang) for h in hazards[:MAX_NAMED])
+
+
+def _on_route(h: Hazard, coords: list[list[float]], settings: Settings) -> float | None:
+    if h.lat is None:
+        return None
+    d = point_to_polyline_m(h.lat, h.lon, coords)
+    return d if d <= max(settings.route_hazard_buffer_m, h.radius_m) else None
+
+
+def _blocks(h: Hazard, coords: list[list[float]]) -> bool:
+    return h.route_around and h.lat is not None and \
+        point_to_polyline_m(h.lat, h.lon, coords) <= h.radius_m
+
+
+def _same_road(a: list[list[float]], b: list[list[float]]) -> bool:
+    def inside(x: list[list[float]], y: list[list[float]]) -> bool:
+        step = max(1, len(x) // 50)
+        return all(point_to_polyline_m(lat, lon, y) <= SAME_ROAD_M for lon, lat in x[::step])
+    return inside(a, b) and inside(b, a)
+
+
+def _hazard_out(h: Hazard, coords: list[list[float]], distance: float | None) -> dict[str, Any]:
+    return {"id": h.id, "kind": h.kind, "source_kind": h.source_kind, "label": h.label,
+            "title": h.title, "categories": h.categories, "district": h.district,
+            "confirmed": h.confirmed, "route_around": h.route_around,
+            "point": None if h.lat is None else {"type": "Point",
+                                                 "coordinates": [h.lon, h.lat]},
+            "distance_from_route_m": None if distance is None else int(round(distance)),
+            "distance_from_start_m": None if h.lat is None else _along_m(coords, h.lat, h.lon)}
+
+
+def _snap_check(routes: list[dict], origin: Point, dest: Point) -> list[str]:
+    """Like OSRM: points far from any road get a warning; very far = outside the map."""
+    if not routes or not routes[0]["coords"]:
+        return []
+    coords = routes[0]["coords"]
+    warnings = []
+    for label, (lat, lon), (rlon, rlat) in (("origin", origin, coords[0]),
+                                           ("destination", dest, coords[-1])):
+        moved = haversine_m(lat, lon, rlat, rlon)
+        if moved > MAX_SNAP_M:
+            raise NoRouteFound(f"No road route found: the {label} is outside the routing map "
+                               "area (far from any mapped road in and around Uttarakhand).")
+        if moved > FAR_FROM_ROAD_M:
+            warnings.append(f"The {label} is about {moved / 1000:.1f} km from the nearest mapped "
+                            "road; the route starts/ends at that road point.")
+    return warnings
+
+
+async def _try(settings: Settings, origin: Point, dest: Point, ex: Exclusions) -> dict | None:
+    try:
+        return (await valhalla_routes(settings, origin, dest, exclude=ex.rings,
+                                      alternates=1))[0]
+    except NoRouteFound:
+        return None
+
+
+async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, registry: dict,
+                       routing: RoutingRules, origin: Point, dest: Point,
+                       lang: str = "en") -> dict[str, Any]:
+    hazards = await known_hazards(conn, settings, rules, registry, routing, lang=lang)
+    warnings: list[str] = []
+    status, message = "ok", None
+    try:
+        direct = await valhalla_routes(settings, origin, dest, alternates=1)
+        engine = "valhalla"
+    except RoutingUnavailable:
+        osrm = await osrm_routes(settings, origin, dest, True)   # 503 if this fails too
+        direct = [{"distance_m": float(r.get("distance") or 0.0),
+                   "duration_s": float(r.get("duration") or 0.0),
+                   "coords": r["geometry"]["coordinates"]} for r in osrm["routes"]]
+        engine = "osrm"
+    if not direct:
+        raise NoRouteFound("No road route found.")
+    warnings += _snap_check(direct, origin, dest)
+    fastest, extra = direct[0], direct[1:2]
+
+    picked: list[tuple[str, dict, list[Hazard]]] = []
+    if engine == "osrm":
+        warnings.append(routing.text("fallback", lang))
+        picked = [("fastest", fastest, []), *[("other", r, []) for r in extra]]
+    else:
+        full = exclusion_set(hazards, include_unverified=True, origin=origin, dest=dest,
+                             max_perimeter_m=routing.max_exclude_perimeter_m)
+        for key, group in (("start_inside", full.inside_start), ("end_inside", full.inside_end)):
+            if group:
+                warnings.append(routing.text(key, lang, hazards=_names(group, routing, lang)))
+        if full.dropped:
+            warnings.append(routing.text("too_many_areas", lang,
+                                         hazards=_names(full.dropped, routing, lang)))
+        blocking = [h for h in full.used if _blocks(h, fastest["coords"])]
+        if not blocking:
+            picked = [("suggested", fastest, []), *[("other", r, []) for r in extra]]
+        else:
+            suggested, avoided = await _try(settings, origin, dest, full), full.used
+            if suggested is None:
+                sure = exclusion_set(hazards, include_unverified=False, origin=origin,
+                                     dest=dest, max_perimeter_m=routing.max_exclude_perimeter_m)
+                if any(_blocks(h, fastest["coords"]) for h in sure.used):
+                    suggested, avoided = await _try(settings, origin, dest, sure), sure.used
+                else:   # only UNVERIFIED reports block it: the direct road is the suggestion
+                    suggested, avoided = fastest, []
+                if suggested is not None:
+                    passed = [h for h in full.used if not h.confirmed
+                              and _blocks(h, suggested["coords"])]
+                    if passed:
+                        warnings.append(routing.text("unverified_not_avoided", lang,
+                                                     hazards=_names(passed, routing, lang)))
+            if suggested is None:
+                status = "no_way_around"
+                message = routing.text("no_way_around", lang,
+                                       hazards=_names(sorted(blocking, key=lambda h: not
+                                                             h.confirmed), routing, lang))
+                picked = [("fastest", fastest, [])]
+            elif suggested is fastest or _same_road(suggested["coords"], fastest["coords"]):
+                picked = [("suggested", fastest, [])]
+            else:
+                gone = [h for h in avoided if _blocks(h, fastest["coords"])
+                        and not _blocks(h, suggested["coords"])]
+                picked = [("suggested", suggested, gone), ("fastest", fastest, [])]
+
+    out_routes = []
+    route_districts_seen: set[str] = set()
+    fastest_time = _time(fastest["duration_s"], await route_districts(conn, fastest["coords"]),
+                         routing)
+    for kind, r, avoided in picked:
+        districts = await route_districts(conn, r["coords"])
+        route_districts_seen |= {name for name, _ in districts}
+        t = _time(r["duration_s"], districts, routing)
+        on = []
+        for h in hazards:
+            d = _on_route(h, r["coords"], settings)
+            if d is not None and h not in avoided:
+                on.append((d, h))
+        on_out = [_hazard_out(h, r["coords"], d) for d, h in
+                  sorted(on, key=lambda p: _along_m(r["coords"], p[1].lat, p[1].lon))]
+        out_routes.append({"kind": kind, "name": routing.text(kind, lang),
+                           "distance_m": round(r["distance_m"], 1),
+                           "duration_engine_s": round(r["duration_s"]),
+                           "time_estimate": t,
+                           "geometry": {"type": "LineString", "coordinates": r["coords"]},
+                           "hazards_avoided": [_hazard_out(h, r["coords"], None)
+                                               for h in avoided],
+                           "hazards_on_route": on_out, "_on": [h for _, h in on],
+                           "_avoided": avoided})
+    for r in out_routes:
+        on, avoided = r.pop("_on"), r.pop("_avoided")
+        if avoided:
+            minutes = max(0, round((r["time_estimate"]["min_s"] - fastest_time["min_s"]) / 60))
+            r["why"] = routing.text("why_avoids", lang, hazards=_names(avoided, routing, lang),
+                                    minutes=str(minutes))
+        elif on:
+            r["why"] = routing.text("why_passes", lang, hazards=_names(on, routing, lang))
+        else:
+            r["why"] = routing.text("why_clear", lang)
+
+    district_warnings = [
+        {"id": h.id, "title": h.title, "label": h.label, "district": h.district,
+         "text": routing.text("district_warning", lang, district=h.district or "", title=h.title)}
+        for h in hazards if h.official and h.lat is None
+        and (h.district in route_districts_seen
+             or any(d in f"{h.title} {h.place_name or ''}" for d in route_districts_seen))]
+    result = {"notice": routing.text("notice", lang), "status": status, "engine": engine,
+              "warnings": warnings, "district_warnings": district_warnings,
+              "routes": out_routes}
+    if message:
+        result["message"] = message
+    return result
