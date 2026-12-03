@@ -40,7 +40,7 @@ Keep the repository inside a folder of its own; the tools put their large files 
 
 ```bash
 mkdir -p ~/CheQworld && cd ~/CheQworld          # on Windows: inside Ubuntu, not /mnt/c
-git clone https://github.com/OMI-2003/travix-backend.git Project-Code
+git clone https://github.com/OMI-2003/TrackInt.git Project-Code
 cd Project-Code
 export UV_PROJECT_ENVIRONMENT="$(pwd)/../Local-Tools/venv"
 uv sync --locked                                 # Python packages, exact versions (see below)
