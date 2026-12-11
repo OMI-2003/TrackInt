@@ -63,6 +63,10 @@ def for_earthquake(rules: AlertRules, magnitude: float | None) -> str:
     return "low"
 
 
+def for_gdacs(rules: AlertRules, alert_level: str | None) -> str:
+    return rules.severity["gdacs"].get(alert_level or "Green", "low")
+
+
 def for_satellite(rules: AlertRules) -> str:
     return rules.severity["satellite_fire"]
 

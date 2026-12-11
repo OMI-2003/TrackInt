@@ -55,6 +55,7 @@ FEED_SHOWN = {   # API suggestions (2 Dec 2026)
     "official_warning": "on the map as an API suggestion (official warning)",
     "satellite_fire": "on the map as an API suggestion (satellite fire, not ground-confirmed)",
     "earthquake": "on the map as an API suggestion (earthquake)",
+    "disaster_alert": "on the map as an API suggestion (international disaster alert)",
     "news": "on the map as an API suggestion (news mention, its words never shown)"}
 
 

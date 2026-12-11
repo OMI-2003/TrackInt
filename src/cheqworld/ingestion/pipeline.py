@@ -16,6 +16,7 @@ from cheqworld.classification.zero_shot import (
 )
 from cheqworld.config import Settings
 from cheqworld.config_files import Taxonomy, load_alert_rules, load_place_rules, load_screening
+from cheqworld.connectors.registry import sources_of_kind
 from cheqworld.core import audit
 from cheqworld.core.enums import ReportType, SourceType
 from cheqworld.core.text import detect_script, guess_language, normalize_text
@@ -25,7 +26,7 @@ from cheqworld.fast_alerts.gate import consider as consider_fast_alert
 from cheqworld.fast_alerts.groups import track as track_unverified
 from cheqworld.geo.boundaries import BORDER_REASON, INSIDE_CONFIRM_REASON
 from cheqworld.ingestion.cap import is_cap_message, link_cap_message
-from cheqworld.ingestion.dedupe import find_duplicate, find_nearby_detection
+from cheqworld.ingestion.dedupe import find_duplicate, find_nearby_detection, find_same_quake
 from cheqworld.ingestion.location import resolve_location
 from cheqworld.ingestion.quality import assess
 from cheqworld.ingestion.same_event import LINKABLE_SOURCES, find_possible_same_events
@@ -127,6 +128,12 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         duplicate = await find_nearby_detection(
             conn, source_id=raw.source.id, point=location.point,
             event_time=raw.timestamps.event_time, is_mock=raw.is_mock)
+    quake_sources = sources_of_kind("earthquake")
+    if (not duplicate.duplicate_of and raw.source.id in quake_sources
+            and location.point and raw.timestamps.event_time):
+        duplicate = await find_same_quake(
+            conn, source_id=raw.source.id, quake_sources=quake_sources, point=location.point,
+            event_time=raw.timestamps.event_time, is_mock=raw.is_mock)
     # The first detection of a group carries the source's review request; later pixels of the
     # same fire are never displayed on their own (duplicates are hidden), so they add no task.
     source_reasons = [] if duplicate.method == "nearby_detection" \
@@ -155,6 +162,11 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         review_outside_coverage=review_outside,
         priority_hint=raw.extra.get("review_priority"),
     )
+
+    if duplicate.method == "same_quake":
+        # The other agency's copy of a quake already waiting for (or decided by) a moderator:
+        # linked to it, never a second task or pin (11 Dec 2026).
+        review = review.model_copy(update={"required": False, "reasons": []})
 
     # Report filter (approved 19 Nov 2026): suspicious community reports are HELD for the
     # moderator - never shown at once, never pushed; the task keeps its priority.

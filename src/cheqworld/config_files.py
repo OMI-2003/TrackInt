@@ -89,6 +89,15 @@ class SourceConfig:
     attribution: str | None
     reference: str | None
     pending: str | None
+    # Licence gate (11 Dec 2026): open / attribution run when enabled; gated / non_commercial
+    # also need their id in SOURCES_TERMS_ACCEPTED. licence_checked = date the terms were read.
+    licence: str | None = None
+    licence_checked: str | None = None
+
+
+# Licence statuses (idea from TraQint's adapter contract, credit A. Chakraborty).
+LICENCES = ("open", "attribution", "gated", "non_commercial")
+NEEDS_ACCEPTANCE = frozenset({"gated", "non_commercial"})
 
 
 def load_sources(config_dir: Path) -> dict[str, SourceConfig]:
@@ -106,6 +115,8 @@ def load_sources(config_dir: Path) -> dict[str, SourceConfig]:
             attribution=s.get("attribution"),
             reference=s.get("reference"),
             pending=s.get("pending"),
+            licence=s.get("licence"),
+            licence_checked=str(s["licence_checked"]) if s.get("licence_checked") else None,
         )
         for s in data.get("sources", [])
     }

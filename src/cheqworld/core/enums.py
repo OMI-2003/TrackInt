@@ -68,6 +68,7 @@ class ConnectorState(StrEnum):
     NOT_IMPLEMENTED = "not_implemented"
     DISABLED = "disabled"
     MISCONFIGURED = "misconfigured"
+    TERMS_NOT_ACCEPTED = "terms_not_accepted"   # gated / non-commercial licence, not accepted
     CONFIGURED_UNVERIFIED = "configured_unverified"
     LIVE_VERIFIED = "live_verified"
     ERROR = "error"

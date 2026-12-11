@@ -269,6 +269,12 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
                                  "queue", jobs_removed, ctx.settings.work_queue_keep_days)
                 except Exception as exc:  # noqa: BLE001 - keep the worker alive
                     outage.failed(exc, ctx.settings, "Cleaning old work queue jobs failed")
+                try:   # forecast runs older than 30 days (11 Dec 2026)
+                    from cheqworld.conditions.store import cleanup_runs
+                    async with ctx.engine.begin() as conn:
+                        await cleanup_runs(conn, utcnow())
+                except Exception as exc:  # noqa: BLE001 - keep the worker alive
+                    outage.failed(exc, ctx.settings, "Cleaning old forecast runs failed")
             if time.monotonic() - last_release >= RELEASE_EVERY_S:
                 last_release = time.monotonic()
                 try:

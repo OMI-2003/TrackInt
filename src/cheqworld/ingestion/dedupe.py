@@ -38,6 +38,10 @@ def best_near_duplicate(
 # time are grouped under the first one.
 DETECTION_GROUP_RADIUS_M = 1_000
 DETECTION_GROUP_HOURS = 3
+# The same quake from two agencies (USGS, EMSC; 11 Dec 2026): origin times differ by seconds and
+# epicentres by a few km; real aftershocks come from the same agency and stay separate items.
+SAME_QUAKE_RADIUS_M = 100_000
+SAME_QUAKE_SECONDS = 120
 
 
 def _root(row) -> str:
@@ -116,3 +120,32 @@ async def find_nearby_detection(
     if not row:
         return DuplicateInfo()
     return DuplicateInfo(duplicate_of=_root(row), method="nearby_detection", independent=False)
+
+
+async def find_same_quake(
+    conn: Conn,
+    *,
+    source_id: str,
+    quake_sources: list[str],
+    point: GeoPoint,
+    event_time: datetime,
+    is_mock: bool,
+) -> DuplicateInfo:
+    """The same earthquake already stored from ANOTHER earthquake agency, if any."""
+    others = [s for s in quake_sources if s != source_id]
+    if not others:
+        return DuplicateInfo()
+    e, r = t.events, t.raw_items
+    window = timedelta(seconds=SAME_QUAKE_SECONDS)
+    row = (await conn.execute(
+        select(e.c.id, e.c.duplicate_of)
+        .join(r, r.c.id == e.c.raw_item_id)
+        .where(r.c.source_id.in_(others), e.c.is_mock.is_(is_mock),
+               r.c.event_time.between(event_time - window, event_time + window),
+               func.ST_DWithin(e.c.location, geog_point(point.lat, point.lon),
+                               SAME_QUAKE_RADIUS_M))
+        .order_by(r.c.event_time, e.c.id).limit(1)
+    )).mappings().first()
+    if not row:
+        return DuplicateInfo()
+    return DuplicateInfo(duplicate_of=_root(row), method="same_quake", independent=False)

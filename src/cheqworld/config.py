@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     max_voice_mb: int = 20
     max_document_mb: int = 15
     max_video_mb: int = 50
+    # App-wide limits (11 Dec 2026): requests per minute per client (0 = off) and the largest
+    # request body in MB (above the biggest upload, a 50 MB video).
+    rate_limit_per_minute: int = 300
+    max_request_mb: int = 60
     min_free_disk_gb: float = 5.0          # below this, uploads are refused (text still works)
     report_limit_window_minutes: int = 10
     report_limit_per_window: int = 5       # per sender
@@ -97,6 +101,7 @@ class Settings(BaseSettings):
 
     sources_enabled: str = ""
     sources_use_permitted: str = ""
+    sources_terms_accepted: str = ""   # gated / non-commercial sources whose terms Omar accepted
 
     sachet_feed_url: str = ""
     firms_map_key: str = ""
@@ -168,6 +173,10 @@ class Settings(BaseSettings):
     @property
     def permitted_source_ids(self) -> set[str]:
         return _csv_set(self.sources_use_permitted)
+
+    @property
+    def terms_accepted_source_ids(self) -> set[str]:
+        return _csv_set(self.sources_terms_accepted)
 
 
 @lru_cache

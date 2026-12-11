@@ -53,6 +53,10 @@ class FetchState(Protocol):
 class Connector(ABC):
     source_id: str
     uses_fetch_state: bool = False  # True: fetch_live(..., state=FetchState)
+    hazard_kind: str | None = None   # e.g. "earthquake": items of all such sources are matched
+    # "events": items go through the report pipeline (events, review, map). "facts": forecast /
+    # model numbers stored in the facts table (conditions/), never a review item.
+    produces: str = "events"
 
     @abstractmethod
     async def fetch_live(self, client: httpx.AsyncClient, settings: Settings, now: datetime):

@@ -22,6 +22,8 @@ sources:
     task: Official disaster / CAP warnings (primary warning input)
     access: public_terms_unconfirmed
     implemented: true
+    licence: attribution   # public CAP warnings made for dissemination; reuse terms asked of NDMA (display stays behind SOURCES_USE_PERMITTED)
+    licence_checked: 2026-12-11
     poll_interval_minutes: 10
     stale_after_minutes: 30
     attribution: "Source: National Disaster Management Authority (NDMA) SACHET"
@@ -90,6 +92,8 @@ sources:
     task: Satellite thermal-anomaly (possible fire) detections ONLY - never ground confirmation
     access: free_key_required
     implemented: true
+    licence: attribution   # NASA open data, cite NASA FIRMS
+    licence_checked: 2026-12-11
     poll_interval_minutes: 60
     stale_after_minutes: 360
     attribution: "NASA FIRMS (LANCE). Satellite detection - not ground confirmation."
@@ -102,6 +106,8 @@ sources:
     task: Earthquakes within 300 km of Uttarakhand (magnitude, place, depth, time); always reviewed
     access: public_open_data
     implemented: true
+    licence: open   # public domain, credit USGS
+    licence_checked: 2026-12-11
     poll_interval_minutes: 15
     stale_after_minutes: 60
     attribution: "Source: U.S. Geological Survey (USGS). Not India's official authority."
@@ -114,6 +120,8 @@ sources:
     task: News discovery and candidate corroboration only (not authoritative)
     access: public_terms_unconfirmed
     implemented: true
+    licence: attribution   # free and open, cite The GDELT Project
+    licence_checked: 2026-12-11
     poll_interval_minutes: 15   # a new file every 15 min; missed files of the last hour are read
     stale_after_minutes: 60
     attribution: "Discovered via The GDELT Project; original publisher shown per item."
@@ -187,10 +195,58 @@ sources:
     access: paid_out_of_scope
     implemented: false
     pending: Paid PRO subscription; local pretrained models preferred.
-  - id: open_meteo
-    name: Open-Meteo
+  - id: emsc_earthquakes
+    name: EMSC earthquakes (seismicportal.eu, FDSN)
     source_type: recognized_org
-    task: Weather fallback
-    access: not_suitable
-    implemented: false
-    pending: Free API is limited to non-commercial use; needs a commercial agreement.
+    task: Second earthquake source within 300 km of Uttarakhand (includes India's NCS "NDI" solutions); the same quake from USGS and EMSC is one pin
+    access: public_open_data
+    implemented: true
+    licence: attribution   # EMSC data free to use with credit (idea + endpoint from TraQint, credit A. Chakraborty)
+    licence_checked: 2026-12-11
+    poll_interval_minutes: 15
+    stale_after_minutes: 60
+    attribution: "Source: EMSC (European-Mediterranean Seismological Centre, seismicportal.eu). Not India's official authority."
+    reference: https://www.seismicportal.eu/fdsn-wsevent.html
+    pending: Added 11 Dec 2026. Every quake is reviewed; public display needs SOURCES_USE_PERMITTED.
+
+  - id: gdacs
+    name: GDACS global disaster alerts
+    source_type: recognized_org
+    task: International disaster alerts (floods, cyclones, wildfires, volcanoes, droughts) near Uttarakhand; corroboration, not official for India
+    access: public_terms_unconfirmed
+    implemented: true
+    licence: gated   # GDACS (UN + European Commission JRC) terms not confirmed for reuse
+    licence_checked: 2026-12-11
+    poll_interval_minutes: 60
+    stale_after_minutes: 180
+    attribution: "Source: GDACS (Global Disaster Alert and Coordination System, UN and European Commission). Not India's official authority."
+    reference: https://www.gdacs.org/
+    pending: Added 11 Dec 2026. Earthquakes are skipped (USGS and EMSC cover them). Needs SOURCES_TERMS_ACCEPTED to run and SOURCES_USE_PERMITTED to show.
+
+  - id: open_meteo_forecast
+    name: Open-Meteo weather forecast (rain, snow, wind gusts, 3 days)
+    source_type: recognized_org
+    task: Forecast numbers at district HQs and hill towns -> forecast advisories (GET /v1/conditions)
+    access: public_open_data
+    implemented: true
+    licence: non_commercial   # free API for non-commercial use only (CC BY 4.0 data); a paid plan is needed for a commercial product
+    licence_checked: 2026-12-11
+    poll_interval_minutes: 180
+    stale_after_minutes: 720
+    attribution: "Weather data by Open-Meteo.com (CC BY 4.0). A forecast model, not an official IMD warning."
+    reference: https://open-meteo.com/en/docs
+    pending: Added 11 Dec 2026 for the MVP demo (non-commercial). Before selling the product - a paid Open-Meteo plan or another forecast source (MET Norway is open).
+
+  - id: open_meteo_flood
+    name: GloFAS river discharge via Open-Meteo (7-day forecast)
+    source_type: recognized_org
+    task: River flow at 14 points on Uttarakhand's main rivers vs their own 30-day median -> river advisories
+    access: public_open_data
+    implemented: true
+    licence: non_commercial   # Open-Meteo free API (non-commercial); GloFAS data CC BY 4.0 (Copernicus)
+    licence_checked: 2026-12-11
+    poll_interval_minutes: 360
+    stale_after_minutes: 1440
+    attribution: "River discharge model: Copernicus GloFAS via Open-Meteo.com (CC BY 4.0). A model, not a measured river level."
+    reference: https://open-meteo.com/en/docs/flood-api
+    pending: Added 11 Dec 2026 for the MVP demo (non-commercial). River points from TraQint (credit A. Chakraborty).

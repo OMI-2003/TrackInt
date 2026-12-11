@@ -681,3 +681,35 @@ admin_boundaries = Table(
 )
 Index("ix_admin_boundaries_area", admin_boundaries.c.area, postgresql_using="gist")
 Index("ix_admin_boundaries_iso_code", admin_boundaries.c.iso_code)
+
+# ---------------------------------------------------------------- forecast facts (11 Dec 2026)
+# Numbers from forecast / model sources (Open-Meteo, GloFAS) for config/conditions.yaml places.
+# One row in fact_runs per fetch keeps the provider's raw answer (payload), so every advisory can
+# be re-derived; runs older than 30 days are deleted with their facts (worker housekeeping).
+fact_runs = Table(
+    "fact_runs", metadata,
+    Column("id", Text, primary_key=True),
+    Column("source_id", Text, nullable=False),
+    ts("fetched_at", nullable=False),
+    Column("is_mock", Boolean, nullable=False, server_default=text("false")),
+    Column("payload", JSONB, nullable=False),
+    Column("fact_count", Integer, nullable=False, server_default=text("0")),
+)
+Index("ix_fact_runs_source_latest", fact_runs.c.source_id, fact_runs.c.is_mock,
+      fact_runs.c.fetched_at)
+
+facts = Table(
+    "facts", metadata,
+    Column("id", BigInteger, primary_key=True, autoincrement=True),
+    Column("run_id", Text, ForeignKey("fact_runs.id", ondelete="CASCADE"), nullable=False,
+           index=True),
+    Column("source_id", Text, nullable=False),
+    Column("kind", Text, nullable=False),
+    Column("place_key", Text, nullable=False),
+    Column("value", Float, nullable=False),
+    Column("unit", Text, nullable=False),
+    ts("window_start", nullable=False),
+    ts("window_end", nullable=False),
+    Column("extra", JSONB),
+    Column("is_mock", Boolean, nullable=False, server_default=text("false")),
+)

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from cheqworld.config import Settings
-from cheqworld.config_files import SourceConfig
+from cheqworld.config_files import NEEDS_ACCEPTANCE, SourceConfig
 from cheqworld.core.enums import ConnectorState, Freshness
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, repo
@@ -41,6 +41,8 @@ def connector_state(cfg: SourceConfig, settings: Settings, runtime: dict | None)
         return ConnectorState.NOT_IMPLEMENTED
     if cfg.id not in settings.enabled_source_ids:
         return ConnectorState.DISABLED
+    if cfg.licence in NEEDS_ACCEPTANCE and cfg.id not in settings.terms_accepted_source_ids:
+        return ConnectorState.TERMS_NOT_ACCEPTED
     if config_problems(cfg.id, settings):
         return ConnectorState.MISCONFIGURED
     if runtime.get("last_error_at") and (
@@ -57,7 +59,7 @@ def freshness(cfg: SourceConfig, state: ConnectorState, last_success: datetime |
     if cfg.access not in LIVE_ACCESS:
         return Freshness.NOT_APPLICABLE
     if state in {ConnectorState.NOT_IMPLEMENTED, ConnectorState.DISABLED,
-                 ConnectorState.MISCONFIGURED}:
+                 ConnectorState.MISCONFIGURED, ConnectorState.TERMS_NOT_ACCEPTED}:
         return Freshness.UNAVAILABLE
     if last_success is None:
         return Freshness.NEVER_FETCHED
@@ -92,6 +94,10 @@ async def source_statuses(
             "last_import_at": rt.get("last_import_at"),
             "verified_at": rt.get("verified_at"),
             "attribution": cfg.attribution,
+            "licence": cfg.licence,
+            "licence_checked": cfg.licence_checked,
+            "terms_accepted": (cfg.licence not in NEEDS_ACCEPTANCE
+                               or cfg.id in settings.terms_accepted_source_ids),
             "pending": cfg.pending,
         })
     return out

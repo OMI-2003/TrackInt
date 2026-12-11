@@ -1,0 +1,17 @@
+{
+  "_comment": "MOCK FIXTURE FOR DEVELOPMENT ONLY - NOT A REAL ALERT. Same shape as the GDACS geteventlist answer (read 11 Dec 2026).",
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {"type": "Point", "coordinates": [78.48, 30.33]},
+      "properties": {"eventtype": "FL", "eventid": 99001, "episodeid": 1,
+                     "alertlevel": "Orange", "iscurrent": "true", "country": "India",
+                     "fromdate": "{{now-1d:%Y-%m-%dT%H:%M:%S}}",
+                     "todate": "{{now-1h:%Y-%m-%dT%H:%M:%S}}",
+                     "name": "MOCK flood", "description": "MOCK flood",
+                     "url": {"report": "https://www.gdacs.org/report.aspx?eventid=99001&eventtype=FL"},
+                     "severitydata": {"severity": 1.0, "severitytext": "MOCK"}}
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "_comment": "MOCK FIXTURE FOR DEVELOPMENT ONLY - NOT REAL EARTHQUAKES. Same shape as the EMSC FDSN JSON answer (seismicportal.eu, read 11 Dec 2026). The first quake is the same one as the first USGS mock quake, so the two sources merge into one pin.",
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "mock-20261211_0000001",
+      "geometry": {"type": "Point", "coordinates": [78.71, 30.94, -10.0]},
+      "properties": {"unid": "mock-20261211_0000001", "time": "{{now-1h}}",
+                     "lat": 30.94, "lon": 78.71, "depth": 10.0, "mag": 4.2, "magtype": "mb",
+                     "flynn_region": "MOCK GARHWAL, INDIA", "auth": "NDI", "evtype": "ke",
+                     "lastupdate": "{{now-50m}}"}
+    },
+    {
+      "type": "Feature",
+      "id": "mock-20261211_0000002",
+      "geometry": {"type": "Point", "coordinates": [80.52, 29.55, -6.0]},
+      "properties": {"unid": "mock-20261211_0000002", "time": "{{now-2h}}",
+                     "lat": 29.55, "lon": 80.52, "depth": 6.0, "mag": 2.8, "magtype": "m",
+                     "flynn_region": "MOCK NEPAL-INDIA BORDER REGION", "auth": "NDI",
+                     "evtype": "ke", "lastupdate": "{{now-1h}}"}
+    }
+  ]
+}

@@ -107,14 +107,16 @@ FAST = {"fast_alerts", "fast_alert_events"}
 PUSH = {"push_subscriptions", "push_deliveries"}
 PART_A = {"incident_updates"}
 REPORTERS = {"reporters", "report_reporters"}       # reporter rewards (0012, 30 Nov 2026)
-LATER = FAST | PUSH | PART_A | REPORTERS
+FACTS = {"fact_runs", "facts"}                     # forecast facts (0014, 11 Dec 2026)
+LATER = FAST | PUSH | PART_A | REPORTERS | FACTS
 
 
 @pytest.mark.parametrize("target, removed", [
-    ("0012", set()),                 # 0013 only adds columns to fast_alerts (1 Dec 2026)
-    ("0011", REPORTERS),
-    ("0010", PART_A | REPORTERS),
-    ("0009", PUSH | PART_A | REPORTERS),
+    ("0013", FACTS),
+    ("0012", FACTS),                 # 0013 only adds columns to fast_alerts (1 Dec 2026)
+    ("0011", REPORTERS | FACTS),
+    ("0010", PART_A | REPORTERS | FACTS),
+    ("0009", PUSH | PART_A | REPORTERS | FACTS),
     ("0008", LATER),
     ("0007", INTAKE | LATER),
     ("0006", STAFF | INTAKE | LATER),

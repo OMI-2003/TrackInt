@@ -83,6 +83,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                   lifespan=lifespan)
     app.state.settings = settings
     app.state.api_keys = parse_api_keys(settings.api_keys)
+    from cheqworld.api.limits import BodyLimitMiddleware, RateLimitMiddleware
+    app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_request_mb * 1024 * 1024)
+    if settings.rate_limit_per_minute > 0:
+        app.add_middleware(RateLimitMiddleware, per_minute=settings.rate_limit_per_minute)
     if settings.cors_origins:  # web frontends on another address (empty = none allowed)
         from fastapi.middleware.cors import CORSMiddleware
 

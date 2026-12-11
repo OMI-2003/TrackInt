@@ -103,7 +103,14 @@ async def run_connector(
                 else:
                     items = await connector.fetch_live(client, ctx.settings, now)
         summary.update(state.notes)  # e.g. rejected_documents, visible in the jobs log
-        summary["fetched"] = len(items)
+        if connector.produces == "facts":   # forecast numbers (11 Dec 2026): no pipeline
+            from cheqworld.conditions.store import save_run
+            summary["fetched"] = summary["new"] = len(items.facts)
+            async with ctx.engine.begin() as conn:
+                await save_run(conn, source_id, items, now, is_mock=mock)
+            items = []
+        else:
+            summary["fetched"] = len(items)
         for raw in items:
             async with ctx.engine.connect() as conn:
                 exists = raw.external_id is not None and await repo.raw_item_exists(

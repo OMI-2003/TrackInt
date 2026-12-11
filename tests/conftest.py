@@ -9,6 +9,7 @@ OFFLINE_ENV = {
     "SOURCES_ENABLED": "",
     "SCHEDULER_ENABLED": "false",
     "SOURCES_USE_PERMITTED": "",
+    "SOURCES_TERMS_ACCEPTED": "",
     "SACHET_FEED_URL": "",
     "FIRMS_MAP_KEY": "",
     "OSRM_URL": "",

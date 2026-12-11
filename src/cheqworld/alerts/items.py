@@ -14,6 +14,7 @@ from cheqworld.alerts.severity import (
     LEVELS,
     for_cap,
     for_earthquake,
+    for_gdacs,
     for_satellite,
     main_category,
     suggest_for_report,
@@ -142,6 +143,8 @@ def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None)
         level = for_satellite(rules)
     elif kind == "earthquake":
         level = for_earthquake(rules, ev.extra.get("magnitude"))
+    elif kind == "disaster_alert":
+        level = for_gdacs(rules, ev.extra.get("alert_level"))
     else:   # news: from its categories, never above news_max_severity (nobody checked it)
         cap = cfg["news_max_severity"]
         level = suggest_for_report(rules, cats, "")

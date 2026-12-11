@@ -146,6 +146,7 @@ severity:
                laapata, lapata, ghayal]
   cap: {Extreme: critical, Severe: high, Moderate: moderate, Minor: low, Unknown: low}
   earthquake: {critical: 6.0, high: 5.0, moderate: 4.0}   # magnitude at least this -> level
+  gdacs: {Green: low, Orange: high, Red: critical}          # GDACS alert level -> level (11 Dec 2026)
   satellite_fire: moderate
   names:
     critical: {en: "Critical", hi: "अति गंभीर"}
@@ -222,6 +223,8 @@ api_suggestions:
     sachet: official_warning
     nasa_firms: satellite_fire
     usgs_earthquakes: earthquake
+    emsc_earthquakes: earthquake
+    gdacs: disaster_alert
     gdelt: news
   news_max_severity: moderate
   labels:
@@ -234,6 +237,9 @@ api_suggestions:
     earthquake:
       en: "API suggestion: earthquake reported by {source_name}, not checked by a moderator."
       hi: "API सुझाव: {source_name} द्वारा भूकंप की सूचना, मॉडरेटर ने जाँच नहीं की।"
+    disaster_alert:
+      en: "API suggestion: international disaster alert from {source_name}, not India's official warning and not checked by a moderator."
+      hi: "API सुझाव: {source_name} की अंतरराष्ट्रीय आपदा चेतावनी; भारत की सरकारी चेतावनी नहीं, मॉडरेटर ने जाँच नहीं की।"
     news:
       en: "API suggestion: mentioned in the news ({source_name}), not checked by a moderator."
       hi: "API सुझाव: समाचार में ज़िक्र ({source_name}), मॉडरेटर ने जाँच नहीं की।"

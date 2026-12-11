@@ -1,0 +1,101 @@
+# Forecast advisories (11 Dec 2026; idea and river points from TraQint, credit A. Chakraborty).
+# Forecast numbers from Open-Meteo (rain, snow, wind gusts) and GloFAS river discharge are stored
+# in the `facts` table; these RULES turn them into public advisories. Rules only: no model, no
+# verification, never "safe". A forecast is a FUTURE calamity signal (fits the present + future
+# rule). Every advisory shows its number, its threshold, its source and its time window.
+version: conditions-1
+
+# Watch = be careful / plan; warning = avoid unneeded travel in the hills. Thresholds:
+# rain = IMD 24 h categories (heavy 64.5 mm, very heavy 115.6 mm, extremely heavy 204.5 mm).
+# Snow and gusts are the team's own first numbers (not IMD); change freely.
+thresholds:
+  rain_mm_24h: {watch: 64.5, warning: 115.6, extreme: 204.5}
+  snow_cm_24h: {watch: 10.0, warning: 30.0}
+  gust_kmh: {watch: 50.0, warning: 75.0}
+  # River: model peak in the next 3 days as a multiple of the river's own 30-day median AND at
+  # least this many m3/s above it (so small streams do not trip it) - TraQint ADR-055.
+  river: {watch_ratio: 2.0, watch_rise_m3s: 150.0, warning_ratio: 3.0, warning_rise_m3s: 250.0}
+
+# A run older than this is not used for advisories (shown as stale instead).
+max_age_hours: {open_meteo_forecast: 12, open_meteo_flood: 30}
+
+# Districts where heavy rain also means landslides on hill roads (all but the plains).
+hill_districts: [Almora, Bageshwar, Chamoli, Champawat, Dehradun, Nainital, Pauri Garhwal,
+                 Pithoragarh, Rudraprayag, Tehri Garhwal, Uttarkashi]
+
+# Forecast points: district headquarters and busy hill towns / pilgrimage stops.
+points:
+  - {key: dehradun, en: Dehradun, hi: देहरादून, district: Dehradun, lat: 30.3165, lon: 78.0322}
+  - {key: mussoorie, en: Mussoorie, hi: मसूरी, district: Dehradun, lat: 30.4598, lon: 78.0664}
+  - {key: chakrata, en: Chakrata, hi: चकराता, district: Dehradun, lat: 30.7020, lon: 77.8690}
+  - {key: rishikesh, en: Rishikesh, hi: ऋषिकेश, district: Dehradun, lat: 30.0869, lon: 78.2676}
+  - {key: haridwar, en: Haridwar, hi: हरिद्वार, district: Haridwar, lat: 29.9457, lon: 78.1642}
+  - {key: new_tehri, en: New Tehri, hi: नई टिहरी, district: Tehri Garhwal, lat: 30.3780, lon: 78.4322}
+  - {key: uttarkashi, en: Uttarkashi, hi: उत्तरकाशी, district: Uttarkashi, lat: 30.7268, lon: 78.4354}
+  - {key: barkot, en: Barkot, hi: बड़कोट, district: Uttarkashi, lat: 30.8090, lon: 78.2060}
+  - {key: rudraprayag, en: Rudraprayag, hi: रुद्रप्रयाग, district: Rudraprayag, lat: 30.2844, lon: 78.9811}
+  - {key: kedarnath, en: Kedarnath, hi: केदारनाथ, district: Rudraprayag, lat: 30.7346, lon: 79.0669}
+  - {key: gopeshwar, en: Gopeshwar, hi: गोपेश्वर, district: Chamoli, lat: 30.4120, lon: 79.3170}
+  - {key: joshimath, en: Joshimath, hi: जोशीमठ, district: Chamoli, lat: 30.5550, lon: 79.5650}
+  - {key: badrinath, en: Badrinath, hi: बद्रीनाथ, district: Chamoli, lat: 30.7433, lon: 79.4938}
+  - {key: pauri, en: Pauri, hi: पौड़ी, district: Pauri Garhwal, lat: 30.1500, lon: 78.7800}
+  - {key: srinagar, en: Srinagar (Garhwal), hi: श्रीनगर (गढ़वाल), district: Pauri Garhwal, lat: 30.2200, lon: 78.7800}
+  - {key: kotdwar, en: Kotdwar, hi: कोटद्वार, district: Pauri Garhwal, lat: 29.7460, lon: 78.5230}
+  - {key: nainital, en: Nainital, hi: नैनीताल, district: Nainital, lat: 29.3803, lon: 79.4636}
+  - {key: haldwani, en: Haldwani, hi: हल्द्वानी, district: Nainital, lat: 29.2183, lon: 79.5130}
+  - {key: almora, en: Almora, hi: अल्मोड़ा, district: Almora, lat: 29.5971, lon: 79.6591}
+  - {key: ranikhet, en: Ranikhet, hi: रानीखेत, district: Almora, lat: 29.6430, lon: 79.4320}
+  - {key: bageshwar, en: Bageshwar, hi: बागेश्वर, district: Bageshwar, lat: 29.8379, lon: 79.7710}
+  - {key: pithoragarh, en: Pithoragarh, hi: पिथौरागढ़, district: Pithoragarh, lat: 29.5829, lon: 80.2182}
+  - {key: munsiyari, en: Munsiyari, hi: मुनस्यारी, district: Pithoragarh, lat: 30.0670, lon: 80.2380}
+  - {key: dharchula, en: Dharchula, hi: धारचूला, district: Pithoragarh, lat: 29.8470, lon: 80.5450}
+  - {key: champawat, en: Champawat, hi: चम्पावत, district: Champawat, lat: 29.3360, lon: 80.0910}
+  - {key: rudrapur, en: Rudrapur, hi: रुद्रपुर, district: Udham Singh Nagar, lat: 28.9845, lon: 79.4006}
+
+# River points (GloFAS grid cells on the main rivers; from TraQint, credit A. Chakraborty).
+rivers:
+  - {key: ganga_rishikesh, en: Ganga near Rishikesh, hi: ऋषिकेश के पास गंगा, district: Dehradun, lat: 30.025, lon: 78.175}
+  - {key: ganga_haridwar, en: Ganga near Haridwar, hi: हरिद्वार के पास गंगा, district: Haridwar, lat: 29.825, lon: 78.125}
+  - {key: ganga_devprayag, en: Ganga near Devprayag, hi: देवप्रयाग के पास गंगा, district: Tehri Garhwal, lat: 30.075, lon: 78.525}
+  - {key: alaknanda_srinagar, en: Alaknanda near Srinagar, hi: श्रीनगर के पास अलकनंदा, district: Pauri Garhwal, lat: 30.225, lon: 78.675}
+  - {key: alaknanda_rudraprayag, en: Alaknanda near Rudraprayag, hi: रुद्रप्रयाग के पास अलकनंदा, district: Rudraprayag, lat: 30.275, lon: 78.875}
+  - {key: alaknanda_karnaprayag, en: Alaknanda near Karnaprayag, hi: कर्णप्रयाग के पास अलकनंदा, district: Chamoli, lat: 30.275, lon: 79.125}
+  - {key: bhagirathi_uttarkashi, en: Bhagirathi near Uttarkashi, hi: उत्तरकाशी के पास भागीरथी, district: Uttarkashi, lat: 30.675, lon: 78.325}
+  - {key: bhagirathi_tehri, en: Bhagirathi near Tehri, hi: टिहरी के पास भागीरथी, district: Tehri Garhwal, lat: 30.275, lon: 78.425}
+  - {key: yamuna_vikasnagar, en: Yamuna near Vikasnagar, hi: विकासनगर के पास यमुना, district: Dehradun, lat: 30.475, lon: 77.675}
+  - {key: ramganga_kalagarh, en: Ramganga near Kalagarh, hi: कालागढ़ के पास रामगंगा, district: Pauri Garhwal, lat: 29.475, lon: 78.625}
+  - {key: kosi_ramnagar, en: Kosi near Ramnagar, hi: रामनगर के पास कोसी, district: Nainital, lat: 29.275, lon: 79.075}
+  - {key: gaula_haldwani, en: Gaula near Haldwani, hi: हल्द्वानी के पास गौला, district: Nainital, lat: 29.125, lon: 79.525}
+  - {key: sharda_tanakpur, en: Sharda near Tanakpur, hi: टनकपुर के पास शारदा, district: Champawat, lat: 28.975, lon: 80.025}
+  - {key: kali_dharchula, en: Kali near Dharchula, hi: धारचूला के पास काली, district: Pithoragarh, lat: 29.775, lon: 80.425}
+
+texts:
+  notice:
+    en: "Forecast advisories from weather and river models (Open-Meteo, Copernicus GloFAS). A forecast, not an official IMD or government warning, and not checked by a moderator. No advisory does not mean safe - follow official warnings and local authorities."
+    hi: "मौसम और नदी मॉडल (Open-Meteo, Copernicus GloFAS) से पूर्वानुमान सलाह। यह पूर्वानुमान है, IMD या सरकार की आधिकारिक चेतावनी नहीं, और मॉडरेटर ने जाँच नहीं की। सलाह न होने का मतलब सुरक्षित होना नहीं है - सरकारी चेतावनी और स्थानीय प्रशासन की बात मानें।"
+  levels:
+    watch: {en: "Watch", hi: "सावधान"}
+    warning: {en: "Warning", hi: "चेतावनी"}
+  rain:
+    title: {en: "{level_word}: {category} rain forecast", hi: "{level_word}: {category} बारिश का पूर्वानुमान"}
+    detail: {en: "About {value} mm in 24 h ({window}); threshold {threshold} mm.", hi: "24 घंटे में लगभग {value} मिमी ({window}); सीमा {threshold} मिमी।"}
+    category:
+      watch: {en: "heavy", hi: "भारी"}
+      warning: {en: "very heavy", hi: "बहुत भारी"}
+      extreme: {en: "extremely heavy", hi: "अत्यधिक भारी"}
+  landslide:
+    en: "Landslides and falling rocks are possible on hill roads."
+    hi: "पहाड़ी सड़कों पर भूस्खलन और पत्थर गिरने की आशंका है।"
+  snow:
+    title: {en: "{level_word}: heavy snow forecast", hi: "{level_word}: भारी बर्फबारी का पूर्वानुमान"}
+    detail: {en: "About {value} cm of snow in 24 h ({window}); threshold {threshold} cm. Roads may close.", hi: "24 घंटे में लगभग {value} सेमी बर्फ ({window}); सीमा {threshold} सेमी। सड़कें बंद हो सकती हैं।"}
+  wind:
+    title: {en: "{level_word}: strong wind gusts forecast", hi: "{level_word}: तेज़ हवा के झोंकों का पूर्वानुमान"}
+    detail: {en: "Gusts up to {value} km/h ({window}); threshold {threshold} km/h.", hi: "{value} किमी/घंटा तक के झोंके ({window}); सीमा {threshold} किमी/घंटा।"}
+  river:
+    title: {en: "{level_word}: river rising - {place}", hi: "{level_word}: नदी का बढ़ता जलस्तर - {place}"}
+    detail: {en: "Model peak {peak} m3/s by {peak_day}, {ratio}x its 30-day median of {base} m3/s (threshold {threshold_ratio}x and +{threshold_rise} m3/s). A model, not a measured river level.", hi: "मॉडल के अनुसार {peak_day} तक {peak} m3/s, 30 दिन के मध्य मान {base} m3/s का {ratio} गुना (सीमा {threshold_ratio} गुना और +{threshold_rise} m3/s)। यह मॉडल है, मापा गया जलस्तर नहीं।"}
+  windows:
+    day1: {en: "next 24 h", hi: "अगले 24 घंटे"}
+    day2: {en: "24-48 h from now", hi: "अब से 24-48 घंटे"}
+    day3: {en: "48-72 h from now", hi: "अब से 48-72 घंटे"}

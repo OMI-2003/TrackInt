@@ -87,6 +87,7 @@ def parse_usgs(data: dict, now: datetime, is_mock: bool) -> list[RawItem]:
 
 class UsgsConnector(Connector):
     source_id = "usgs_earthquakes"
+    hazard_kind = "earthquake"
 
     async def fetch_live(self, client: httpx.AsyncClient, settings: Settings, now: datetime):
         try:

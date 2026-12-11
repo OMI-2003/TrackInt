@@ -93,6 +93,22 @@ async def map_coverage(engine: DB):
         return await coverage_area(conn)
 
 
+@router.get("/conditions", summary="Forecast advisories: heavy rain, snow, wind, rising rivers")
+async def forecast_conditions(engine: DB, settings: SettingsDep,
+                              lang: str | None = Query(None, pattern="^(en|hi)$"),
+                              district: str | None = Query(None, max_length=60)):
+    """Forecast advisories (11 Dec 2026) from weather and river MODELS (Open-Meteo, Copernicus
+    GloFAS), turned into `watch` / `warning` by fixed rules (config/conditions.yaml): IMD rain
+    categories, snow, wind gusts, river flow against its own 30-day median. Each advisory gives
+    its number, threshold, place (district HQ, hill town or river point), time window and
+    source. A forecast, not an official warning, not checked by a moderator; show `notice`
+    (no advisory does not mean safe) and each source's `attribution`. Only for sources in
+    SOURCES_USE_PERMITTED; a run older than its limit is `stale` and gives no advisories."""
+    from cheqworld.conditions.service import conditions
+    async with engine.connect() as conn:
+        return await conditions(conn, settings, lang, district)
+
+
 @router.get("/risk/districts", summary="Rule-based risk level for every Uttarakhand district")
 async def risk_districts(engine: DB, settings: SettingsDep, rules: Rules, registry: Registry):
     async with engine.connect() as conn:
