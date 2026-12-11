@@ -420,7 +420,7 @@ function changeCategoryForm(kind, id, current, modelPick) {
 // ------------------------------------------------- API suggestions (Omar 2 Dec 2026)
 // Every API item is on the public map at once as an "API suggestion"; here the moderator
 // confirms it (a Verified alert replaces it), updates it (stays a suggestion) or takes it down.
-const SOURCE_KIND = { official_warning: "Official warning", satellite_fire: "Satellite fire", earthquake: "Earthquake", news: "News" };
+const SOURCE_KIND = { official_warning: "Official warning", satellite_fire: "Satellite fire", earthquake: "Earthquake", news: "News", disaster_alert: "International alert (GDACS)" };
 function suggestionCard(x) {
   const slot = el("div");
   const card = el("article", { class: "card" },
@@ -537,7 +537,7 @@ const HELP = {
   held: "Stopped by the report filter: not public until you release it.",
   flagged: "Shown to the public, but the filter asks you to check it.",
   other: "Reports without a usable place or time, and official items: not public until you decide.",
-  suggestions: "Every API item on the public map as an API suggestion (fires, earthquakes, official warnings, news with one clear place). Confirm, Update or Take down; fires, quakes and news leave by themselves after 24 h.",
+  suggestions: "Every API item on the public map as an API suggestion (fires, earthquakes from USGS and EMSC, official warnings, international GDACS alerts, news with one clear place). Confirm, Update or Take down; fires, quakes and news leave by themselves after 24 h.",
   confirmed: "Alerts live on the public map. Each ends by itself after 24 h without activity (a change, a public update or a new report); end it now with Mark as over or Take down.",
 };
 // True while a form is open in the list: the regular refresh must not wipe it. A focused button

@@ -157,13 +157,14 @@ async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
                 f"{row.n} satellite fire detection(s), not ground-confirmed", at=row.last)
 
     # 4. Earthquakes near a district
-    quakes = _permitted(settings, {"usgs_earthquakes"})
+    quakes = _permitted(settings, {"usgs_earthquakes", "emsc_earthquakes"})
     if quakes:
         mag = e.c.extra["magnitude"].as_float()
         radius_m = float(cfg["earthquake_radius_km"]) * 1000
         rows = await conn.execute(
             select(b.c.name, e.c.id, mag.label("mag"), e.c.extra["place"].as_string().label(
-                   "place"), func.coalesce(r.c.event_time, r.c.received_at).label("at"))
+                   "place"), func.coalesce(r.c.event_time, r.c.received_at).label("at"),
+                   r.c.source_id.label("src"))
             .join(r, r.c.id == e.c.raw_item_id)
             .join(b, and_(b.c.admin_level == 5, b.c.state_name == STATE,
                           func.ST_DWithin(b.c.area, e.c.location, radius_m)))
@@ -174,7 +175,8 @@ async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
         for row in rows:
             level = "high" if row.mag >= float(cfg["earthquake_high_magnitude"]) else "medium"
             add(row.name, level, "earthquake",
-                f"Earthquake M{row.mag:.1f} ({row.place}), reported by USGS, not verified",
+                f"Earthquake M{row.mag:.1f} ({row.place}), reported by "
+                f"{'EMSC' if row.src == 'emsc_earthquakes' else 'USGS'}, not verified",
                 id=row.id, at=row.at)
 
     # 5. Fast UNVERIFIED alerts (approved 17 Nov 2026): never more than MEDIUM

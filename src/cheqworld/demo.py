@@ -37,7 +37,10 @@ VALHALLA = "cheqworld-valhalla"
 OSRM_PROBE = "/route/v1/driving/78.0322,30.3165;78.2676,30.0869?overview=false"
 
 FEED_NAMES = {"sachet": "Official warnings (SACHET)", "nasa_firms": "Satellite fires (NASA)",
-              "usgs_earthquakes": "Earthquakes (USGS)", "gdelt": "News (GDELT)"}
+              "usgs_earthquakes": "Earthquakes (USGS)", "gdelt": "News (GDELT)",
+              "emsc_earthquakes": "Earthquakes (EMSC)", "gdacs": "Disaster alerts (GDACS)",
+              "open_meteo_forecast": "Weather forecast (Open-Meteo)",
+              "open_meteo_flood": "River forecast (GloFAS)"}
 
 OK, WARN, FAIL, INFO = "ok", "warning", "problem", "info"
 MARK = {OK: "[ OK ]", WARN: "[WARN]", FAIL: "[FAIL]", INFO: "[INFO]"}

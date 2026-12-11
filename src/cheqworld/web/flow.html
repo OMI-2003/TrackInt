@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Full Flow Check</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600&display=swap">
+<style>
+/* Full flow check (11 Dec 2026): one page that walks the whole backend chain with real calls -
+   health, sources, a report, its processing, the moderator decision, reward points, the public
+   map, forecast advisories and a journey. Internal page for the owner and the team. */
+:root {
+  --bg: #E8ECF1; --card: rgba(255,255,255,.78); --card2: rgba(11,14,19,.04); --fg: #0E1116;
+  --muted: #5B6573; --line: rgba(11,14,19,.10); --field: rgba(255,255,255,.9); --accent: #1D5FD1;
+  --on-accent: #FFFFFF; --ok: #0C7A4F; --warn: #B8860B; --bad: #C8262D; --unv: #7A4FD1;
+  --f-body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-head: "Inter Tight", Inter, system-ui, sans-serif; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #0A0C10; --card: rgba(24,28,34,.78); --card2: rgba(255,255,255,.06); --fg: #E9EDF2;
+  --muted: #9AA4B2; --line: rgba(255,255,255,.11); --field: rgba(0,0,0,.28); --accent: #6EA8FF;
+  --on-accent: #0A0C10; --ok: #46D392; --warn: #E6C14A; --bad: #FF6B70; --unv: #B79BFF;
+  color-scheme: dark; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--f-body); }
+.wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 12px;
+        padding: 14px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left)); }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 10px; }
+h1 { font: 600 22px/1.2 var(--f-head); margin: 0; }
+h2 { font: 600 16px/1.3 var(--f-head); margin: 0; display: flex; gap: 10px; align-items: center; }
+.n { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+     background: var(--fg); color: var(--bg); font: 600 13px var(--f-head); flex: none; }
+.muted { color: var(--muted); font-size: 13px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px;
+        display: grid; gap: 10px; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.between { justify-content: space-between; }
+button, input, select, textarea { font: inherit; color: var(--fg); }
+button { border: 1px solid var(--line); background: var(--card2); border-radius: 10px; padding: 7px 12px; cursor: pointer; min-height: 36px; }
+button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+button.danger { color: var(--bad); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input, select, textarea { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+textarea { width: 100%; min-height: 64px; resize: vertical; }
+label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.st { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.st.ok { color: var(--ok); } .st.warn { color: var(--warn); } .st.bad { color: var(--bad); } .st.wait { color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; }
+.scroll { overflow-x: auto; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.steps li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; font-size: 14px; }
+.yes { color: var(--ok); } .no { color: var(--bad); } .info { color: var(--muted); }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 14px; margin: 0; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
+.box { background: var(--card2); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; }
+.links a { color: var(--accent); }
+.grid2 { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 860px) { .grid2 { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Full flow check</h1>
+      <div class="muted">Every step calls the real API of this backend. Steps 4-6 need a moderator login.</div>
+    </div>
+    <div class="row links">
+      <a href="/demo" target="_blank" rel="noopener">Public demo map</a> ·
+      <a href="/moderator" target="_blank" rel="noopener">Moderator page</a> ·
+      <a href="/monitor" target="_blank" rel="noopener">Monitor</a> ·
+      <a href="/docs" target="_blank" rel="noopener">API docs</a>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="row between"><h2>Moderator login</h2><span class="st wait" id="loginState">not logged in</span></div>
+    <form id="loginForm" class="row">
+      <input id="username" placeholder="Username" autocomplete="username" required style="flex:1 1 140px">
+      <input id="password" type="password" placeholder="Password" autocomplete="current-password" required style="flex:1 1 140px">
+      <button type="submit" class="primary">Log in</button>
+    </form>
+    <div class="muted">The login token stays in this page's memory only (gone on reload).</div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <div class="row between"><h2><span class="n">1</span>System health</h2><span class="st wait" id="s1">checking</span></div>
+      <dl class="kv" id="health"></dl>
+    </section>
+    <section class="card">
+      <div class="row between"><h2><span class="n">8</span>Forecast advisories</h2><span class="st wait" id="s8">checking</span></div>
+      <div id="forecast" class="box"></div>
+      <div class="muted">From <code>GET /v1/conditions</code>: model forecasts (Open-Meteo, GloFAS) turned into watch / warning by fixed rules.</div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="row between"><h2><span class="n">2</span>Data sources (APIs)</h2>
+      <button type="button" id="refreshSources">Refresh</button></div>
+    <div class="scroll"><table>
+      <thead><tr><th>Source</th><th>State</th><th>Freshness</th><th>Licence</th><th>On the public map</th><th>Last success</th></tr></thead>
+      <tbody id="sources"></tbody>
+    </table></div>
+    <div class="muted">Polling needs <code>SOURCES_ENABLED</code>; gated / non-commercial sources also need <code>SOURCES_TERMS_ACCEPTED</code>; the public map needs <code>SOURCES_USE_PERMITTED</code>.</div>
+  </section>
+
+  <section class="card">
+    <div class="row between"><h2><span class="n">3</span>Send a test report</h2><span class="st wait" id="s3">not sent</span></div>
+    <div class="row">
+      <label style="flex:2 1 260px">Example
+        <select id="example"></select></label>
+      <label style="flex:1 1 160px">When
+        <select id="timing"><option value="LIVE">Happening now</option><option value="PRE">Expected</option></select></label>
+    </div>
+    <label>Report text (sent exactly as written)<textarea id="text" maxlength="2000"></textarea></label>
+    <div class="row between">
+      <span class="muted">Place: <b id="placeName"></b> · reporter <b id="repId"></b></span>
+      <div class="row">
+        <button type="button" id="newRep">New reporter</button>
+        <button type="button" class="primary" id="send">Send report</button>
+      </div>
+    </div>
+    <div id="sent" class="box" hidden></div>
+  </section>
+
+  <section class="card">
+    <div class="row between"><h2><span class="n">4</span>Report processing (behind the scenes)</h2><span class="st wait" id="s4">waiting for a report</span></div>
+    <ul class="steps" id="trace"></ul>
+  </section>
+
+  <section class="card">
+    <div class="row between"><h2><span class="n">5</span>Moderator decision</h2><span class="st wait" id="s5">waiting</span></div>
+    <div class="muted">Nothing is verified automatically: only this decision (or the moderator page) makes the report Confirmed.</div>
+    <div id="task" class="box">Send a report and log in first.</div>
+    <div class="row">
+      <label>Basis for confirming
+        <select id="basis">
+          <option value="saw_myself">Seen by a moderator</option>
+          <option value="called_officials">Checked with police or officials</option>
+          <option value="official_warning">Matches an official warning</option>
+          <option value="several_reports">Several independent reports</option>
+        </select></label>
+      <button type="button" class="primary" id="confirm" disabled>Confirm and publish</button>
+      <label>Reject reason
+        <select id="rejectReason">
+          <option value="not_true">Not true (honest mistake, 0 points)</option>
+          <option value="fake">Fake (costs points)</option>
+          <option value="abusive">Abusive (costs points)</option>
+          <option value="duplicate">Duplicate</option>
+          <option value="outside_area">Outside the area</option>
+        </select></label>
+      <button type="button" class="danger" id="reject" disabled>Reject</button>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <div class="row between"><h2><span class="n">6</span>Reporter reward</h2><span class="st wait" id="s6">waiting</span></div>
+      <div id="reward" class="box">Points and tag of the reporter who sent the report (moderator only; hints, never a decision).</div>
+    </section>
+    <section class="card">
+      <div class="row between"><h2><span class="n">7</span>Public map</h2><span class="st wait" id="s7">waiting</span></div>
+      <div id="public" class="box">What the public sees for this report.</div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="row between"><h2><span class="n">9</span>Journey past the report</h2><span class="st wait" id="s9">waiting</span></div>
+    <div class="muted">Plans the example's journey with <code>POST /v1/journeys</code>. A road-blocking report (UNVERIFIED or Confirmed) is routed around when the road network allows it.</div>
+    <div class="row"><button type="button" id="plan">Plan the journey</button><span class="muted" id="journeyName"></span></div>
+    <div id="journey" class="grid2"></div>
+  </section>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) {
+    if (k === null || k === undefined || k === false) continue;
+    n.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+  return n;
+}
+function state(id, cls, text) { const s = $(id); s.className = "st " + cls; s.textContent = text; }
+function when(v) { return v ? new Date(v).toLocaleString() : "never"; }
+let token = null;
+async function api(path, opts) {
+  const o = Object.assign({ headers: {} }, opts || {});
+  if (token) o.headers.Authorization = "Bearer " + token;
+  const res = await fetch(path, o);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(res.status + ": " + (typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body)));
+  return body;
+}
+function postJSON(path, data) {
+  return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+}
+
+// ------------------------------------------------------------------ examples (place + journey)
+const EXAMPLES = [
+  { name: "Landslide blocks NH-7 near Pipalkoti (Chamoli)", text: "Landslide near Pipalkoti, debris on the Badrinath highway, road blocked, vehicles stopped on both sides",
+    lat: 30.4285, lon: 79.4265, from: [30.0869, 78.2676, "Rishikesh"], to: [30.7433, 79.4938, "Badrinath"] },
+  { name: "Flood at Uttarkashi (Bhagirathi)", text: "Bhagirathi river water rising fast near Uttarkashi bus stand, road flooded",
+    lat: 30.7268, lon: 78.4354, from: [30.3165, 78.0322, "Dehradun"], to: [30.8090, 78.2060, "Barkot"] },
+  { name: "Road blocked near Guptkashi (Kedarnath route)", text: "Boulders fell on the road near Guptkashi, road band hai, traffic stopped",
+    lat: 30.5287, lon: 79.0760, from: [30.0869, 78.2676, "Rishikesh"], to: [30.6303, 78.9989, "Sonprayag"] },
+  { name: "Forest fire near Almora", text: "Forest fire on the hill near Almora town, smoke everywhere",
+    lat: 29.5971, lon: 79.6591, from: [29.2183, 79.5130, "Haldwani"], to: [29.8379, 79.7710, "Bageshwar"] },
+];
+$("example").replaceChildren(...EXAMPLES.map((e, i) => el("option", { value: String(i) }, e.name)));
+function example() { return EXAMPLES[Number($("example").value)]; }
+function showExample() {
+  const e = example();
+  $("text").value = e.text; $("placeName").textContent = e.lat.toFixed(4) + ", " + e.lon.toFixed(4);
+  $("journeyName").textContent = e.from[2] + " → " + e.to[2];
+}
+$("example").addEventListener("change", showExample);
+showExample();
+
+// --------------------------------------------------------------------------- reporter ID
+const REP_KEY = "flow-check-reporter-id";
+function freshId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+let reporterId = null;
+try { reporterId = localStorage.getItem(REP_KEY); } catch (e) { reporterId = null; }
+if (!reporterId || !/^[A-Za-z0-9_-]{16,128}$/.test(reporterId)) newReporter();
+function newReporter() {
+  reporterId = freshId();
+  try { localStorage.setItem(REP_KEY, reporterId); } catch (e) { /* memory only */ }
+  showRep();
+}
+function showRep() { $("repId").textContent = reporterId.slice(0, 8) + "…"; }
+showRep();
+$("newRep").addEventListener("click", newReporter);
+
+// ------------------------------------------------------------------------------- 1 health
+async function loadHealth() {
+  try {
+    const res = await fetch("/health/ready");
+    const d = await res.json().catch(() => ({}));
+    const rows = [];
+    for (const [k, v] of Object.entries(d)) {
+      rows.push(el("dt", null, k), el("dd", null, typeof v === "object" ? JSON.stringify(v) : String(v)));
+    }
+    $("health").replaceChildren(...rows);
+    state("s1", res.ok ? "ok" : "bad", res.ok ? "ready" : "not ready (" + res.status + ")");
+  } catch (e) { state("s1", "bad", "cannot reach the backend"); }
+}
+
+// ------------------------------------------------------------------------------ 2 sources
+async function loadSources() {
+  let d;
+  try { d = await api("/v1/sources"); } catch (e) { return; }
+  const list = (d.sources || d).filter((s) => s.state !== "not_implemented");
+  $("sources").replaceChildren(...list.map((s) => {
+    const cls = s.state === "live_verified" || s.state === "configured_unverified" ? (s.freshness === "fresh" ? "ok" : "warn")
+      : s.state === "error" ? "bad" : "wait";
+    return el("tr", null,
+      el("td", null, el("div", null, s.name), el("div", { class: "muted" }, s.id)),
+      el("td", null, el("span", { class: "st " + cls }, s.state.replace(/_/g, " "))),
+      el("td", null, (s.freshness || "").replace(/_/g, " ")),
+      el("td", null, (s.licence || "-").replace("_", "-") + (s.terms_accepted === false ? " (not accepted)" : "")),
+      el("td", null, s.use_permitted ? "yes" : "no"),
+      el("td", null, when(s.last_success_at), s.last_error ? el("div", { class: "muted" }, "last error: " + s.last_error) : null));
+  }));
+}
+$("refreshSources").addEventListener("click", loadSources);
+
+// ------------------------------------------------------------------------- 3 send a report
+let current = null;   // { reportId, eventId, taskId, incidentId }
+$("send").addEventListener("click", async () => {
+  const e = example();
+  const fd = new FormData();
+  fd.append("report_type", "text"); fd.append("text", $("text").value);
+  fd.append("lat", String(e.lat)); fd.append("lon", String(e.lon)); fd.append("accuracy_m", "15");
+  fd.append("timing_hint", $("timing").value);
+  $("send").disabled = true;
+  try {
+    const d = await api("/v1/reports", { method: "POST", headers: { "X-Reporter-Id": reporterId }, body: fd });
+    current = { reportId: d.report_id || d.id, eventId: null, taskId: null, incidentId: null };
+    $("sent").replaceChildren(el("div", null, "Report id: ", el("b", null, current.reportId)),
+      d.message ? el("div", { class: "muted" }, d.message) : null);
+    $("sent").hidden = false;
+    state("s3", "ok", "sent");
+    ["s4", "s5", "s6", "s7", "s9"].forEach((s) => state(s, "wait", "waiting"));
+    $("trace").replaceChildren(); $("public").textContent = "What the public sees for this report.";
+    await followProcessing();
+  } catch (err) {
+    state("s3", "bad", "refused"); $("sent").hidden = false; $("sent").textContent = String(err.message);
+  } finally { $("send").disabled = false; }
+});
+
+// ---------------------------------------------------------------------------- 4 processing
+async function followProcessing() {
+  state("s4", "wait", "processing");
+  for (let i = 0; i < 60; i++) {
+    let st;
+    try { st = await api("/v1/reports/" + encodeURIComponent(current.reportId)); } catch (e) { break; }
+    if (st.status === "processed") { state("s4", "ok", "processed"); break; }
+    if (st.status === "failed") { state("s4", "bad", "failed"); break; }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  await refreshAll();
+}
+async function loadTrace() {
+  if (!current) return;
+  if (!token) { $("trace").replaceChildren(el("li", null, el("span", { class: "info" }, "i"), "Log in to see every step.")); return; }
+  let d;
+  try { d = await api("/v1/reports/" + encodeURIComponent(current.reportId) + "/trace"); } catch (e) { return; }
+  current.eventId = d.event_id || current.eventId;
+  $("trace").replaceChildren(...d.steps.map((s) => el("li", null,
+    el("span", { class: s.ok === true ? "yes" : s.ok === false ? "no" : "info" }, s.ok === true ? "✓" : s.ok === false ? "–" : "i"),
+    el("div", null, el("b", null, s.title), " ", el("span", { class: "muted" }, s.detail)))));
+}
+
+// ---------------------------------------------------------------------- 5 moderator decision
+async function loadTask() {
+  if (!current || !current.eventId || !token) { $("confirm").disabled = $("reject").disabled = true; return; }
+  let pending = [];
+  try { pending = await api("/v1/review/tasks?limit=500"); } catch (e) { return; }
+  const task = (Array.isArray(pending) ? pending : []).find((t) => t.event_id === current.eventId);
+  current.taskId = task ? task.id : null;
+  const decided = !task;
+  $("confirm").disabled = $("reject").disabled = decided;
+  if (task) {
+    state("s5", "warn", "waiting for you");
+    $("task").replaceChildren(el("div", null, "Task ", el("b", null, task.id), " · priority ", task.priority),
+      el("div", { class: "muted" }, "Reasons: " + (task.reasons || []).join(", ")),
+      (task.hints || []).length ? el("div", { class: "muted" }, "Hints: " + task.hints.map((h) => h.text).join(" · ")) : null);
+  } else if (current.incidentId) {
+    state("s5", "ok", "confirmed");
+    $("task").replaceChildren(el("div", null, "Confirmed. Incident ", el("b", null, current.incidentId)));
+  } else if (current.rejected) {
+    state("s5", "ok", "rejected");
+    $("task").textContent = "Rejected by you.";
+  } else {
+    state("s5", "wait", "no open task");
+    $("task").textContent = "No open task for this report (already decided on the moderator page, or no review needed).";
+  }
+}
+$("confirm").addEventListener("click", async () => {
+  if (!current || !current.taskId) return;
+  try {
+    const d = await postJSON("/v1/review/tasks/" + encodeURIComponent(current.taskId) + "/confirm", { basis: $("basis").value });
+    current.incidentId = d.incident_id;
+  } catch (e) { alert("Confirm failed: " + e.message); return; }
+  await refreshAll();
+});
+$("reject").addEventListener("click", async () => {
+  if (!current || !current.taskId) return;
+  try {
+    await postJSON("/v1/review/tasks/" + encodeURIComponent(current.taskId) + "/decision",
+                   { decision: "reject", reject_reason: $("rejectReason").value, notes: "Rejected on the flow check page" });
+    current.rejected = true;
+  } catch (e) { alert("Reject failed: " + e.message); return; }
+  await refreshAll();
+});
+
+// --------------------------------------------------------------------------- 6 reward
+async function loadReward() {
+  if (!current || !current.eventId || !token) return;
+  let p;
+  try { p = await api("/v1/events/" + encodeURIComponent(current.eventId) + "/reporter"); }
+  catch (e) { $("reward").textContent = "No reporter profile (" + e.message + ")."; state("s6", "wait", "none"); return; }
+  const rows = [["Points", p.points], ["Tag", p.tag || "none yet"], ["Decided reports", p.decided],
+                ["Confirmed", p.confirmed], ["Correct", p.correct_pct == null ? "-" : p.correct_pct + "%"]];
+  $("reward").replaceChildren(el("dl", { class: "kv" }, rows.flatMap(([k, v]) => [el("dt", null, k), el("dd", null, String(v))])),
+    p.text ? el("div", { class: "muted" }, p.text) : null);
+  state("s6", "ok", (p.points >= 0 ? "+" : "") + p.points + " points");
+}
+
+// ----------------------------------------------------------------------------- 7 public
+async function loadPublic() {
+  if (!current) return;
+  if (current.incidentId) {
+    try {
+      const a = await api("/v1/alerts/" + encodeURIComponent(current.incidentId) + "?lang=en");
+      $("public").replaceChildren(el("div", { class: "muted" }, a.label), el("b", null, a.title),
+        el("div", null, "Severity: " + ((a.severity && a.severity.level) || "-")),
+        el("div", { class: "muted" }, a.notice || ""));
+      state("s7", "ok", "on the map (Confirmed)");
+      return;
+    } catch (e) { /* fall through */ }
+  }
+  let d;
+  try { d = await api("/v1/alerts?lang=en"); } catch (e) { return; }
+  const unv = d.alerts.filter((a) => a.kind === "unverified_report");
+  const shownStep = Array.from($("trace").querySelectorAll("li")).map((li) => li.textContent).find((t) => t.includes("Shown to the public"));
+  $("public").replaceChildren(
+    el("div", null, shownStep ? shownStep.replace(/^[✓–i]/, "") : "Log in to see whether this report is shown."),
+    el("div", { class: "muted" }, unv.length + " UNVERIFIED alert(s) on the public map right now · " + d.alerts.length + " items in all"),
+    el("div", { class: "muted" }, d.notice));
+  state("s7", current.rejected ? "ok" : "warn", current.rejected ? "removed" : "see detail");
+}
+
+// ----------------------------------------------------------------------------- 8 forecast
+async function loadForecast() {
+  let d;
+  try { d = await api("/v1/conditions?lang=en"); } catch (e) { state("s8", "bad", "error"); return; }
+  const shown = d.sources.filter((s) => s.shown);
+  const top = d.advisories.slice(0, 4);
+  $("forecast").replaceChildren(
+    el("div", null, d.summary.warning + " warning(s), " + d.summary.watch + " watch(es)"),
+    ...top.map((a) => el("div", null, el("b", null, a.title), " · ", a.place_name, a.is_mock ? " (MOCK)" : "")),
+    el("div", { class: "muted" }, shown.length ? "Sources: " + shown.map((s) => s.name + " (" + when(s.fetched_at) + ")").join("; ")
+      : "No forecast source shown: switch on open_meteo_forecast / open_meteo_flood (SOURCES_ENABLED, SOURCES_TERMS_ACCEPTED, SOURCES_USE_PERMITTED)."),
+    el("div", { class: "muted" }, d.notice));
+  state("s8", shown.length ? "ok" : "wait", shown.length ? "live" : "off");
+}
+
+// ------------------------------------------------------------------------------ 9 journey
+$("plan").addEventListener("click", async () => {
+  const e = example();
+  state("s9", "wait", "planning");
+  let d;
+  try {
+    d = await postJSON("/v1/journeys", { origin: { lat: e.from[0], lon: e.from[1] }, destination: { lat: e.to[0], lon: e.to[1] }, lang: "en" });
+  } catch (err) { state("s9", "bad", "failed"); $("journey").replaceChildren(el("div", { class: "box" }, err.message)); return; }
+  $("journey").replaceChildren(...d.routes.map((r) => el("div", { class: "box" },
+    el("b", null, r.name + " · " + (r.distance_m / 1000).toFixed(0) + " km"),
+    el("div", { class: "muted" }, r.why || ""),
+    r.hazards_avoided.length ? el("div", null, "Goes around: " + r.hazards_avoided.map((h) => h.title).join("; ")) : null,
+    r.hazards_on_route.length ? el("div", null, "On this route: " + r.hazards_on_route.map((h) => h.title).join("; ")) : null)),
+    el("div", { class: "muted" }, d.notice + " (engine: " + d.engine + ", status: " + d.status + ")"));
+  state("s9", "ok", d.routes.length + " route(s)");
+});
+
+// ---------------------------------------------------------------------------------- login
+$("loginForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try {
+    const d = await postJSON("/v1/auth/login", { username: $("username").value, password: $("password").value });
+    token = d.token; $("password").value = "";
+    state("loginState", "ok", d.user.display_name + " (" + d.user.role + ")");
+    await refreshAll();
+  } catch (e) { state("loginState", "bad", "login failed"); }
+});
+
+async function refreshAll() {
+  await loadTrace(); await loadTask(); await loadReward(); await loadPublic();
+}
+loadHealth(); loadSources(); loadForecast();
+setInterval(() => { loadSources(); if (current) refreshAll(); }, 10000);
+</script>
+</body>
+</html>

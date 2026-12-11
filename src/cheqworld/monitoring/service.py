@@ -27,7 +27,10 @@ IMPORTANT_SOURCES = ("user_report", "official_agency")
 BACKGROUND_NAMES = {"publisher": "news", "unverified_social": "news", "satellite": "satellite",
                     "recognized_org": "other"}
 FEED_NAMES = {"sachet": "Official warnings (SACHET)", "nasa_firms": "Satellite fires (NASA)",
-              "usgs_earthquakes": "Earthquakes (USGS)", "gdelt": "News (GDELT)"}
+              "usgs_earthquakes": "Earthquakes (USGS)", "gdelt": "News (GDELT)",
+              "emsc_earthquakes": "Earthquakes (EMSC)", "gdacs": "Disaster alerts (GDACS)",
+              "open_meteo_forecast": "Weather forecast (Open-Meteo)",
+              "open_meteo_flood": "River forecast (GloFAS)"}
 
 
 def _mins(delta: timedelta) -> int:

@@ -93,6 +93,11 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .route.on { outline: 2px solid var(--accent); }
 .route ul { margin: 0; padding-left: 18px; font-size: 13px; }
 .stop { border-left: 3px solid var(--crit); padding-left: 10px; font-weight: 600; }
+/* Forecast advisories (11 Dec 2026): diamonds, so they never look like reports or API items. */
+.fc { transform: rotate(45deg); border: 2px solid #B8860B; background: rgba(184,134,11,.18); box-sizing: border-box; }
+.fc.fc-warning { border-color: #C8262D; background: rgba(200,38,45,.18); }
+.lvl { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.lvl.warning { color: var(--crit); } .lvl.watch { color: var(--mod); }
 </style>
 </head>
 <body>
@@ -186,6 +191,13 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
       <h2 id="t-risk">District risk</h2>
       <div class="list" id="risk" style="max-height:none"></div>
     </section>
+
+    <section class="card" id="forecast">
+      <h2 id="t-forecast">Forecast: next 3 days</h2>
+      <div class="muted" id="fcSources"></div>
+      <div class="list" id="fcList"></div>
+      <div class="notice" id="fcNotice"></div>
+    </section>
   </div>
 </div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
@@ -226,7 +238,9 @@ const UI = {
         "t-risk": "District risk", all: "All topics", none: "No known alerts. This does NOT mean the area is safe.", items: " alerts",
         open: "Close", tapped: "Report place set on the map", nopl: "Add a place: use your location or tap the map.",
         "t-journey": "Plan a journey", "t-journey-help": "Suggests a way around reported road blocks and always shows the direct road too. You decide.",
-        "t-from": "From", "t-to": "To", "t-onmap1": "Tap on map", "t-onmap2": "Tap on map", "t-swap": "Swap", "t-plan": "Plan journey" },
+        "t-from": "From", "t-to": "To", "t-onmap1": "Tap on map", "t-onmap2": "Tap on map", "t-swap": "Swap", "t-plan": "Plan journey",
+        "t-forecast": "Forecast: next 3 days", fcNone: "No forecast advisory right now. This does NOT mean the area is safe.",
+        fcOff: "Forecast not shown (source not switched on or data too old).", fcFrom: "From: ", fcStale: "too old", watch: "Watch", warning: "Warning" },
   hi: { "t-title": "ट्रैवेक्स · उत्तराखंड सुरक्षा नक्शा", "t-sub": "CheqWorld बैकएंड का डेमो (असली ऐप नहीं)। जानकारी हर 5 सेकंड में अपडेट होती है।",
         "t-mod": "मॉडरेटर पेज", "t-topic": "विषय", "t-alerts": "अलर्ट", "t-send": "सूचना भेजें", "t-what": "क्या हो रहा है?",
         "t-file": "फोटो, वॉयस नोट या दस्तावेज़ (वैकल्पिक)", "t-gps": "मेरी जगह इस्तेमाल करें", "t-when": "कब?", "t-sendbtn": "सूचना भेजें",
@@ -237,7 +251,9 @@ const UI = {
         "t-risk": "ज़िले का जोखिम", all: "सभी विषय", none: "कोई ज्ञात अलर्ट नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।", items: " अलर्ट",
         open: "बंद करें", tapped: "सूचना की जगह नक्शे पर चुनी गई", nopl: "जगह जोड़ें: अपनी जगह इस्तेमाल करें या नक्शे पर टैप करें।",
         "t-journey": "यात्रा की योजना", "t-journey-help": "रिपोर्ट की गई सड़क रुकावटों से बचने का रास्ता सुझाता है और सीधा रास्ता भी दिखाता है। फ़ैसला आपका।",
-        "t-from": "कहाँ से", "t-to": "कहाँ तक", "t-onmap1": "नक्शे पर चुनें", "t-onmap2": "नक्शे पर चुनें", "t-swap": "बदलें", "t-plan": "रास्ता खोजें" },
+        "t-from": "कहाँ से", "t-to": "कहाँ तक", "t-onmap1": "नक्शे पर चुनें", "t-onmap2": "नक्शे पर चुनें", "t-swap": "बदलें", "t-plan": "रास्ता खोजें",
+        "t-forecast": "पूर्वानुमान: अगले 3 दिन", fcNone: "अभी कोई पूर्वानुमान सलाह नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।",
+        fcOff: "पूर्वानुमान नहीं दिखाया गया (स्रोत चालू नहीं या जानकारी पुरानी)।", fcFrom: "स्रोत: ", fcStale: "पुराना", watch: "सावधान", warning: "चेतावनी" },
 };
 const TOPICS = [["", "all"], ["weather", "Weather", "मौसम"], ["land", "Landslide & earthquake", "भूस्खलन और भूकंप"], ["fire", "Fire", "आग"],
                 ["traffic", "Traffic", "यातायात"], ["infrastructure", "Infrastructure", "बिजली, पुल और नेटवर्क"],
@@ -251,7 +267,7 @@ function setLang(l) {
   const keep = $("topic").value;
   $("topic").replaceChildren(...TOPICS.map(([v, en, hi]) => el("option", { value: v }, v ? (l === "hi" ? hi : en) : UI[l].all)));
   $("topic").value = keep;
-  loadAlerts(); loadRisk(); drawCoverage();
+  loadAlerts(); loadRisk(); loadConditions(); drawCoverage();
   if (openId) openAlert(openId);
   if (journeyShown) planJourney();
 }
@@ -262,6 +278,7 @@ $("topic").addEventListener("change", () => loadAlerts());
 // ------------------------------------------------------------------------------ map + list
 const SEV_COLOR = { critical: "#C8262D", high: "#D2691E", moderate: "#B8860B", low: "#5B6573" };
 const BAND_COLOR = { green: "#0C7A4F", yellow: "#C9A400", orange: "#D2691E", red: "#C8262D" };
+let fcLayer = null;
 let map = null, layer = null, pick = null, pickMarker = null, openId = null;
 function initMap() {
   if (!window.L) { $("map").textContent = "The map could not load (no internet?). The list still works."; return; }
@@ -271,6 +288,7 @@ function initMap() {
   map.createPane("coverage");                       // Uttarakhand: under the alert dots
   map.getPane("coverage").style.zIndex = 350;
   layer = L.layerGroup().addTo(map);
+  fcLayer = L.layerGroup().addTo(map);
   map.on("click", (e) => {
     if (journeyPick) { setJourneyPoint(journeyPick, { lat: e.latlng.lat, lon: e.latlng.lng }); return; }
     setPlace(e.latlng.lat, e.latlng.lng, 50, UI[lang].tapped);
@@ -397,6 +415,30 @@ async function loadRisk() {
     el("span", null, x.district), el("span", { class: "chip" }, x.summary))));
 }
 
+// Forecast advisories (11 Dec 2026): GET /v1/conditions - model forecasts turned into watch /
+// warning by fixed rules. Diamonds on the map; never a report, never "safe".
+async function loadConditions() {
+  let d;
+  try { d = await getJSON("/v1/conditions?lang=" + lang); } catch (e) { return; }
+  const t = UI[lang];
+  $("fcNotice").textContent = d.notice;
+  const shown = d.sources.filter((x) => x.shown);
+  $("fcSources").textContent = shown.length
+    ? t.fcFrom + shown.map((x) => x.attribution + (x.is_mock ? " (MOCK)" : "")).join(" · ")
+    : t.fcOff;
+  const rows = d.advisories.map((a) => el("div", { class: "item" },
+    el("div", { class: "row between" }, el("span", { class: "lvl " + a.level }, t[a.level] || a.level),
+      el("span", { class: "muted" }, a.place_name + " · " + a.district), a.is_mock ? el("span", { class: "chip" }, "MOCK") : null),
+    el("strong", null, a.title), el("div", { class: "muted" }, a.detail)));
+  $("fcList").replaceChildren(...(rows.length ? rows : [el("div", { class: "muted" }, shown.length ? t.fcNone : t.fcOff)]));
+  if (!fcLayer) return;
+  fcLayer.clearLayers();
+  for (const a of d.advisories) {
+    L.marker([a.location.lat, a.location.lon], { icon: L.divIcon({ className: "fc fc-" + a.level, iconSize: [12, 12] }) })
+      .bindTooltip(el("span", null, a.title + " · " + a.place_name)).addTo(fcLayer);
+  }
+}
+
 // --------------------------------------------------------------------------- send a report
 // Reporter rewards (Omar 30 Nov 2026): like the real app, this page makes a random reporter ID
 // and sends it with every report (header X-Reporter-Id). Only the moderator sees points and tags.
@@ -504,13 +546,13 @@ async function followTrace(reportId) {
 // shows every route the backend returns; clicking one only highlights it. Text via el() only.
 const JUI = {
   en: { h: "h", min: "min", km: "km", fromStart: "from start", confirmed: "CONFIRMED", unverified: "UNVERIFIED",
-        official: "official warning", satellite: "satellite detection", quake: "earthquake", news: "news",
+        official: "official warning", satellite: "satellite detection", quake: "earthquake", news: "news", disaster: "international disaster alert",
         avoided: "Goes around:", passes: "On this route:", districts: "Official warnings on the way:",
         pickFrom: "Tap the map to set the start", pickTo: "Tap the map to set the destination",
         need: "Choose where from and where to.", none: "No match. Try another spelling or tap the map.",
         mapPoint: "Point on the map", failed: "Could not plan the journey: " },
   hi: { h: "घं", min: "मि", km: "किमी", fromStart: "शुरुआत से", confirmed: "पुष्टि हुई", unverified: "असत्यापित",
-        official: "सरकारी चेतावनी", satellite: "उपग्रह से पता चला", quake: "भूकंप", news: "ख़बर",
+        official: "सरकारी चेतावनी", satellite: "उपग्रह से पता चला", quake: "भूकंप", news: "ख़बर", disaster: "अंतरराष्ट्रीय आपदा चेतावनी",
         avoided: "इनसे बचकर:", passes: "इस रास्ते पर:", districts: "रास्ते में सरकारी चेतावनियाँ:",
         pickFrom: "शुरुआत चुनने के लिए नक्शे पर टैप करें", pickTo: "मंज़िल चुनने के लिए नक्शे पर टैप करें",
         need: "कहाँ से और कहाँ तक चुनें।", none: "कुछ नहीं मिला। दूसरी स्पेलिंग आज़माएँ या नक्शे पर टैप करें।",
@@ -530,7 +572,7 @@ function hazardLine(h, l) {
   const t = JUI[l] || JUI.en;
   const tag = h.kind === "moderated_incident" ? t.confirmed : h.kind === "unverified_report" ? t.unverified
     : h.source_kind === "official_warning" ? t.official : h.source_kind === "satellite_fire" ? t.satellite
-    : h.source_kind === "earthquake" ? t.quake : t.news;
+    : h.source_kind === "earthquake" ? t.quake : h.source_kind === "disaster_alert" ? t.disaster : t.news;
   const where = h.distance_from_start_m == null ? "" : " · " + Math.round(h.distance_from_start_m / 1000) + " " + t.km + " " + t.fromStart;
   return h.title + " · " + tag + where;
 }
@@ -641,6 +683,8 @@ setLang("en");
 loadCoverage();
 setInterval(loadAlerts, 5000);
 setInterval(loadRisk, 60000);
+loadConditions();
+setInterval(loadConditions, 300000);
 </script>
 </body>
 </html>

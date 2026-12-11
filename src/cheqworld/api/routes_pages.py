@@ -1,4 +1,6 @@
-"""Built-in pages (Part E, approved by Omar 20 Nov 2026): GET /moderator and GET /demo.
+"""Built-in pages (Part E, approved by Omar 20 Nov 2026): GET /moderator and GET /demo; GET /flow
+(11 Dec 2026) walks the whole chain - sources, report, processing, moderator, reward, public
+map, forecast, journey - with real API calls.
 
 Static shells with no data, like /monitor: the browser loads the page, then reads the /v1 API.
 The login token stays in the page's memory only. Every reply carries strict security headers:
@@ -46,3 +48,8 @@ async def moderator_page() -> HTMLResponse:
 @router.get("/demo", response_class=HTMLResponse)
 async def demo_page() -> HTMLResponse:
     return page_response("demo.html")
+
+
+@router.get("/flow", response_class=HTMLResponse)
+async def flow_page() -> HTMLResponse:
+    return page_response("flow.html")
