@@ -191,3 +191,20 @@ Behaviour of `POST /v1/journeys` (rules in `config/routing.yaml`):
   fastest direct road is always returned too. Areas holding the start or end are not excluded.
 - `VALHALLA_URL` empty or Valhalla down: OSRM routes with hazards listed (`engine: "osrm"`).
 - Times: engine time x 1.3-1.8 in hill districts, 1.0-1.2 elsewhere, shown as a range.
+
+
+## Added 11 Dec 2026 (from the TraQint comparison)
+
+Every source now names its licence in `config/sources.yaml`; `gated` / `non_commercial` ones also
+need their id in `SOURCES_TERMS_ACCEPTED` before they are fetched.
+
+| Source id | Endpoint | Licence | Key | Poll | Notes |
+|---|---|---|---|---|---|
+| `emsc_earthquakes` | `seismicportal.eu/fdsnws/event/1/query` (JSON, 300 km, M2.5+, last day) | attribution | none | 15 min | 204 = no quakes; same quake as USGS = one pin |
+| `gdacs` | `gdacs.org/gdacsapi/api/events/geteventlist/SEARCH` (FL, TC, VO, DR, WF; 7 days) | gated | none | 60 min | current events within 300 km only |
+| `open_meteo_forecast` | `api.open-meteo.com/v1/forecast` (26 points in one call, hourly rain/snow/gusts, 4 days) | non_commercial | none | 3 h | free tier 10,000 calls/day; non-commercial only |
+| `open_meteo_flood` | `flood-api.open-meteo.com/v1/flood` (14 river points, 30 past + 7 days) | non_commercial | none | 6 h | GloFAS (Copernicus, CC BY 4.0) |
+
+Checked live on 11 Dec 2026 (one call each): all answered HTTP 200. Free sources that need a
+sign-up first (not added, ask Omar): NASA Earthdata (IMERG satellite rain), OpenAQ (air), TomTom /
+HERE (traffic), World News API. MET Norway (open) needs a User-Agent with contact details.

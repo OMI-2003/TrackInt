@@ -176,7 +176,10 @@ see section 7).
   `satellite_detection`): an item from an outside API shown at once, **not checked by a
   moderator**, only for sources the backend owner has been permitted to display. Its
   `source_kind`: `official_warning` (NDMA SACHET), `satellite_fire` (NASA FIRMS),
-  `earthquake` (USGS, inside Uttarakhand) or `news` (GDELT, only with one clear Uttarakhand
+  `earthquake` (USGS or EMSC, inside Uttarakhand; the same quake from both is ONE item),
+  `disaster_alert` (11 Dec 2026: GDACS international disaster alert - flood, cyclone, wildfire,
+  drought, volcano - not India's official warning; severity from its Green / Orange / Red level)
+  or `news` (GDELT, only with one clear Uttarakhand
   place; the article's words are never shown, the title is made by the system; `timing` may be
   `UNCLEAR`: say "time not clear"). Also: `source` {id, name, attribution, url}, `place_name`,
   `ends_at` (fires, quakes, news leave the feed 24 h after arrival; official warnings at their
@@ -338,6 +341,41 @@ A rule-based level for each of the 13 Uttarakhand districts, for a coloured dist
   warning, a preliminary or lighter incident, a satellite fire in the district that a
   moderator has checked (fires still waiting for a moderator, or rejected, don't count), or an
   earthquake M4–4.9 within 100 km.
+
+### 3.4b Forecast advisories – `GET /v1/conditions?lang=en|hi&district=` (11 Dec 2026)
+
+Weather and river **forecasts** (models, not official warnings) turned into `watch` / `warning`
+by fixed rules (`config/conditions.yaml`). For a "Forecast: next 3 days" card and a map layer.
+
+```json
+{
+  "rules_version": "conditions-1",
+  "generated_at": "2026-12-11T09:00:00Z",
+  "notice": "Forecast advisories from weather and river models (Open-Meteo, Copernicus GloFAS). A forecast, not an official IMD or government warning, and not checked by a moderator. No advisory does not mean safe - …",
+  "sources": [{"id": "open_meteo_forecast", "name": "…", "attribution": "Weather data by Open-Meteo.com (CC BY 4.0). …",
+               "licence": "non_commercial", "fetched_at": "…", "is_mock": false, "stale": false, "shown": true, "permitted": true}],
+  "advisories": [
+    {"id": "open_meteo_forecast:rain:joshimath:2026121109", "hazard": "rain", "level": "warning",
+     "title": "Warning: very heavy rain forecast",
+     "detail": "About 132 mm in 24 h (11 Dec 14:30-12 Dec 14:30 IST); threshold 115.6 mm. Landslides and falling rocks are possible on hill roads.",
+     "place_key": "joshimath", "place_kind": "town", "place_name": "Joshimath", "district": "Chamoli",
+     "location": {"lat": 30.555, "lon": 79.565}, "value": 132.0, "unit": "mm", "threshold": 115.6,
+     "window_start": "…", "window_end": "…", "source_id": "open_meteo_forecast", "issued_at": "…", "is_mock": false}
+  ],
+  "summary": {"warning": 1, "watch": 0}
+}
+```
+
+- `hazard`: `rain` (IMD 24 h categories: heavy 64.5 mm = watch, very heavy 115.6 mm and
+  extremely heavy 204.5 mm = warning; hill districts add the landslide sentence), `snow`
+  (10 / 30 cm in 24 h), `wind` (gusts 50 / 75 km/h), `river` (GloFAS peak in the next 3 days
+  at least 2x / 3x the river's own 30-day median AND +150 / +250 m3/s; `place_kind` "river").
+- Show `title` + `detail` (they carry the number, threshold and time) and `notice`; show each
+  shown source's `attribution`. Never call a place without advisories "safe".
+- Only windows that are not over are returned. A source whose data is too old is `stale` and
+  gives no advisories; a source not switched on for display has `shown: false`.
+- Draw them unlike reports and API items (the demo uses small diamonds: red = warning,
+  amber = watch).
 
 ### 3.5 Nearby help – `GET /v1/facilities/nearby`
 
@@ -803,6 +841,19 @@ expire after 1 hour, other messages after 6 hours if the device is offline. A lo
 is in the backend repository: `tools/push-test/`.
 
 ---
+
+## 4.5 Full flow check page – `/flow` (11 Dec 2026)
+
+A built-in page (like `/demo` and `/moderator`) that walks the whole chain with real calls:
+health, sources (state, freshness, licence), send a test report, its processing trace,
+the moderator's confirm / reject, the reporter's points, the public result, forecast
+advisories and a journey past the report. For checking the backend, not for the public.
+
+## 4.6 Limits for every request (11 Dec 2026)
+
+More than `RATE_LIMIT_PER_MINUTE` (default 300) requests a minute from one address get
+**429** with `Retry-After: 30` (`/health` is never limited); a body over `MAX_REQUEST_MB`
+(default 60) gets **413**. The report intake keeps its own per-sender limits.
 
 ## 5. Health
 

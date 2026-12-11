@@ -510,6 +510,72 @@
         }
       }
     },
+    "/v1/conditions": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Forecast advisories: heavy rain, snow, wind, rising rivers",
+        "description": "Forecast advisories (11 Dec 2026) from weather and river MODELS (Open-Meteo, Copernicus\nGloFAS), turned into `watch` / `warning` by fixed rules (config/conditions.yaml): IMD rain\ncategories, snow, wind gusts, river flow against its own 30-day median. Each advisory gives\nits number, threshold, place (district HQ, hill town or river point), time window and\nsource. A forecast, not an official warning, not checked by a moderator; show `notice`\n(no advisory does not mean safe) and each source's `attribution`. Only for sources in\nSOURCES_USE_PERMITTED; a run older than its limit is `stale` and gives no advisories.",
+        "operationId": "forecast_conditions_v1_conditions_get",
+        "parameters": [
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(en|hi)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lang"
+            }
+          },
+          {
+            "name": "district",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "District"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/risk/districts": {
       "get": {
         "tags": [

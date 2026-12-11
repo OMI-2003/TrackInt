@@ -1,0 +1,31 @@
+# Automatic checks on every push and pull request (11 Dec 2026; idea from TraQint's CI):
+# ruff + the full test suite against a PostGIS database, 0 skipped. Free for public repositories.
+name: checks
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s
+          --health-retries 20
+    env:
+      CHEQWORLD_REQUIRE_DB: "1"
+      CHEQWORLD_TEST_ADMIN_URL: postgresql+asyncpg://postgres:ci_only_password@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest -q

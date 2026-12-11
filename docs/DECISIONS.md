@@ -550,6 +550,35 @@ Option A: a quiet day is explained, not filled with expired warnings or samples.
   (17 Nov rule): a report linked to a past event ends its alert CANCELLED once nothing else of
   it is open, and a group confirm never reuses a past incident (the open reports make a new one).
 
+## Features from TraQint + free APIs (11 Dec 2026, Omar: "add what is worth adding")
+
+Omar gave full access: keep CheQworld as it is, add the TraQint features and free APIs worth
+adding, and give one page to check the whole flow. The analysis stays off this public repo (the partner repo is private).
+Ideas, endpoints and river points come from TraQint (A. Chakraborty's repo, private); the code
+is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL until he agrees.
+
+- **Licence gate**: every source in `config/sources.yaml` names its `licence` (open,
+  attribution, gated, non_commercial) and the date it was checked. Gated / non-commercial
+  sources are never fetched unless listed in `SOURCES_TERMS_ACCEPTED` (state
+  `terms_not_accepted`). Public display still needs `SOURCES_USE_PERMITTED` (unchanged).
+- **EMSC earthquakes** (attribution): second quake source, includes India's NCS solutions. The
+  same quake from USGS and EMSC (other agency, within 100 km and 2 min) is ONE pin: the later
+  copy is a duplicate (`same_quake`) with no second moderator task.
+- **GDACS** (gated): current international disaster alerts within 300 km (no earthquakes) as
+  API suggestions of kind `disaster_alert`; our own text, never GDACS's words; Green / Orange /
+  Red -> low / high / critical.
+- **Forecast advisories**: Open-Meteo forecast (rain, snow, gusts) at 26 places and GloFAS
+  river discharge at 14 river points (both `non_commercial`: fine for the MVP demo, a paid plan
+  or another source before selling). Stored as facts (migration 0014: `fact_runs` keeps the raw
+  answer, `facts` the numbers; runs kept 30 days so every advisory can be re-derived). Rules in
+  `config/conditions.yaml` (IMD rain categories; snow and gust numbers are the team's first
+  guess; river thresholds from TraQint ADR-055). Public `GET /v1/conditions`. A forecast is a
+  future calamity signal (rule 2); never verification, never "safe".
+- **Request limits**: 300 requests a minute per address (429) and 60 MB per body (413).
+- **Pages**: `/flow` (full flow check), forecast card + diamonds on `/demo`.
+- Not taken: auto-accept by trusted reporters (clashes with rule 1),
+  in-memory A* routing (Valhalla stays), Supabase, NVIDIA hosted models, B2B and civic events.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

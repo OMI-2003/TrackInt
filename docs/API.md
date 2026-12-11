@@ -36,6 +36,7 @@ Every login, failed login, lock and account change is in the audit log.
 | GET | `/v1/reports/{report_id}` | Processing status of a submitted report (status only) |
 | GET | `/v1/alerts?lat=&lon=&min_severity=&topic=&lang=` | Published incidents + API suggestions (`kind: api_suggestion` + `source_kind`, 2 Dec 2026) + UNVERIFIED groups (Part A), **with source freshness and coverage notice**. Every item has `severity` {level, source}, `risk` {score 0-100, band, band_name, reasons with points}, `topic` {id, name}, `distance_m`. `min_severity=high` = the "Alerts" tab; `lat`+`lon` sort nearest first; `lang=en|hi` one language (absent: texts as before) |
 | GET | `/v1/map/coverage` | The covered area for the map (1 Dec 2026): Uttarakhand border `state` {name, name_hi, bbox [w,s,e,n], geometry} and its `districts` (EN/HI names) as simplified GeoJSON — the same OpenStreetMap lines the backend checks reports against; `border_margin_m` (1000), `notice` {en, hi}, `attribution`, `licence`. `state` null when no boundaries are loaded |
+| GET | `/v1/conditions` | Forecast advisories (11 Dec 2026): `?lang=en\|hi&district=`. Open-Meteo rain / snow / gusts and GloFAS river discharge turned into `watch` / `warning` by `config/conditions.yaml` rules; each advisory has `hazard`, `level`, `title`, `detail` (number + threshold + time), `place_name`, `district`, `location`, `window_start/end`, `source_id`, `is_mock`; plus `sources` (shown / stale / attribution), `summary`, `notice` (never "safe"). Only sources in SOURCES_USE_PERMITTED (or mock data in MOCK_MODE) |
 | GET | `/v1/categories` | Every category (id, topic, names EN/HI, default `level`) and the 8 topics; `max_per_item` 4 (1 Dec 2026). Items may have several `categories`, the first (most serious) leads; `/v1/alerts?topic=` matches any of them |
 | GET | `/v1/alerts/{id}` | One public item (any kind) with `description` and a public timeline; 404 unknown, 410 no longer shown; a confirmed group's id opens its incident (`replaced_by`) |
 | GET | `/v1/sources` | Status/freshness of every data source |
@@ -123,3 +124,6 @@ the worker has run. Check progress with `GET /v1/reports/{report_id}`: `received
 4. `POST /v1/incidents/{incident_id}/publish`. It now appears in `GET /v1/alerts` labelled
    "Preliminary".
 5. Later: `POST /v1/incidents/{id}/transition` with `{"to_state":"verified","reason":"...","verification_basis":"Called district control room ..."}`.
+
+
+Pages (not in the API reference): `/demo`, `/moderator`, `/monitor`, and `/flow` (11 Dec 2026, full flow check with real calls). Every request: 429 above RATE_LIMIT_PER_MINUTE per address (not `/health`), 413 above MAX_REQUEST_MB.

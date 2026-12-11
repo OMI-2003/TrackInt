@@ -126,6 +126,26 @@ confirmed reports); remove it again after the demo.
 - Push notifications are built and passed a live test, but stay off until going online. Say so.
 - Everything runs on this Mac at ₹0. Going online is step 10 (January).
 
+## Full flow in one page: /flow (11 Dec 2026)
+
+Open **http://127.0.0.1:8000/flow** and log in at the top (moderator or admin). Then:
+
+1. **System health** and **Data sources**: every source with its state, freshness, licence and
+   whether it may show on the public map (new: EMSC quakes, GDACS, Open-Meteo forecast, GloFAS).
+2. **Send a test report**: pick an example (e.g. "Landslide blocks NH-7 near Pipalkoti"), Send.
+3. **Report processing**: each pipeline step ticks (text, timing, category + AI pick, place,
+   border, filter, duplicates, severity, shown to the public, push).
+4. **Moderator decision**: Confirm (with a basis) or Reject (with a reason). Nothing is ever
+   verified automatically.
+5. **Reporter reward**: the reporter's points and tag change with your decision (Fake costs
+   points, Not true is 0).
+6. **Public map**: UNVERIFIED before, Confirmed after (or removed when rejected).
+7. **Forecast advisories**: rain / snow / wind / river watches and warnings from the models.
+8. **Journey past the report**: the planner goes around the blocked road when it can.
+
+"New reporter" starts a second person (points start at 0). The same steps by hand: /demo and
+/moderator, as in the table above.
+
 ## After the demo
 
 Remove the two `REPORT_LIMIT_...` lines from `.env` again, then `demo stop` and `demo start`.
