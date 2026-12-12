@@ -65,7 +65,9 @@ def parse_gdacs(data: dict, now: datetime, is_mock: bool) -> list[RawItem]:
         level = p.get("alertlevel") if p.get("alertlevel") in LEVELS else "Green"
         country = str(p.get("country") or "").split(",")[0].strip() or "region not given"
         text = f"GDACS {level} alert: {EVENT_TYPES[etype]} ({country})."
-        ext_id = f"gdacs-{etype}{p['eventid']}-{p.get('episodeid') or 0}"
+        # One item per event and level (review 11 Dec 2026): GDACS adds an episode almost daily;
+        # only a change of level is new for the map.
+        ext_id = f"gdacs-{etype}{p['eventid']}-{level}"
         start, latest = _utc(p.get("fromdate")), _utc(p.get("todate"))
         report = (p.get("url") or {}).get("report") if isinstance(p.get("url"), dict) else None
         name = "GDACS"

@@ -30,7 +30,7 @@ def feature(eventtype="FL", eventid=1100, episode=3, lon=78.5, lat=30.3, level="
 
 def test_flood_near_uttarakhand_becomes_our_own_text():
     [item] = parse_gdacs({"features": [feature()]}, NOW, is_mock=False)
-    assert item.external_id == "gdacs-FL1100-3"
+    assert item.external_id == "gdacs-FL1100-Orange"
     assert item.original_text == "GDACS Orange alert: flood (India)."
     assert "Uttarakhand" not in item.original_text     # GDACS's own words are not used
     assert item.extra["alert_level"] == "Orange" and item.extra["event_type"] == "FL"
@@ -46,7 +46,7 @@ def test_far_past_and_earthquake_events_are_skipped():
         feature(eventtype="EQ", eventid=3),                       # quakes come from USGS/EMSC
         feature(eventid=4, eventtype="WF", lon=79.5, lat=29.4),   # wildfire in Kumaon: kept
     ]}
-    assert [i.external_id for i in parse_gdacs(data, NOW, is_mock=False)] == ["gdacs-WF4-3"]
+    assert [i.external_id for i in parse_gdacs(data, NOW, is_mock=False)] == ["gdacs-WF4-Orange"]
 
 
 def test_list_url_asks_for_the_last_week_without_earthquakes():
@@ -92,3 +92,11 @@ def test_suggestion_item_uses_alert_level(rules, taxonomy):
     assert item["severity"]["level"] == "critical"
     assert item["title"] == "GDACS Red alert: flood (India)."
     assert "international" in item["label"].lower()
+
+
+def test_daily_episodes_of_the_same_level_are_one_item():
+    a = parse_gdacs({"features": [feature(episode=3)]}, NOW, is_mock=False)[0]
+    b = parse_gdacs({"features": [feature(episode=4)]}, NOW, is_mock=False)[0]
+    red = parse_gdacs({"features": [feature(episode=5, level="Red")]}, NOW, is_mock=False)[0]
+    assert a.external_id == b.external_id == "gdacs-FL1100-Orange"
+    assert red.external_id == "gdacs-FL1100-Red"            # a higher level is news

@@ -36,10 +36,12 @@ class TokenBucket:
         return allowed
 
 
-def client_key(request) -> str:
-    """The peer address (forwarded headers are client-controlled, so never trusted here). IPv6
-    clients are keyed by their /64: one subscriber owns a whole /64."""
-    raw = request.client.host if request.client else "unknown"
+def client_key(request, settings) -> str:
+    """The sender's address as the report intake sees it (intake.client_ip: X-Forwarded-For
+    only behind our own proxy, TRUST_PROXY_HEADERS). IPv6 clients are keyed by their /64: one
+    subscriber owns a whole /64."""
+    from cheqworld.intake import client_ip
+    raw = client_ip(request, settings)
     try:
         ip = ipaddress.ip_address(raw)
     except ValueError:
@@ -48,31 +50,75 @@ def client_key(request) -> str:
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app, per_minute: int) -> None:
+    def __init__(self, app, per_minute: int, settings) -> None:
         super().__init__(app)
         self.bucket = TokenBucket(per_minute)
+        self.settings = settings
 
     async def dispatch(self, request: Request, call_next):
-        if request.url.path.startswith(EXEMPT_PREFIXES) or self.bucket.allow(client_key(request)):
+        if request.url.path.startswith(EXEMPT_PREFIXES) or self.bucket.allow(
+                client_key(request, self.settings)):
             return await call_next(request)
         return JSONResponse({"detail": "Too many requests. Please wait a moment and try again."},
                             status_code=429, headers={"Retry-After": "30"})
 
 
-class BodyLimitMiddleware(BaseHTTPMiddleware):
-    """Refuses a declared body over the cap before reading it (uploads send Content-Length)."""
+class _TooLarge(Exception):
+    pass
+
+
+class BodyLimitMiddleware:
+    """Refuses a body over the cap: a declared Content-Length at once, a chunked body as soon as
+    the bytes read pass the cap (review 11 Dec 2026). Plain ASGI, so the count sees every chunk."""
 
     def __init__(self, app, max_bytes: int) -> None:
-        super().__init__(app)
-        self.max_bytes = max_bytes
+        self.app, self.max_bytes = app, max_bytes
 
-    async def dispatch(self, request: Request, call_next):
-        declared = request.headers.get("content-length")
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        declared = dict(scope.get("headers") or []).get(b"content-length")
         if declared is not None:
             try:
                 too_big = int(declared) > self.max_bytes
             except ValueError:
-                return JSONResponse({"detail": "Bad Content-Length header."}, status_code=400)
+                return await JSONResponse({"detail": "Bad Content-Length header."},
+                                          status_code=400)(scope, receive, send)
             if too_big:
-                return JSONResponse({"detail": "Request too large."}, status_code=413)
-        return await call_next(request)
+                return await self._refuse(scope, receive, send)
+            return await self.app(scope, receive, send)
+        seen, over, started = 0, False, False
+
+        async def counting_receive():
+            nonlocal seen, over
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > self.max_bytes:
+                    over = True
+                    raise _TooLarge
+            return message
+
+        async def guarded_send(message):
+            # Once the cap is passed, whatever the app answers (FastAPI turns the read error into
+            # a 400) is replaced by our 413.
+            nonlocal started
+            if over:
+                if message["type"] == "http.response.start" and not started:
+                    started = True
+                    await self._refuse(scope, receive, send)
+                return
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, counting_receive, guarded_send)
+        except _TooLarge:
+            if not started:
+                started = True
+                await self._refuse(scope, receive, send)
+
+    @staticmethod
+    async def _refuse(scope, receive, send):
+        await JSONResponse({"detail": "Request too large."}, status_code=413)(scope, receive, send)

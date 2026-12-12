@@ -7,7 +7,7 @@ disabled until a specific pretrained model is approved and downloaded.
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, or_, select
 
 from cheqworld.core.text import jaccard, shingles
 from cheqworld.db import Conn
@@ -42,6 +42,7 @@ DETECTION_GROUP_HOURS = 3
 # epicentres by a few km; real aftershocks come from the same agency and stay separate items.
 SAME_QUAKE_RADIUS_M = 100_000
 SAME_QUAKE_SECONDS = 120
+SAME_QUAKE_MAG_DIFF = 0.5
 
 
 def _root(row) -> str:
@@ -130,21 +131,35 @@ async def find_same_quake(
     point: GeoPoint,
     event_time: datetime,
     is_mock: bool,
+    magnitude: float | None = None,
 ) -> DuplicateInfo:
-    """The same earthquake already stored from ANOTHER earthquake agency, if any."""
+    """The same earthquake already stored from ANOTHER earthquake agency, if any (review
+    11 Dec 2026): magnitudes within SAME_QUAKE_MAG_DIFF (an aftershock is its own quake), the
+    closest in time first, and each agency gives a quake at most one copy. The caller passes
+    only agencies with the same public-display permission, so a shown copy is never hidden
+    behind one that may not be shown."""
     others = [s for s in quake_sources if s != source_id]
     if not others:
         return DuplicateInfo()
     e, r = t.events, t.raw_items
+    e2, r2 = t.events.alias("copy_e"), t.raw_items.alias("copy_r")
     window = timedelta(seconds=SAME_QUAKE_SECONDS)
+    mag = e.c.extra["magnitude"].as_float()
+    conds = [r.c.source_id.in_(others), e.c.is_mock.is_(is_mock),
+             r.c.event_time.between(event_time - window, event_time + window),
+             func.ST_DWithin(e.c.location, geog_point(point.lat, point.lon),
+                             SAME_QUAKE_RADIUS_M),
+             ~exists().where(e2.c.duplicate_of == e.c.id, r2.c.id == e2.c.raw_item_id,
+                             r2.c.source_id == source_id)]
+    if magnitude is not None:
+        conds.append(or_(mag.is_(None),
+                         func.abs(mag - float(magnitude)) <= SAME_QUAKE_MAG_DIFF))
     row = (await conn.execute(
         select(e.c.id, e.c.duplicate_of)
         .join(r, r.c.id == e.c.raw_item_id)
-        .where(r.c.source_id.in_(others), e.c.is_mock.is_(is_mock),
-               r.c.event_time.between(event_time - window, event_time + window),
-               func.ST_DWithin(e.c.location, geog_point(point.lat, point.lon),
-                               SAME_QUAKE_RADIUS_M))
-        .order_by(r.c.event_time, e.c.id).limit(1)
+        .where(*conds)
+        .order_by(func.abs(func.extract("epoch", r.c.event_time - event_time)), e.c.id)
+        .limit(1)
     )).mappings().first()
     if not row:
         return DuplicateInfo()

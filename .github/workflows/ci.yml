@@ -1,5 +1,6 @@
 # Automatic checks on every push and pull request (11 Dec 2026; idea from TraQint's CI):
-# ruff + the full test suite against a PostGIS database, 0 skipped. Free for public repositories.
+# ruff + the full test suite against a PostGIS database. Free for public repositories. Tests that
+# need the local model files (Local-Tools/models) or tesseract skip here; the Mac run stays 0 skipped.
 name: checks
 on:
   push:

@@ -851,7 +851,7 @@ advisories and a journey past the report. For checking the backend, not for the 
 
 ## 4.6 Limits for every request (11 Dec 2026)
 
-More than `RATE_LIMIT_PER_MINUTE` (default 300) requests a minute from one address get
+More than `RATE_LIMIT_PER_MINUTE` (default 600) requests a minute from one address get
 **429** with `Retry-After: 30` (`/health` is never limited); a body over `MAX_REQUEST_MB`
 (default 60) gets **413**. The report intake keeps its own per-sender limits.
 

@@ -12,7 +12,7 @@ from cheqworld.conditions import rules as R
 from cheqworld.conditions.config import load_conditions
 from cheqworld.conditions.store import facts_of_run, latest_run
 from cheqworld.config import Settings
-from cheqworld.config_files import load_sources
+from cheqworld.config_files import NEEDS_ACCEPTANCE, load_sources
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn
 
@@ -28,14 +28,16 @@ async def conditions(conn: Conn, settings: Settings, lang: str | None,
     sources, advisories = [], []
     for sid in FACT_SOURCES:
         run = None
-        if sid in settings.permitted_source_ids:
+        src = registry.get(sid)
+        terms_ok = src is None or src.licence not in NEEDS_ACCEPTANCE \
+            or sid in settings.terms_accepted_source_ids
+        if sid in settings.permitted_source_ids and terms_ok:
             run = await latest_run(conn, sid, is_mock=False)
         if run is None and settings.mock_mode:
             run = await latest_run(conn, sid, is_mock=True)
         max_age = timedelta(hours=float(cfg["max_age_hours"][sid]))
         stale = run is not None and now - run["fetched_at"] > max_age
         shown = run is not None and not stale
-        src = registry.get(sid)
         sources.append({"id": sid, "name": src.name if src else sid,
                         "attribution": src.attribution if src else None,
                         "licence": src.licence if src else None,

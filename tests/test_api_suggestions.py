@@ -221,4 +221,5 @@ def test_only_configured_sources_become_suggestions(sg):
     from cheqworld.config_files import load_alert_rules
     assert load_alert_rules(sg.config_dir).api_suggestions["source_kinds"] == {
         "sachet": "official_warning", "nasa_firms": "satellite_fire",
-        "usgs_earthquakes": "earthquake", "gdelt": "news"}
+        "usgs_earthquakes": "earthquake", "emsc_earthquakes": "earthquake",
+        "gdacs": "disaster_alert", "gdelt": "news"}   # EMSC + GDACS added 11 Dec 2026

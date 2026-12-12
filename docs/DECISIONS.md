@@ -574,7 +574,7 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
   `config/conditions.yaml` (IMD rain categories; snow and gust numbers are the team's first
   guess; river thresholds from TraQint ADR-055). Public `GET /v1/conditions`. A forecast is a
   future calamity signal (rule 2); never verification, never "safe".
-- **Request limits**: 300 requests a minute per address (429) and 60 MB per body (413).
+- **Request limits**: 600 requests a minute per address (429; behind our own proxy the visitor's address) and 60 MB per body (413).
 - **Pages**: `/flow` (full flow check), forecast card + diamonds on `/demo`.
 - Not taken: auto-accept by trusted reporters (clashes with rule 1),
   in-memory A* routing (Valhalla stays), Supabase, NVIDIA hosted models, B2B and civic events.

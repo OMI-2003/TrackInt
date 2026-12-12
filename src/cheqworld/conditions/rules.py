@@ -35,7 +35,8 @@ def _base(cfg: dict, f: Fact, hazard: str, level: str, value: float, threshold: 
             "hazard": hazard, "level": level, "title": title, "detail": detail,
             "place_key": f.place_key, "place_kind": place["kind"], "district": place["district"],
             "location": {"lat": place["lat"], "lon": place["lon"]}, "value": round(value, 1),
-            "unit": unit, "threshold": threshold, "window_start": f.window_start,
+            "unit": unit, "threshold": threshold, "threshold_unit": unit,
+            "window_start": f.window_start,
             "window_end": f.window_end, "source_id": source_id}
 
 
@@ -103,6 +104,8 @@ def _river(cfg: dict, key: str, facts: dict[str, Fact], lang: str) -> dict | Non
     out = _base(cfg, peak, "river", level, peak.value, t_ratio, "m3/s", title, detail,
                 "open_meteo_flood")
     out["ratio"] = round(ratio, 2)
+    out["threshold_unit"] = "x 30-day median"      # `threshold` is a ratio, not m3/s
+    out["threshold_rise_m3s"] = t_rise
     return out
 
 

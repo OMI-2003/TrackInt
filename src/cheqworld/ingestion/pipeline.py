@@ -121,7 +121,9 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         window_hours=s.duplicate_window_hours,
         radius_m=s.duplicate_radius_m,
         threshold=s.near_duplicate_threshold,
-        compare_text=not satellite,
+        # Satellite and quake texts are made from numbers by one template: two different
+        # quakes read almost alike, so only the place/time checks apply (review 11 Dec 2026).
+        compare_text=not satellite and raw.source.id not in sources_of_kind("earthquake"),
     )
     if (not duplicate.duplicate_of and satellite
             and location.point and raw.timestamps.event_time):
@@ -131,9 +133,14 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
     quake_sources = sources_of_kind("earthquake")
     if (not duplicate.duplicate_of and raw.source.id in quake_sources
             and location.point and raw.timestamps.event_time):
+        # Only agencies with the same display permission (review 11 Dec 2026): a copy that may
+        # be shown is never hidden behind one that may not.
+        shown = raw.source.id in s.permitted_source_ids
+        same_permission = [q for q in quake_sources if (q in s.permitted_source_ids) == shown]
         duplicate = await find_same_quake(
-            conn, source_id=raw.source.id, quake_sources=quake_sources, point=location.point,
-            event_time=raw.timestamps.event_time, is_mock=raw.is_mock)
+            conn, source_id=raw.source.id, quake_sources=same_permission,
+            point=location.point, event_time=raw.timestamps.event_time, is_mock=raw.is_mock,
+            magnitude=raw.extra.get("magnitude"))
     # The first detection of a group carries the source's review request; later pixels of the
     # same fire are never displayed on their own (duplicates are hidden), so they add no task.
     source_reasons = [] if duplicate.method == "nearby_detection" \

@@ -103,3 +103,54 @@ async def test_same_quake_from_usgs_and_emsc_is_one_pin(ctx):
     assert emsc   # the EMSC-only quake (Nepal border) stays its own item
     [other] = emsc.values()
     assert other.duplicate.duplicate_of is None
+
+
+# ---------------------------------------------------------------- review fixes (11 Dec 2026)
+
+def _ctx_settings(ctx, **kw):
+    return PipelineContext(engine=ctx.engine, settings=ctx.settings.model_copy(update=kw),
+                           taxonomy=ctx.taxonomy)
+
+
+def _usgs(event_id, lat, lon, mag, at):
+    from cheqworld.connectors.usgs import parse_usgs
+    ms = int(at.timestamp() * 1000)
+    return parse_usgs({"features": [{"type": "Feature", "id": event_id,
+                                     "properties": {"mag": mag, "place": "near Uttarkashi",
+                                                    "time": ms, "updated": ms},
+                                     "geometry": {"type": "Point",
+                                                  "coordinates": [lon, lat, 10.0]}}]},
+                      NOW, is_mock=False)[0]
+
+
+def _emsc(unid, lat, lon, mag, at):
+    return parse_emsc({"features": [feature(unid, lon=lon, lat=lat, mag=mag,
+                                            time=at.isoformat())]}, NOW, is_mock=False)[0]
+
+
+@pytest.mark.anyio
+async def test_emsc_first_with_only_usgs_permitted_keeps_the_usgs_pin(ctx):
+    from datetime import timedelta
+
+    from cheqworld.ingestion.pipeline import ingest
+    c = _ctx_settings(ctx, sources_use_permitted="usgs_earthquakes")
+    at = NOW - timedelta(hours=1)
+    await ingest(c, _emsc("e1", 30.94, 78.71, 4.2, at))
+    usgs = await ingest(c, _usgs("u1", 30.95, 78.70, 4.3, at))
+    assert usgs.duplicate.duplicate_of is None     # the permitted copy is never hidden
+
+
+@pytest.mark.anyio
+async def test_an_aftershock_is_not_a_copy_of_the_mainshock(ctx):
+    from datetime import timedelta
+
+    from cheqworld.ingestion.pipeline import ingest
+    c = _ctx_settings(ctx, sources_use_permitted="usgs_earthquakes,emsc_earthquakes")
+    at = NOW - timedelta(hours=1)
+    main = await ingest(c, _usgs("u1", 30.95, 78.70, 4.3, at))
+    same = await ingest(c, _emsc("e1", 30.94, 78.71, 4.2, at + timedelta(seconds=5)))
+    after = await ingest(c, _emsc("e2", 30.96, 78.72, 2.9, at + timedelta(seconds=90)))
+    second = await ingest(c, _emsc("e3", 30.95, 78.70, 4.3, at + timedelta(seconds=8)))
+    assert same.duplicate.duplicate_of == main.id
+    assert after.duplicate.duplicate_of is None and after.review.required   # different size
+    assert second.duplicate.duplicate_of is None   # EMSC already has its copy of this quake

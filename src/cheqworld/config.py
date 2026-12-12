@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     max_video_mb: int = 50
     # App-wide limits (11 Dec 2026): requests per minute per client (0 = off) and the largest
     # request body in MB (above the biggest upload, a 50 MB video).
-    rate_limit_per_minute: int = 300
+    rate_limit_per_minute: int = 600   # several open pages poll (moderator page ~84/min)
     max_request_mb: int = 60
     min_free_disk_gb: float = 5.0          # below this, uploads are refused (text still works)
     report_limit_window_minutes: int = 10

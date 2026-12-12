@@ -125,6 +125,8 @@ def test_river_needs_both_ratio_and_rise():
     [warn] = R.advisories(CFG, river(400.0, 1000.0, 300.0), NOW, "en")
     assert (warn["hazard"], warn["level"]) == ("river", "warning")
     assert "Ganga near Rishikesh" in warn["title"] and "3.3x" in warn["detail"]
+    assert (warn["threshold"], warn["threshold_unit"]) == (3.0, "x 30-day median")
+    assert warn["threshold_rise_m3s"] == 250.0 and warn["unit"] == "m3/s"
     assert R.advisories(CFG, river(60.0, 150.0, 50.0), NOW, "en") == []   # 3x but only +100
 
 
@@ -160,7 +162,8 @@ def _get(s, **params):
 
 
 def test_conditions_api_shows_permitted_fresh_advisories(pg_url, tmp_path):
-    s = _permitted(pg_url, tmp_path, sources_use_permitted="open_meteo_forecast")
+    s = _permitted(pg_url, tmp_path, sources_use_permitted="open_meteo_forecast",
+                   sources_terms_accepted="open_meteo_forecast")
     now = datetime.now(UTC)
     f = Fact(kind="rain_mm_24h", place_key="joshimath", value=140.0, unit="mm",
              window_start=now, window_end=now + timedelta(hours=24), extra={"window": 1})
@@ -189,7 +192,8 @@ def test_not_permitted_or_stale_shows_nothing(pg_url, tmp_path):
     _store(s, "open_meteo_forecast", [f], now)
     body = _get(s).json()
     assert body["advisories"] == [] and not body["sources"][0]["shown"]
-    s2 = s.model_copy(update={"sources_use_permitted": "open_meteo_forecast"})
+    s2 = s.model_copy(update={"sources_use_permitted": "open_meteo_forecast",
+                              "sources_terms_accepted": "open_meteo_forecast"})
     asyncio.run(run_db(s2, lambda c: c.execute(t.fact_runs.update().values(
         fetched_at=now - timedelta(hours=13)))))
     body = _get(s2).json()
@@ -239,3 +243,16 @@ def test_old_runs_are_cleaned_up(pg_url, tmp_path):
 def test_connectors_produce_facts():
     assert OpenMeteoForecastConnector().produces == "facts"
     assert OpenMeteoFloodConnector().produces == "facts"
+
+
+def test_withdrawn_terms_hide_live_forecasts(pg_url, tmp_path):
+    now = datetime.now(UTC)
+    f = Fact(kind="rain_mm_24h", place_key="joshimath", value=140.0, unit="mm",
+             window_start=now, window_end=now + timedelta(hours=24), extra={"window": 1})
+    s = _permitted(pg_url, tmp_path, sources_use_permitted="open_meteo_forecast",
+                   sources_terms_accepted="")
+    _store(s, "open_meteo_forecast", [f], now)
+    body = _get(s).json()
+    assert body["advisories"] == [] and body["sources"][0]["shown"] is False
+    ok = s.model_copy(update={"sources_terms_accepted": "open_meteo_forecast"})
+    assert _get(ok).json()["advisories"]
