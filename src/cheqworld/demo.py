@@ -28,7 +28,9 @@ import httpx
 
 from cheqworld.config import PROJECT_ROOT, Settings
 
-API_HOST, API_PORT = "127.0.0.1", 8000
+# DEMO_API_PORT (12 Dec 2026): another program may hold 8000; set it in the shell for start,
+# check and stop alike, e.g. `DEMO_API_PORT=8010 uv run cheqworld demo start`.
+API_HOST, API_PORT = "127.0.0.1", int(os.environ.get("DEMO_API_PORT") or 8000)
 API_URL = f"http://{API_HOST}:{API_PORT}"
 
 POSTGRES, OSRM = "cheqworld-postgres", "cheqworld-osrm"

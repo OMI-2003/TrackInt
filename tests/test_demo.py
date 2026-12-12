@@ -518,3 +518,18 @@ def test_a_valhalla_problem_never_stops_the_demo(settings, tmp_path, monkeypatch
     monkeypatch.setattr(demo, "_wait", lambda *a, **k: False)
     demo.start_valhalla(s)
     assert "did not answer" in capsys.readouterr().out
+
+
+def test_demo_port_can_be_moved_when_8000_is_taken():
+    """12 Dec 2026: another program held port 8000; DEMO_API_PORT moves the demo (default 8000)."""
+    import importlib
+    import os
+    import subprocess
+    import sys
+    code = "import cheqworld.demo as d; print(d.API_PORT, d.API_URL)"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                         env={**os.environ, "DEMO_API_PORT": "8010"}, check=True).stdout.split()
+    assert out == ["8010", "http://127.0.0.1:8010"]
+    import cheqworld.demo as d
+    importlib.reload(d)
+    assert d.API_PORT == int(os.environ.get("DEMO_API_PORT") or 8000)

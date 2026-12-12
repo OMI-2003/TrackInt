@@ -109,7 +109,7 @@ login and cannot be used to sign in.
 | `[FAIL] Docker Desktop` | Open Docker Desktop, wait, then run `demo start` again. |
 | `[FAIL] Database ... migration` | Make a backup (SETUP.md), then `uv run cheqworld migrate`. This is never done automatically. |
 | `[FAIL] API` / `Background worker` | `demo start`. If it still fails, read the last lines of `Local-Tools/demo-run/api.log` or `worker.log`. |
-| `demo start` says port 8000 is used by another program | Close that program (often an API started by hand in another Terminal: press Ctrl+C there). |
+| `demo start` says port 8000 is used by another program | Close that program (often an API started by hand in another Terminal: press Ctrl+C there). Or move the demo: `DEMO_API_PORT=8010 uv run cheqworld demo start` (use the same `DEMO_API_PORT=8010` for `demo check` / `demo stop`; the pages are then on :8010). |
 | `[FAIL] Work queue ... is the worker running?` | `demo start` starts the worker if it is missing. |
 | `[FAIL] Map routing` | `demo start`. Routes then say "not configured", but everything else still works. |
 | `[FAIL]` on a model | The model files have moved or been deleted. See docs/MODELS.md. |
