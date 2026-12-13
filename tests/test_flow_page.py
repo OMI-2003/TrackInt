@@ -52,3 +52,15 @@ def test_demo_page_shows_forecast_advisories_in_both_languages(settings):
     assert "/v1/conditions?lang=" in text and 'id="fcList"' in text
     assert "Forecast: next 3 days" in text and "पूर्वानुमान: अगले 3 दिन" in text
     assert "does NOT mean the area is safe" in text
+
+
+def test_demo_page_shows_the_live_feeds_in_both_languages(settings):
+    """13 Dec 2026 (Omar: 'on demo there is no live feed'): a card lists every source shown on
+    the public map, when it was last checked, fresh / stale / not working, and how many of its
+    items are on the map now - from the /v1/alerts reply, refreshed with it."""
+    with TestClient(create_app(settings)) as client:
+        text = client.get("/demo").text
+    assert 'id="feeds"' in text and "function drawFeeds(" in text
+    assert "Live data feeds" in text and "लाइव डेटा स्रोत" in text
+    assert "last_success_at" in text and "use_permitted" in text
+    assert "drawFeeds(d.sources, d.alerts)" in text

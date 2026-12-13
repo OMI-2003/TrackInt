@@ -202,7 +202,13 @@ class SachetConnector(Connector):
             return []
         resp.raise_for_status()
         body = resp.text
-        root_tag = _strip_ns(SafeET.fromstring(body)).tag
+        try:
+            root_tag = _strip_ns(SafeET.fromstring(body)).tag
+        except SafeET.ParseError:
+            # NDMA's server sometimes answers 200 with an HTML error page (12 Dec 2026).
+            raise ConnectorError("SACHET answered with a page that is not valid XML "
+                                 "(their server problem); tried again at the next interval"
+                                 ) from None
         complete = True  # every listed CAP document is now stored or downloaded
         if root_tag == "alert":
             docs = [body]

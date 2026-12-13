@@ -98,6 +98,11 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .fc.fc-warning { border-color: #C8262D; background: rgba(200,38,45,.18); }
 .lvl { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .lvl.warning { color: var(--crit); } .lvl.watch { color: var(--mod); }
+/* Live data feeds (13 Dec 2026): one line per source shown on the public map. */
+.feed { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; font-size: 13.5px; }
+.feed .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--low); }
+.feed .dot.live { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+.feed .dot.late { background: var(--mod); } .feed .dot.down { background: var(--crit); }
 </style>
 </head>
 <body>
@@ -129,6 +134,12 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
     <section class="card">
       <h2 id="t-alerts">Alerts</h2>
       <div class="list" id="list"></div>
+    </section>
+
+    <section class="card">
+      <div class="row between"><h2 id="t-feeds">Live data feeds</h2><span class="muted" id="feedsAt"></span></div>
+      <div class="muted" id="t-feeds-help">Outside sources checked by the backend on their own schedule. Only items inside Uttarakhand from the last 24 hours reach the map, so a quiet map can still mean every feed is working.</div>
+      <div class="list" id="feeds" style="max-height:none"></div>
     </section>
 
     <section class="card" id="journey">
@@ -240,7 +251,10 @@ const UI = {
         "t-journey": "Plan a journey", "t-journey-help": "Suggests a way around reported road blocks and always shows the direct road too. You decide.",
         "t-from": "From", "t-to": "To", "t-onmap1": "Tap on map", "t-onmap2": "Tap on map", "t-swap": "Swap", "t-plan": "Plan journey",
         "t-forecast": "Forecast: next 3 days", fcNone: "No forecast advisory right now. This does NOT mean the area is safe.",
-        fcOff: "Forecast not shown (source not switched on or data too old).", fcFrom: "From: ", fcStale: "too old", watch: "Watch", warning: "Warning" },
+        fcOff: "Forecast not shown (source not switched on or data too old).", fcFrom: "From: ", fcStale: "too old", watch: "Watch", warning: "Warning",
+        "t-feeds": "Live data feeds", "t-feeds-help": "Outside sources checked by the backend on their own schedule. Only items inside Uttarakhand from the last 24 hours reach the map, so a quiet map can still mean every feed is working.",
+        fLive: "live", fLate: "late", fDown: "not working", fWait: "waiting for first data", fOff: "off",
+        fChecked: "data from", fNever: "no data yet", fOnMap: "on the map", fForecast: "see Forecast", fUpdated: "updated", ago: "ago", minS: "min", hS: "h" },
   hi: { "t-title": "ट्रैवेक्स · उत्तराखंड सुरक्षा नक्शा", "t-sub": "CheqWorld बैकएंड का डेमो (असली ऐप नहीं)। जानकारी हर 5 सेकंड में अपडेट होती है।",
         "t-mod": "मॉडरेटर पेज", "t-topic": "विषय", "t-alerts": "अलर्ट", "t-send": "सूचना भेजें", "t-what": "क्या हो रहा है?",
         "t-file": "फोटो, वॉयस नोट या दस्तावेज़ (वैकल्पिक)", "t-gps": "मेरी जगह इस्तेमाल करें", "t-when": "कब?", "t-sendbtn": "सूचना भेजें",
@@ -253,7 +267,10 @@ const UI = {
         "t-journey": "यात्रा की योजना", "t-journey-help": "रिपोर्ट की गई सड़क रुकावटों से बचने का रास्ता सुझाता है और सीधा रास्ता भी दिखाता है। फ़ैसला आपका।",
         "t-from": "कहाँ से", "t-to": "कहाँ तक", "t-onmap1": "नक्शे पर चुनें", "t-onmap2": "नक्शे पर चुनें", "t-swap": "बदलें", "t-plan": "रास्ता खोजें",
         "t-forecast": "पूर्वानुमान: अगले 3 दिन", fcNone: "अभी कोई पूर्वानुमान सलाह नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।",
-        fcOff: "पूर्वानुमान नहीं दिखाया गया (स्रोत चालू नहीं या जानकारी पुरानी)।", fcFrom: "स्रोत: ", fcStale: "पुराना", watch: "सावधान", warning: "चेतावनी" },
+        fcOff: "पूर्वानुमान नहीं दिखाया गया (स्रोत चालू नहीं या जानकारी पुरानी)।", fcFrom: "स्रोत: ", fcStale: "पुराना", watch: "सावधान", warning: "चेतावनी",
+        "t-feeds": "लाइव डेटा स्रोत", "t-feeds-help": "बाहरी स्रोत, जिन्हें बैकएंड अपने समय पर जाँचता है। नक्शे पर सिर्फ़ उत्तराखंड के अंदर के पिछले 24 घंटे के आइटम आते हैं, इसलिए खाली नक्शे का मतलब यह भी हो सकता है कि हर स्रोत ठीक चल रहा है।",
+        fLive: "लाइव", fLate: "देर से", fDown: "काम नहीं कर रहा", fWait: "पहले डेटा का इंतज़ार", fOff: "बंद",
+        fChecked: "डेटा", fNever: "अभी कोई डेटा नहीं", fOnMap: "नक्शे पर", fForecast: "पूर्वानुमान देखें", fUpdated: "अपडेट", ago: "पहले", minS: "मि", hS: "घं" },
 };
 const TOPICS = [["", "all"], ["weather", "Weather", "मौसम"], ["land", "Landslide & earthquake", "भूस्खलन और भूकंप"], ["fire", "Fire", "आग"],
                 ["traffic", "Traffic", "यातायात"], ["infrastructure", "Infrastructure", "बिजली, पुल और नेटवर्क"],
@@ -359,6 +376,7 @@ async function loadAlerts() {
   catch (e) { $("count").textContent = "Cannot reach the backend."; return; }
   $("notice").textContent = d.notice;
   $("count").textContent = d.alerts.length + UI[lang].items;
+  drawFeeds(d.sources, d.alerts);
   const list = d.alerts.map((a) => {
     const sev = (a.severity && a.severity.level) || "low";
     return el("div", { class: "item", role: "button", tabindex: "0", onclick: () => openAlert(a.id),
@@ -413,6 +431,33 @@ async function loadRisk() {
   d.districts.sort((x, y) => order[x.level] - order[y.level]);
   $("risk").replaceChildren(...d.districts.map((x) => el("div", { class: "row between" },
     el("span", null, x.district), el("span", { class: "chip" }, x.summary))));
+}
+
+// Live data feeds (13 Dec 2026, Omar: "on demo there is no live feed"): every source shown on the
+// public map, how fresh its data is and how many of its items are on the map now. From the same
+// /v1/alerts reply (refreshed every 5 s); text via el() only.
+const FACT_SOURCES = new Set(["open_meteo_forecast", "open_meteo_flood"]);
+function since(iso) {
+  const t = UI[lang], m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  return (m < 120 ? m + " " + t.minS : Math.round(m / 60) + " " + t.hS) + " " + t.ago;
+}
+function drawFeeds(sources, alerts) {
+  const t = UI[lang];
+  const feeds = (sources || []).filter((x) => x.use_permitted && x.state !== "not_implemented"
+                                           && x.freshness !== "not_applicable");
+  const onMap = {};
+  for (const a of alerts || []) { const id = a.source && a.source.id; if (id) onMap[id] = (onMap[id] || 0) + 1; }
+  $("feeds").replaceChildren(...feeds.map((x) => {
+    const [cls, word] = x.state === "error" ? ["down", t.fDown]
+      : x.freshness === "fresh" ? ["live", t.fLive] : x.freshness === "stale" ? ["late", t.fLate]
+      : x.freshness === "never_fetched" ? ["", t.fWait] : ["", t.fOff];
+    const right = FACT_SOURCES.has(x.id) ? t.fForecast : (onMap[x.id] || 0) + " " + t.fOnMap;
+    return el("div", { class: "feed" }, el("span", { class: "dot " + cls, "aria-hidden": "true" }),
+      el("div", null, el("div", null, x.name), el("div", { class: "muted" }, word + " · "
+        + (x.last_success_at ? t.fChecked + " " + since(x.last_success_at) : t.fNever))),
+      el("span", { class: "chip" }, right));
+  }));
+  $("feedsAt").textContent = t.fUpdated + " " + new Date().toLocaleTimeString();
 }
 
 // Forecast advisories (11 Dec 2026): GET /v1/conditions - model forecasts turned into watch /

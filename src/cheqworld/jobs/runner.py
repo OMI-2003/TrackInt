@@ -11,7 +11,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 
 from cheqworld.config_files import SourceConfig
-from cheqworld.connectors.base import ConnectorError
 from cheqworld.connectors.registry import CONNECTORS
 from cheqworld.core.enums import ConnectorState, JobStatus
 from cheqworld.core.timeutil import utcnow
@@ -139,7 +138,9 @@ async def run_connector(
                                                  last_error=message)
         log.warning("Connector %s: %s", source_id, message)
         raise
-    except (ConnectorError, httpx.HTTPError, ValueError) as exc:
+    except Exception as exc:  # noqa: BLE001 - any failure is recorded, then raised again
+        # Not only ConnectorError / HTTP / ValueError (12 Dec 2026): an unexpected error (e.g. an
+        # XML ParseError) once left the job "running" and the source polled every minute.
         message = f"{exc.__class__.__name__}: {exc}"[:500]
         async with ctx.engine.begin() as conn:
             await conn.execute(update(t.jobs).where(t.jobs.c.id == job.id).values(
