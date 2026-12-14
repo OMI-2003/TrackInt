@@ -350,3 +350,20 @@ def test_district_risk_in_hindi(settings, tmp_path):
                                          "सुरक्षित है।")
     assert "सुरक्षित" in body["notice"] and all(
         any("ऀ" <= ch <= "ॿ" for ch in w) for w in body["warnings"])
+
+
+def test_official_warning_label_is_not_api_suggestion_and_not_verified(imd):
+    """Fix H (browser check 14 Dec 2026): 'API suggestion: official warning from IMD district
+    warnings...' -> 'Official warning (IMD) - a warning, not confirmation of damage.' Still not
+    verified (rule 1)."""
+    from fastapi.testclient import TestClient
+
+    from cheqworld.main import create_app
+
+    ingest_items(imd, [live(d1=("15", 3))("2026-12-14T10:00:00Z")])
+    with TestClient(create_app(imd)) as client:
+        en = client.get("/v1/alerts?lang=en").json()["alerts"][0]
+        hi = client.get("/v1/alerts?lang=hi").json()["alerts"][0]
+    assert en["label"] == "Official warning (IMD) - a warning, not confirmation of damage."
+    assert hi["label"] == "सरकारी चेतावनी (IMD) - यह चेतावनी है, नुकसान की पुष्टि नहीं।"
+    assert en["state"] == hi["state"] == "not_verified"

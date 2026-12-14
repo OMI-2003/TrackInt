@@ -164,13 +164,16 @@ def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None)
     else:
         title = ev.text.cleaned[:200]
     language = "hi" if lang == "hi" else "en"
-    label = cfg["labels"][kind][language].format(source_name=ev.source.name)
+    # Official warnings name their sender briefly where the source gives it ("IMD"; fix H).
+    sender = ((ev.extra or {}).get("sender_name") if kind == "official_warning" else None) \
+        or ev.source.name
+    label = cfg["labels"][kind][language].format(source_name=sender)
     if kind == "news" and str(ev.timing.classification) == "UNCLEAR":
         label += " " + cfg["unclear_time"][language]
     if edit:
         label += " " + cfg["updated"][language]
     if lang is None:   # both languages, like the other feed labels without `lang`
-        label = label + " / " + cfg["labels"][kind]["hi"].format(source_name=ev.source.name)
+        label = label + " / " + cfg["labels"][kind]["hi"].format(source_name=sender)
     received = ev.timestamps.received_at
     ends = ev.timestamps.expires_at if kind == "official_warning" else \
         received + timedelta(hours=float(cfg["hide_after_hours"]))

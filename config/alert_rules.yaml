@@ -270,8 +270,9 @@ api_suggestions:
   news_max_severity: moderate
   labels:
     official_warning:
-      en: "API suggestion: official warning from {source_name}. A warning, not confirmation of damage."
-      hi: "API सुझाव: {source_name} की सरकारी चेतावनी। यह चेतावनी है, नुकसान की पुष्टि नहीं।"
+      # fix H (14 Dec 2026): an official warning is not an "API suggestion"; still never verified
+      en: "Official warning ({source_name}) - a warning, not confirmation of damage."
+      hi: "सरकारी चेतावनी ({source_name}) - यह चेतावनी है, नुकसान की पुष्टि नहीं।"
     satellite_fire:
       en: "API suggestion: satellite fire detection by {source_name}, not ground-confirmed and not checked by a moderator."
       hi: "API सुझाव: {source_name} के उपग्रह से आग का पता चला; ज़मीन पर पुष्टि नहीं, मॉडरेटर ने जाँच नहीं की।"
