@@ -222,4 +222,5 @@ def test_only_configured_sources_become_suggestions(sg):
     assert load_alert_rules(sg.config_dir).api_suggestions["source_kinds"] == {
         "sachet": "official_warning", "nasa_firms": "satellite_fire",
         "usgs_earthquakes": "earthquake", "emsc_earthquakes": "earthquake",
-        "gdacs": "disaster_alert", "gdelt": "news"}   # EMSC + GDACS added 11 Dec 2026
+        "gdacs": "disaster_alert", "gdelt": "news",   # EMSC + GDACS added 11 Dec 2026
+        "imd_district_warning": "official_warning"}   # IMD district warnings 14 Dec 2026

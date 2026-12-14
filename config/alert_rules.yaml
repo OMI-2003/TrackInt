@@ -225,6 +225,7 @@ api_suggestions:
     usgs_earthquakes: earthquake
     emsc_earthquakes: earthquake
     gdacs: disaster_alert
+    imd_district_warning: official_warning   # 14 Dec 2026
     gdelt: news
   news_max_severity: moderate
   labels:

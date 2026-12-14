@@ -594,6 +594,19 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
   and accuracy 1500 m: coarser than the 1000 m phone-GPS limit, so it shows as UNVERIFIED like any
   report but never counts as GPS for push alerts or as a second witness.
 
+## IMD district warnings (14 Dec 2026, Omar: "do what you feel is the best possible")
+- **Why**: the map was nearly empty; SACHET (NDMA's official feed) has answered HTTP 500 for 11
+  days. Claude's call among the options: IMD district warnings first (official), Uttarakhand news
+  RSS next; NOT events just outside the state (would change "only Uttarakhand"; needs Omar).
+- **What**: source `imd_district_warning` (IMD's public map server; idea from TraQint, our code),
+  licence gated, shown as an official-warning API suggestion ("a warning, not confirmation of
+  damage"), never verified. One item per district and issue, text built from IMD's warning codes
+  (no IMD words copied); the newest issue of a district replaces the older one (CAP chain per
+  district, `chain_key`); an all-clear removes it. Design:
+  `docs/superpowers/specs/2026-12-14-imd-district-warnings-design.md`.
+- **Open**: IMD's terms for this endpoint are not confirmed (accepted on the demo Mac only, by
+  `SOURCES_TERMS_ACCEPTED`); before going online ask IMD or use the whitelisted official API.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

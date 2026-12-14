@@ -223,6 +223,20 @@ sources:
     reference: https://www.gdacs.org/
     pending: Added 11 Dec 2026. Earthquakes are skipped (USGS and EMSC cover them). Needs SOURCES_TERMS_ACCEPTED to run and SOURCES_USE_PERMITTED to show.
 
+  - id: imd_district_warning
+    name: IMD district warnings
+    source_type: official_agency
+    task: Official IMD district-wise warnings for the 13 Uttarakhand districts (5 days, colour + hazard codes); fills the gap while SACHET is down
+    access: public_terms_unconfirmed
+    implemented: true
+    licence: gated   # IMD's public map server, not a documented public API; terms not confirmed (official API needs IP whitelisting)
+    licence_checked: 2026-12-14
+    poll_interval_minutes: 60
+    stale_after_minutes: 360
+    attribution: "Source: India Meteorological Department (district-wise warnings, public map service). A warning, not confirmation of damage."
+    reference: https://mausam.imd.gov.in/
+    pending: Added 14 Dec 2026 (design docs/superpowers/specs/2026-12-14-imd-district-warnings-design.md). Needs SOURCES_TERMS_ACCEPTED to run and SOURCES_USE_PERMITTED to show.
+
   - id: open_meteo_forecast
     name: Open-Meteo weather forecast (rain, snow, wind gusts, 3 days)
     source_type: recognized_org

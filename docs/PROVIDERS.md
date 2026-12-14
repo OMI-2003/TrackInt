@@ -205,6 +205,9 @@ need their id in `SOURCES_TERMS_ACCEPTED` before they are fetched.
 | `open_meteo_forecast` | `api.open-meteo.com/v1/forecast` (26 points in one call, hourly rain/snow/gusts, 4 days) | non_commercial | none | 3 h | free tier 10,000 calls/day; non-commercial only |
 | `open_meteo_flood` | `flood-api.open-meteo.com/v1/flood` (14 river points, 30 past + 7 days) | non_commercial | none | 6 h | GloFAS (Copernicus, CC BY 4.0) |
 
-Checked live on 11 Dec 2026 (one call each): all answered HTTP 200. Free sources that need a
+| `imd_district_warning` (14 Dec 2026) | `reactjs.imd.gov.in/geoserver/imd/wms` GetFeatureInfo, layer `imd:Warnings_StateDistrict_Merged`, one point per district (13 requests, 0.3 s apart) | gated | none | 60 min | IMD's public map server, NOT a documented API (official `api.imd.gov.in` needs IP whitelisting). Codes + colours from IMD's API reference, in `config/imd.yaml`. One item per district and issue in our own words; newest issue replaces the older (CAP chain per district); all-clear removes it. Read wait 60 s |
+
+Checked live on 11 Dec 2026 (one call each): all answered HTTP 200. IMD warnings: one call on
+14 Dec 2026, HTTP 200 in 0.5 s (Dehradun Yellow: cold wave, ground frost, fog). Free sources that need a
 sign-up first (not added, ask Omar): NASA Earthdata (IMERG satellite rain), OpenAQ (air), TomTom /
 HERE (traffic), World News API. MET Norway (open) needs a User-Agent with contact details.

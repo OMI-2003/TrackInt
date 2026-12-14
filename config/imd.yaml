@@ -1,0 +1,50 @@
+# IMD district warnings (14 Dec 2026; design docs/superpowers/specs/2026-12-14-imd-district-warnings-design.md).
+# Read from IMD's public map server (not a documented public API; licence gated in sources.yaml).
+# Codes and colours: IMD API reference, section 6 "District-wise Warnings"
+# (https://api.imd.gov.in/public/api_reference.html, read 14 Dec 2026).
+wms_url: https://reactjs.imd.gov.in/geoserver/imd/wms
+layer: "imd:Warnings_StateDistrict_Merged"
+read_wait_s: 60          # IMD can be slow; still under the 120 s poll limit
+pause_s: 0.3             # 13 small requests per poll to a government server: be gentle
+sender: imd-district-warnings
+# Warning code -> name (EN + HI). 1 = no warning.
+codes:
+  1: {en: "No Warning", hi: "कोई चेतावनी नहीं"}
+  2: {en: "Heavy Rain", hi: "भारी बारिश"}
+  3: {en: "Heavy Snow", hi: "भारी हिमपात"}
+  4: {en: "Thunderstorm & Lightning, Squall etc", hi: "आंधी-तूफ़ान और बिजली"}
+  5: {en: "Hailstorm", hi: "ओलावृष्टि"}
+  6: {en: "Dust Storm", hi: "धूल भरी आंधी"}
+  7: {en: "Dust Raising Winds", hi: "धूल उड़ाने वाली हवाएँ"}
+  8: {en: "Strong Surface Winds", hi: "तेज़ हवाएँ"}
+  9: {en: "Heat Wave", hi: "लू"}
+  10: {en: "Hot Day", hi: "गर्म दिन"}
+  11: {en: "Warm Night", hi: "गर्म रात"}
+  12: {en: "Cold Wave", hi: "शीत लहर"}
+  13: {en: "Cold Day", hi: "ठंडा दिन"}
+  14: {en: "Ground Frost", hi: "पाला"}
+  15: {en: "Fog", hi: "कोहरा"}
+  16: {en: "Very Heavy Rain", hi: "बहुत भारी बारिश"}
+  17: {en: "Extremely Heavy Rain", hi: "अत्यंत भारी बारिश"}
+# DayN_Color -> name and the CAP severity SACHET uses (alert_rules severity.cap). 4 = green, no warning.
+colours:
+  1: {name: Red, cap_severity: Extreme}
+  2: {name: Orange, cap_severity: Severe}
+  3: {name: Yellow, cap_severity: Moderate}
+  4: {name: Green, cap_severity: null}
+# The 13 districts: one point inside each (ST_PointOnSurface of our OpenStreetMap district
+# boundaries, 14 Dec 2026) and the spellings IMD may use (compared without spaces and case).
+districts:
+  - {name: Almora, name_hi: अल्मोड़ा, lon: 79.4326, lat: 29.7027, imd: [ALMORA]}
+  - {name: Bageshwar, name_hi: बागेश्वर, lon: 79.9280, lat: 30.0088, imd: [BAGESHWAR, BAGESHWER]}
+  - {name: Chamoli, name_hi: चमोली, lon: 79.6191, lat: 30.4986, imd: [CHAMOLI]}
+  - {name: Champawat, name_hi: चम्पावत, lon: 80.1023, lat: 29.2350, imd: [CHAMPAWAT]}
+  - {name: Dehradun, name_hi: देहरादून, lon: 77.8625, lat: 30.4998, imd: [DEHRADUN, DEHRA DUN]}
+  - {name: Haridwar, name_hi: हरिद्वार, lon: 78.0087, lat: 29.9124, imd: [HARIDWAR, HARDWAR]}
+  - {name: Nainital, name_hi: नैनीताल, lon: 79.4163, lat: 29.2950, imd: [NAINITAL, NANITAL]}
+  - {name: Pauri Garhwal, name_hi: पौड़ी गढ़वाल, lon: 78.7070, lat: 29.8473, imd: [PAURI GARHWAL, GARHWAL, PAURI]}
+  - {name: Pithoragarh, name_hi: पिथौरागढ़, lon: 80.4817, lat: 30.1265, imd: [PITHORAGARH]}
+  - {name: Rudraprayag, name_hi: रुद्रप्रयाग, lon: 79.0366, lat: 30.4916, imd: [RUDRAPRAYAG, RUDRA PRAYAG]}
+  - {name: Tehri Garhwal, name_hi: टिहरी गढ़वाल, lon: 78.4837, lat: 30.4658, imd: [TEHRI GARHWAL, TEHRI]}
+  - {name: Udham Singh Nagar, name_hi: उधम सिंह नगर, lon: 79.4326, lat: 29.0478, imd: [UDHAM SINGH NAGAR, U S NAGAR, UDHAMSINGH NAGAR]}
+  - {name: Uttarkashi, name_hi: उत्तरकाशी, lon: 78.6363, lat: 30.9636, imd: [UTTARKASHI]}

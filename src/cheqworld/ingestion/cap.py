@@ -94,7 +94,9 @@ async def link_cap_message(conn: Conn, raw: RawItem) -> dict[str, Any]:
         .where(r.c.ref_sender == sender, r.c.ref_identifier == identifier)
     )).mappings().all()
 
-    own_key = f"{sender},{identifier}"
+    # A source without CAP references may name its chain (IMD district warnings, 14 Dec 2026:
+    # "imd:<district>"), so its newest message replaces the older ones in the same way.
+    own_key = raw.extra.get("chain_key") or f"{sender},{identifier}"
     if targets:
         thread_key = targets[0]["thread_key"]
     elif successors:

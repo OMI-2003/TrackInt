@@ -42,7 +42,8 @@ FEED_NAMES = {"sachet": "Official warnings (SACHET)", "nasa_firms": "Satellite f
               "usgs_earthquakes": "Earthquakes (USGS)", "gdelt": "News (GDELT)",
               "emsc_earthquakes": "Earthquakes (EMSC)", "gdacs": "Disaster alerts (GDACS)",
               "open_meteo_forecast": "Weather forecast (Open-Meteo)",
-              "open_meteo_flood": "River forecast (GloFAS)"}
+              "open_meteo_flood": "River forecast (GloFAS)",
+              "imd_district_warning": "Official warnings (IMD districts)"}
 
 OK, WARN, FAIL, INFO = "ok", "warning", "problem", "info"
 MARK = {OK: "[ OK ]", WARN: "[WARN]", FAIL: "[FAIL]", INFO: "[INFO]"}
