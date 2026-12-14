@@ -323,7 +323,7 @@ def test_demo_send_a_report_sits_right_under_the_map(settings):
     after_map = text.split('<div id="map"', 1)[1]
     assert after_map.index('id="sendCard"') < after_map.index('id="t-alerts"')
     assert "#sendCard { grid-column: 1; }" in text
-    assert "#alertsCard { grid-column: 2; grid-row: 1 / span 2; }" in text
+    assert "#alertsCard { grid-column: 2; grid-row: 1 / span 2;" in text
 
 
 def test_demo_map_tap_brings_the_report_form_into_view(settings):
@@ -356,3 +356,15 @@ def test_searched_place_never_counts_as_phone_gps(settings):
     rules = yaml.safe_load((settings.config_dir / "alert_rules.yaml").read_text(encoding="utf-8"))
     assert acc > rules["fast_alerts"]["max_gps_accuracy_m"]
     assert 'if (pick.name) form.append("place_text", pick.name);' in text
+
+
+def test_demo_alert_list_fills_the_tall_alerts_card(settings):
+    """Omar 14 Dec 2026 (screenshot): with Alerts beside map + report, the list stopped at its
+    old 560 px and left an empty box under a cut-off alert. On a wide screen the list now fills
+    the card (scrolls inside it) without making the card taller ('contain: size')."""
+    text = page(settings, "/demo").text
+    wide = text.split("@media (min-width: 900px) {", 1)[1].split("\n}", 1)[0]
+    assert "#alertsCard { grid-column: 2; grid-row: 1 / span 2; display: flex; " \
+           "flex-direction: column; }" in wide
+    assert "#alertsCard #list { flex: 1 1 0; max-height: none; min-height: 320px; " \
+           "contain: size; }" in wide
