@@ -145,6 +145,17 @@ dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; overflow-wrap: anywhere;
 
 <script>
 "use strict";
+// Times as "14 Dec, 12:36 IST" (fix I, browser check 14 Dec 2026): IST worked out here, so the
+// computer's own time zone never changes it; Hindi month names on Hindi pages.
+const MONTHS = { en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  hi: ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"] };
+function fmtTime(iso, l) {
+  if (!iso) return "";
+  const d = new Date(new Date(iso).getTime() + 330 * 60000);   // UTC + 5:30
+  const pad = (n) => String(n).padStart(2, "0");
+  return d.getUTCDate() + " " + (MONTHS[l] || MONTHS.en)[d.getUTCMonth()] + ", "
+    + pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + " IST";
+}
 // ---------------------------------------------------------------------------- small helpers
 const $ = (id) => document.getElementById(id);
 function el(tag, attrs, ...kids) {
@@ -928,7 +939,7 @@ async function openEvent(eventId) {
   const sections = [];
   sections.push(el("section", { class: "card" }, el("h2", null, "What was sent"),
     el("div", { class: "quote" }, raw.original_text || "(no words)"),
-    el("div", { class: "muted" }, "Received " + new Date(raw.timestamps.received_at).toLocaleString())));
+    el("div", { class: "muted" }, "Received " + fmtTime(raw.timestamps.received_at, "en"))));
   if (d.hints && d.hints.length) {
     sections.push(el("section", { class: "card" }, el("h2", null, "Hints (help only, never a verification)"),
       hintChips(d.hints),
@@ -951,7 +962,7 @@ async function openEvent(eventId) {
         el("dt", null, "Confirmed incidents"), el("dd", null, p.confirmed + " (first to report: " + p.first_reports + ", with photo/voice: " + p.proof + ")"),
         el("dt", null, "Rejected"), el("dd", null, rejected),
         el("dt", null, "Reports sent"), el("dd", null, String(p.reports_sent)),
-        el("dt", null, "First report"), el("dd", null, new Date(p.first_seen_at).toLocaleString())),
+        el("dt", null, "First report"), el("dd", null, fmtTime(p.first_seen_at, "en"))),
         el("h2", null, "Latest reports"),
         // Wrapped: the browser's replaceChildren does not flatten arrays (el() does).
         el("div", null, p.reports.map((r) => el("div", { class: "row" },
@@ -1023,7 +1034,7 @@ async function openEvent(eventId) {
         el("dt", null, "Rejected"), el("dd", null, rejected),
         el("dt", null, "Confirmed"), el("dd", null, String(s.confirmed)),
         el("dt", null, "Held now"), el("dd", null, String(s.held_now)),
-        el("dt", null, "Blocked"), el("dd", null, s.blocked_until ? "until " + new Date(s.blocked_until).toLocaleString() : "no")),
+        el("dt", null, "Blocked"), el("dd", null, s.blocked_until ? "until " + fmtTime(s.blocked_until, "en") : "no")),
         s.blocked_until ? null : el("div", { class: "row" }, el("button", { class: "danger small", onclick: async () => {
           const reason = prompt("Why block this sender for 7 days?");
           if (!reason || reason.length < 3) return;

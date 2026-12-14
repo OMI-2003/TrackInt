@@ -253,6 +253,17 @@ function toast(text) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
 }
 
+// Times as "14 Dec, 12:36 IST" (fix I, browser check 14 Dec 2026): IST worked out here, so the
+// computer's own time zone never changes it; Hindi month names on Hindi pages.
+const MONTHS = { en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  hi: ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"] };
+function fmtTime(iso, l) {
+  if (!iso) return "";
+  const d = new Date(new Date(iso).getTime() + 330 * 60000);   // UTC + 5:30
+  const pad = (n) => String(n).padStart(2, "0");
+  return d.getUTCDate() + " " + (MONTHS[l] || MONTHS.en)[d.getUTCMonth()] + ", "
+    + pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + " IST";
+}
 // ------------------------------------------------------------------------- language texts
 let lang = "en";
 const UI = {
@@ -472,7 +483,7 @@ async function openAlert(id) {
     a.description ? el("div", { class: "quote" }, a.description) : null,
     riskBar(a.risk),
     a.timeline && a.timeline.length ? el("ul", { class: "timeline" }, a.timeline.map((x) =>
-      el("li", null, el("div", { class: "muted" }, new Date(x.at).toLocaleString()), x.text))) : null,
+      el("li", null, el("div", { class: "muted" }, fmtTime(x.at, lang)), x.text))) : null,
     el("div", { class: "notice" }, a.notice || ""));
   $("alertsCard").hidden = true;      // the details take the list's place
   $("alertPage").hidden = false;
@@ -512,7 +523,7 @@ function drawFeeds(sources, alerts) {
         + (x.last_success_at ? t.fChecked + " " + since(x.last_success_at) : t.fNever))),
       el("span", { class: "chip" }, right));
   }));
-  $("feedsAt").textContent = t.fUpdated + " " + new Date().toLocaleTimeString();
+  $("feedsAt").textContent = t.fUpdated + " " + fmtTime(new Date().toISOString(), lang).split(", ")[1];
 }
 
 // Forecast advisories (11 Dec 2026): GET /v1/conditions - model forecasts turned into watch /

@@ -203,3 +203,28 @@ check(s.weight > f.weight && f.weight > o.weight, "weights");
 check(!s.dashArray && f.dashArray, "fastest dashed");
 check(s.color !== f.color && f.color !== o.color, "colours");
 """, tmp_path)
+
+
+def test_times_read_as_day_month_time_ist(tmp_path):
+    """Fix I (browser check 14 Dec 2026): times showed as '14/12/2026, 12:36:16' (no zone,
+    seconds). Now '14 Dec, 12:36 IST' (Hindi month names in Hindi), whatever the computer's zone."""
+    code = (STUBS + page_code("MONTHS", "fmtTime") + """
+const en = fmtTime("2026-12-14T07:06:16Z", "en");
+check(en === "14 Dec, 12:36 IST", en);
+check(fmtTime("2026-12-14T07:06:16Z", "hi") === "14 दिसंबर, 12:36 IST", "hi");
+check(fmtTime("2026-12-31T20:00:00Z", "en") === "1 Jan, 01:30 IST", "next day in IST");
+check(fmtTime(null, "en") === "", "empty");
+say("OK");
+""")
+    script = tmp_path / "t.js"
+    script.write_text(code, encoding="utf-8")
+    out = subprocess.run([RUNNER, str(script)], capture_output=True, text=True, timeout=30)
+    assert out.stdout.strip().endswith("OK"), out.stdout + out.stderr
+
+
+def test_every_page_uses_the_ist_time_format():
+    root = PAGE.parent
+    for name in ("demo.html", "flow.html", "moderator.html"):
+        text = (root / name).read_text(encoding="utf-8")
+        assert "function fmtTime(" in text, name
+        assert ".toLocaleString()" not in text, name
