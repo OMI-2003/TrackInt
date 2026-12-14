@@ -139,3 +139,24 @@ def test_flow_steps_are_in_number_order(settings):
     text = flow(settings).text
     steps = [int(n) for n in re.findall(r'<span class="n">(\d+)</span>', text)]
     assert steps == sorted(steps) == list(range(1, 10))
+
+
+def test_public_feeds_have_hindi_names(settings):
+    """Bug E (browser check 14 Dec 2026): the Live data feeds card showed 'NDMA SACHET CAP feed',
+    'NASA FIRMS active-fire detections', ... in Hindi mode. Every feed the public card lists has
+    a Hindi name in config/sources.yaml, the API gives it, the page uses it."""
+    from cheqworld.config_files import load_sources
+
+    public = ("sachet", "nasa_firms", "usgs_earthquakes", "gdelt", "emsc_earthquakes", "gdacs",
+              "imd_district_warning", "open_meteo_forecast", "open_meteo_flood")
+    sources = load_sources(settings.config_dir)
+    for sid in public:
+        assert sources[sid].name_hi and any("ऀ" <= ch <= "ॿ" for ch in
+                                            sources[sid].name_hi), sid
+    with TestClient(create_app(settings)) as client:
+        listed = {s["id"]: s for s in client.get("/v1/sources").json()}
+    assert listed["imd_district_warning"]["name_hi"] == "IMD ज़िला चेतावनियाँ"
+    from test_pages import page
+
+    text = page(settings, "/demo").text
+    assert '(lang === "hi" && x.name_hi) || x.name' in text

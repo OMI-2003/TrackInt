@@ -93,6 +93,7 @@ class SourceConfig:
     # also need their id in SOURCES_TERMS_ACCEPTED. licence_checked = date the terms were read.
     licence: str | None = None
     licence_checked: str | None = None
+    name_hi: str | None = None   # Hindi name for public pages (browser check 14 Dec 2026)
 
 
 # Licence statuses (idea from TraQint's adapter contract, credit A. Chakraborty).
@@ -117,6 +118,7 @@ def load_sources(config_dir: Path) -> dict[str, SourceConfig]:
             pending=s.get("pending"),
             licence=s.get("licence"),
             licence_checked=str(s["licence_checked"]) if s.get("licence_checked") else None,
+            name_hi=s.get("name_hi"),
         )
         for s in data.get("sources", [])
     }

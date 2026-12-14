@@ -82,6 +82,7 @@ async def source_statuses(
         out.append({
             "id": cfg.id,
             "name": cfg.name,
+            "name_hi": cfg.name_hi,
             "task": cfg.task,
             "access": cfg.access,
             "state": state,

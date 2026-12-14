@@ -508,7 +508,7 @@ function drawFeeds(sources, alerts) {
       : x.freshness === "never_fetched" ? ["", t.fWait] : ["", t.fOff];
     const right = FACT_SOURCES.has(x.id) ? t.fForecast : (onMap[x.id] || 0) + " " + t.fOnMap;
     return el("div", { class: "feed" }, el("span", { class: "dot " + cls, "aria-hidden": "true" }),
-      el("div", null, el("div", null, x.name), el("div", { class: "muted" }, word + " · "
+      el("div", null, el("div", null, (lang === "hi" && x.name_hi) || x.name), el("div", { class: "muted" }, word + " · "
         + (x.last_success_at ? t.fChecked + " " + since(x.last_success_at) : t.fNever))),
       el("span", { class: "chip" }, right));
   }));

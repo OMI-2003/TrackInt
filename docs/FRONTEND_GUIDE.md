@@ -149,9 +149,11 @@ see section 7).
   "mock_mode": false,
   "notice": "This list contains only alerts from sources that are configured and currently reachable. Absence of an alert does NOT mean an area or route is safe. Check source freshness below and official channels. In an emergency call 112.",
   "sources": [
-    {"id": "sachet", "name": "NDMA SACHET CAP feed", "state": "live_verified", "freshness": "fresh",
+    {"id": "sachet", "name": "NDMA SACHET CAP feed", "name_hi": "NDMA SACHET सरकारी चेतावनियाँ (CAP)",
+     "state": "live_verified", "freshness": "fresh",
      "last_success_at": "…", "attribution": "Source: National Disaster Management Authority (NDMA) SACHET", "…": "…"}
   ],
+  // name_hi (14 Dec 2026): show it on Hindi pages; it may be null for internal sources.
   "alerts": [
     {
       "kind": "moderated_incident",

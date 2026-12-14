@@ -18,6 +18,7 @@ version: 1
 sources:
   - id: sachet
     name: NDMA SACHET CAP feed
+    name_hi: "NDMA SACHET सरकारी चेतावनियाँ (CAP)"   # 14 Dec 2026 (public pages in Hindi)
     source_type: official_agency
     task: Official disaster / CAP warnings (primary warning input)
     access: public_terms_unconfirmed
@@ -88,6 +89,7 @@ sources:
 
   - id: nasa_firms
     name: NASA FIRMS active-fire detections
+    name_hi: "NASA FIRMS उपग्रह से आग का पता"   # 14 Dec 2026 (public pages in Hindi)
     source_type: satellite
     task: Satellite thermal-anomaly (possible fire) detections ONLY - never ground confirmation
     access: free_key_required
@@ -102,6 +104,7 @@ sources:
 
   - id: usgs_earthquakes
     name: USGS earthquakes (past day, M2.5+)
+    name_hi: "USGS भूकंप (पिछला दिन, M2.5+)"   # 14 Dec 2026 (public pages in Hindi)
     source_type: recognized_org
     task: Earthquakes within 300 km of Uttarakhand (magnitude, place, depth, time); always reviewed
     access: public_open_data
@@ -116,6 +119,7 @@ sources:
 
   - id: gdelt
     name: GDELT news files (GKG 2.1, English + translated)
+    name_hi: "GDELT समाचार फ़ाइलें"   # 14 Dec 2026 (public pages in Hindi)
     source_type: publisher
     task: News discovery and candidate corroboration only (not authoritative)
     access: public_terms_unconfirmed
@@ -197,6 +201,7 @@ sources:
     pending: Paid PRO subscription; local pretrained models preferred.
   - id: emsc_earthquakes
     name: EMSC earthquakes (seismicportal.eu, FDSN)
+    name_hi: "EMSC भूकंप"   # 14 Dec 2026 (public pages in Hindi)
     source_type: recognized_org
     task: Second earthquake source within 300 km of Uttarakhand (includes India's NCS "NDI" solutions); the same quake from USGS and EMSC is one pin
     access: public_open_data
@@ -211,6 +216,7 @@ sources:
 
   - id: gdacs
     name: GDACS global disaster alerts
+    name_hi: "GDACS अंतरराष्ट्रीय आपदा चेतावनियाँ"   # 14 Dec 2026 (public pages in Hindi)
     source_type: recognized_org
     task: International disaster alerts (floods, cyclones, wildfires, volcanoes, droughts) near Uttarakhand; corroboration, not official for India
     access: public_terms_unconfirmed
@@ -225,6 +231,7 @@ sources:
 
   - id: imd_district_warning
     name: IMD district warnings
+    name_hi: "IMD ज़िला चेतावनियाँ"   # 14 Dec 2026 (public pages in Hindi)
     source_type: official_agency
     task: Official IMD district-wise warnings for the 13 Uttarakhand districts (5 days, colour + hazard codes); fills the gap while SACHET is down
     access: public_terms_unconfirmed
@@ -239,6 +246,7 @@ sources:
 
   - id: open_meteo_forecast
     name: Open-Meteo weather forecast (rain, snow, wind gusts, 3 days)
+    name_hi: "Open-Meteo मौसम पूर्वानुमान (बारिश, बर्फ, तेज़ हवा, 3 दिन)"   # 14 Dec 2026 (public pages in Hindi)
     source_type: recognized_org
     task: Forecast numbers at district HQs and hill towns -> forecast advisories (GET /v1/conditions)
     access: public_open_data
@@ -253,6 +261,7 @@ sources:
 
   - id: open_meteo_flood
     name: GloFAS river discharge via Open-Meteo (7-day forecast)
+    name_hi: "GloFAS नदी पूर्वानुमान (Open-Meteo, 7 दिन)"   # 14 Dec 2026 (public pages in Hindi)
     source_type: recognized_org
     task: River flow at 14 points on Uttarakhand's main rivers vs their own 30-day median -> river advisories
     access: public_open_data
