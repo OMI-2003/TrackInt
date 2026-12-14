@@ -17,12 +17,15 @@ async def nearest_place(conn: Conn, point: GeoPoint, max_m: float = 10_000,
     p = t.places
     here = geog_point(point.lat, point.lon)
     real_only = [] if include_mock else [p.c.is_mock.is_(False)]
-    return (await conn.execute(
+    from cheqworld.journeys.places import plain_name
+
+    name = (await conn.execute(
         select(p.c.name)
         .where(p.c.kind.in_(SETTLEMENTS), func.ST_DWithin(p.c.location, here, max_m),
                *real_only)
         .order_by(p.c.is_mock, func.ST_Distance(p.c.location, here))
         .limit(1))).scalar_one_or_none()
+    return plain_name(name) if name else None    # no OSM marks in titles (fix M, 14 Dec 2026)
 
 
 UNKNOWN_SENDER = "unknown"

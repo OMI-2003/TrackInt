@@ -57,17 +57,18 @@ def test_every_spelling_finds_joshimath_first(seeded, q):
     res = search(seeded, q)
     assert res.status_code == 200
     first = res.json()["results"][0]
-    assert first["name"] == "Joshīmath" and first["name_hi"] == "जोशीमठ"
+    # plain spelling, no OSM marks (fix M, browser check 14 Dec 2026: "Joshīmath")
+    assert first["name"] == "Joshimath" and first["name_hi"] == "जोशीमठ"
     assert first["kind"] == "town" and first["district"] == "Chamoli"
     assert first["point"] == {"lat": pytest.approx(30.555), "lon": pytest.approx(79.565)}
 
 
 def test_a_small_typo_still_finds_it(seeded):
-    assert names(search(seeded, "josimath"))[0] == "Joshīmath"
+    assert names(search(seeded, "josimath"))[0] == "Joshimath"
 
 
 def test_prefix_works_and_exact_beats_prefix(seeded):
-    assert {"Joshi Gaon", "Joshīmath"} <= set(names(search(seeded, "joshi")))
+    assert {"Joshi Gaon", "Joshimath"} <= set(names(search(seeded, "joshi")))
     assert names(search(seeded, "joshi gaon"))[0] == "Joshi Gaon"
 
 
@@ -109,3 +110,29 @@ def test_full_match_is_not_lost_among_many_similar_names(settings):
     many.append(place(99, "Ramnagar", "town", 29.39, 79.13, "Nainital"))
     asyncio.run(run(settings, lambda c: repo.upsert_places(c, many)))
     assert names(search(settings, "ramnagar"))[0] == "Ramnagar"
+
+
+# ------------------------------------------- fix M (browser check 14 Dec 2026)
+def _more(settings, *extra):
+    asyncio.run(run(settings, lambda c: repo.upsert_places(c, list(extra))))
+
+
+def test_town_before_village_when_both_start_with_the_words(seeded):
+    """'kedar' listed 'Kedar · village · Almora' above 'Kedarnath · town · Rudraprayag'. A name
+    that starts with the words counts like an exact one; then the bigger place wins."""
+    _more(seeded, place(11, "Kedar", "village", 29.78, 79.23, "Almora"),
+          place(12, "Kedārnāth", "town", 30.73, 79.07, "Rudraprayag"))
+    assert names(search(seeded, "kedar"))[:2] == ["Kedarnath", "Kedar"]
+
+
+def test_exact_name_first_among_places_of_the_same_size(seeded):
+    _more(seeded, place(13, "Kedar", "town", 29.78, 79.23, "Almora"),
+          place(14, "Kedarnath", "town", 30.73, 79.07, "Rudraprayag"))
+    assert names(search(seeded, "kedar"))[:2] == ["Kedar", "Kedarnath"]
+
+
+def test_names_shown_in_plain_spelling():
+    from cheqworld.journeys.places import plain_name
+
+    assert plain_name("Haridwār") == "Haridwar" and plain_name("Joshīmath") == "Joshimath"
+    assert plain_name("जोशीमठ") == "जोशीमठ"            # Hindi kept exactly

@@ -32,6 +32,17 @@ def fold(value: str) -> str:
     return "".join(c for c in decomposed if not unicodedata.combining(c))
 
 
+def plain_name(value: str) -> str:
+    """A name as shown: OSM's Latin marks dropped ("Haridwār" -> "Haridwar"), case kept;
+    Devanagari exactly as it is (fix M, browser check 14 Dec 2026)."""
+    value = nfc(value or "")
+    if DEVANAGARI.search(value):
+        return value
+    decomposed = unicodedata.normalize("NFKD", value)
+    return unicodedata.normalize("NFC", "".join(c for c in decomposed
+                                                if not unicodedata.combining(c)))
+
+
 def _like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -105,8 +116,9 @@ LIMIT {CANDIDATES}
 
 async def search_places(conn: Conn, q: str, *, limit: int = 8,
                         mock_mode: bool) -> list[dict[str, Any]]:
-    """Best matches first: exact > starts with > a word starts with > small typo; then bigger
-    places (city, town, facility, village, hamlet); then shorter names."""
+    """Best matches first: a name that is or starts with the words > a word starts with > small
+    typo; then bigger places (city, town, facility, village, hamlet); then exact before longer
+    names (fix M, 14 Dec 2026: 'kedar' put the village Kedar above the town Kedarnath)."""
     query = fold(q)
     if len(query) < 2:
         return []
@@ -123,9 +135,10 @@ async def search_places(conn: Conn, q: str, *, limit: int = 8,
         if cls is None:
             continue
         size = KIND_RANK.get(r["kind"], 5) if r["what"] == "place" else FACILITY_RANK
-        ranked.append(((cls, size, len(r["name"]), r["name"]), {
+        group = 0 if cls in (0, 1) else cls      # exact and starts-with: one group
+        ranked.append(((group, size, cls, len(r["name"]), r["name"]), {
             "id": f"{r['what']}:{r['id']}",
-            "name": r["name"],
+            "name": plain_name(r["name"]),
             "name_hi": _hindi(names),
             "kind": r["kind"],
             "district": r["district"],

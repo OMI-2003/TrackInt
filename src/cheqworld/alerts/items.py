@@ -154,7 +154,11 @@ def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None)
             level = cap
     level = edit.get("severity") or level
     loc = ev.location
-    place = (loc.candidates[0].name if loc.candidates else None) or loc.district
+    from cheqworld.journeys.places import plain_name
+
+    # plain spelling, no OSM marks ("Haridwār" -> "Haridwar"; fix M, 14 Dec 2026)
+    place = plain_name((loc.candidates[0].name if loc.candidates else None) or loc.district or "") \
+        or None
     if edit.get("title"):
         title = edit["title"]
     elif kind in ("satellite_fire", "news"):

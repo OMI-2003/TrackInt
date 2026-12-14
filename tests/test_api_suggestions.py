@@ -250,3 +250,14 @@ def test_news_pin_title_in_hindi(sg):
     with TestClient(create_app(sg)) as client:
         hi = client.get("/v1/alerts?lang=hi").json()["alerts"]
     assert [a["title"] for a in hi if a.get("source_kind") == "news"] == ["Gauchar के पास आग"]
+
+
+def test_place_names_in_titles_are_plain(fa):
+    """Fix M: 'Wild animal attack near Haridwār' - OSM marks dropped in titles too."""
+    s = fa.model_copy(update={"unverified_display_enabled": True, "fast_alerts_enabled": False,
+                              "sources_use_permitted": ALL})
+    asyncio.run(run(s, lambda c: repo.upsert_places(c, [
+        place(31, "Haridwār", "city", 30.28, 79.16, "Chamoli")])))
+    ingest_items(s, [news("n-plain", "Leopard attack near Haridwār, villagers scared")])
+    titles = [a["title"] for a in feed(s) if a.get("source_kind") == "news"]
+    assert titles and all("ā" not in t for t in titles) and "Haridwar" in titles[0], titles
