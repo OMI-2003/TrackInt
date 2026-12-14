@@ -368,3 +368,15 @@ def test_demo_alert_list_fills_the_tall_alerts_card(settings):
            "flex-direction: column; }" in wide
     assert "#alertsCard #list { flex: 1 1 0; max-height: none; min-height: 320px; " \
            "contain: size; }" in wide
+
+
+def test_forecast_markers_are_real_diamonds(settings):
+    """Omar 14 Dec 2026: forecast advisories looked like API-suggestion squares. Leaflet moves a
+    marker with its own 'transform', which wiped out 'rotate(45deg)' on the marker itself, so the
+    diamond is now drawn by a rotated ::before inside it."""
+    text = page(settings, "/demo").text
+    fc = re.search(r"^\.fc \{[^}]*\}", text, re.M).group(0)
+    assert "transform" not in fc
+    before = re.search(r"^\.fc::before \{[^}]*\}", text, re.M).group(0)
+    assert "transform: rotate(45deg)" in before and 'content: ""' in before
+    assert ".fc.fc-warning::before" in text

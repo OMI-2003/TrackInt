@@ -102,8 +102,11 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .route ul { margin: 0; padding-left: 18px; font-size: 13px; }
 .stop { border-left: 3px solid var(--crit); padding-left: 10px; font-weight: 600; }
 /* Forecast advisories (11 Dec 2026): diamonds, so they never look like reports or API items. */
-.fc { transform: rotate(45deg); border: 2px solid #B8860B; background: rgba(184,134,11,.18); box-sizing: border-box; }
-.fc.fc-warning { border-color: #C8262D; background: rgba(200,38,45,.18); }
+/* Forecast diamonds: Leaflet positions a marker with its own 'transform', so the rotation sits on
+   a ::before inside the marker (14 Dec 2026: they looked like API-suggestion squares). */
+.fc { background: none; border: 0; }
+.fc::before { content: ""; position: absolute; inset: 0; transform: rotate(45deg); border: 2px solid #B8860B; background: rgba(184,134,11,.18); box-sizing: border-box; }
+.fc.fc-warning::before { border-color: #C8262D; background: rgba(200,38,45,.18); }
 .lvl { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .lvl.warning { color: var(--crit); } .lvl.watch { color: var(--mod); }
 /* Live data feeds (13 Dec 2026): one line per source shown on the public map. */
