@@ -221,6 +221,20 @@ def test_imd_warning_without_a_district_names_the_route_district(s, monkeypatch,
     assert hi[0]["text"].startswith("देहरादून के लिए सरकारी चेतावनी: ")
 
 
+def test_why_text_says_unverified_once(s, monkeypatch):
+    """Bug C: 'Passes UNVERIFIED: Heavy rain reported near Rishikesh (UNVERIFIED).'"""
+    rain = item("unverified_report", ["heavy_rain"], 30.2, 78.15,
+                title="UNVERIFIED: Heavy rain reported near Rishikesh")
+    Fake(monkeypatch, [rain])
+    why = plan(s).json()["routes"][0]["why"]
+    assert why.count("UNVERIFIED") == 1, why
+    assert why.startswith("Passes UNVERIFIED: Heavy rain reported near Rishikesh.")
+    rain_hi = dict(rain, title="असत्यापित: ऋषिकेश के पास भारी बारिश की सूचना")
+    Fake(monkeypatch, [rain_hi])
+    why_hi = plan(s, lang="hi").json()["routes"][0]["why"]
+    assert why_hi.count("असत्यापित") == 1, why_hi
+
+
 def test_official_warning_on_the_road_is_not_listed_twice(s, monkeypatch):
     on_road = item("api_suggestion", ["heavy_rain"], 30.2, 78.15,
                    source_kind="official_warning", title="Heavy rain warning at Tapovan")

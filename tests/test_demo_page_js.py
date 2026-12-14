@@ -183,6 +183,19 @@ check(hazardLine({ title: "T", kind: "unverified_report", distance_from_start_m:
 """, tmp_path)
 
 
+def test_hazard_line_says_unverified_once(tmp_path):
+    """Bug C (browser check 14 Dec 2026): 'UNVERIFIED: Heavy rain reported near Rishikesh ·
+    UNVERIFIED · 0 km from start'. A title that already carries its label gets no second one."""
+    run_journey("""
+const en = hazardLine({ title: "UNVERIFIED: Heavy rain reported near Rishikesh",
+                        kind: "unverified_report", distance_from_start_m: 0 }, "en");
+check(en === "UNVERIFIED: Heavy rain reported near Rishikesh · 0 km from start", en);
+const hi = hazardLine({ title: "असत्यापित: ऋषिकेश के पास भारी बारिश की सूचना",
+                        kind: "unverified_report", distance_from_start_m: null }, "hi");
+check(hi === "असत्यापित: ऋषिकेश के पास भारी बारिश की सूचना", hi);
+""", tmp_path)
+
+
 def test_route_styles_tell_the_routes_apart(tmp_path):
     run_journey("""
 const s = routeStyle("suggested"), f = routeStyle("fastest"), o = routeStyle("other");

@@ -106,11 +106,13 @@ def _along_m(coords: list[list[float]], lat: float, lon: float) -> int:
 
 
 def _name(h: Hazard, routing: RoutingRules, lang: str) -> str:
-    if h.kind == "moderated_incident":
-        return f"{h.title} ({routing.text('labels_confirmed', lang)})"
-    if h.kind == "unverified_report":
-        return f"{h.title} ({routing.text('labels_unverified', lang)})"
-    return h.title
+    key = {"moderated_incident": "labels_confirmed",
+           "unverified_report": "labels_unverified"}.get(h.kind)
+    if key is None:
+        return h.title
+    label = routing.text(key, lang)
+    # A title that already says it ("UNVERIFIED: ...") gets no second label (bug C, 14 Dec 2026).
+    return h.title if label.casefold() in h.title.casefold() else f"{h.title} ({label})"
 
 
 def _names(hazards: list[Hazard], routing: RoutingRules, lang: str) -> str:

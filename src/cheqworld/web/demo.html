@@ -669,7 +669,9 @@ function hazardLine(h, l) {
     : h.source_kind === "official_warning" ? t.official : h.source_kind === "satellite_fire" ? t.satellite
     : h.source_kind === "earthquake" ? t.quake : h.source_kind === "disaster_alert" ? t.disaster : t.news;
   const where = h.distance_from_start_m == null ? "" : " · " + Math.round(h.distance_from_start_m / 1000) + " " + t.km + " " + t.fromStart;
-  return h.title + " · " + tag + where;
+  // a title that already carries its label says it once (bug C, browser check 14 Dec 2026)
+  const said = h.title.toLowerCase().includes(String(tag).toLowerCase());
+  return h.title + (said ? "" : " · " + tag) + where;
 }
 function routeStyle(kind) {
   if (kind === "suggested") return { weight: 7, color: "#1D5FD1", dashArray: null, opacity: 0.9 };
