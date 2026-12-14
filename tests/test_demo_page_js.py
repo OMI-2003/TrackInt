@@ -286,5 +286,7 @@ def test_map_legend_is_added_and_folds_on_phones():
     text = PAGE.read_text(encoding="utf-8")
     assert "addLegend();" in text.split("function initMap() {", 1)[1].split("\n}\n", 1)[0]
     legend = text.split("function addLegend() {", 1)[1].split("\n}\n", 1)[0]
-    assert 'position: "bottomleft"' in legend and "innerWidth >= 900" in legend
+    assert 'position: "bottomleft"' in legend
+    # starts folded on every screen (re-check 14 Dec 2026: open, it hid the pins near Dehradun)
+    assert ".open = true" not in legend and "innerWidth" not in legend
     assert "L.DomEvent.disableClickPropagation" in legend      # a tap on it never sets a place

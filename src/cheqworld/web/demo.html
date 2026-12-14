@@ -384,8 +384,8 @@ const SEV_COLOR = { critical: "#C8262D", high: "#D2691E", moderate: "#B8860B", l
 const BAND_COLOR = { green: "#0C7A4F", yellow: "#C9A400", orange: "#D2691E", red: "#C8262D" };
 let fcLayer = null;
 let map = null, layer = null, pick = null, pickMarker = null, openId = null;
-// Map legend (fix K, browser check 14 Dec 2026): what each mark means, EN + HI; open on wide
-// screens, folded on phones; a tap on it never sets the report place.
+// Map legend (fix K, browser check 14 Dec 2026): what each mark means, EN + HI; starts folded
+// ("Map key") so it never hides pins; a tap on it never sets the report place.
 const LEGEND = {
   en: { title: "Map key", rows: ["Confirmed (checked by a moderator)", "UNVERIFIED report", "Approximate area of a report",
         "Official warning / API item (not checked)", "Forecast (watch / warning)", "Where your report will be sent from"],
@@ -401,8 +401,7 @@ let legendBox = null;
 function addLegend() {
   const ctl = L.control({ position: "bottomleft" });
   ctl.onAdd = () => {
-    legendBox = el("details", { class: "legend" });
-    if (innerWidth >= 900) legendBox.open = true;
+    legendBox = el("details", { class: "legend" });   // folded: open it to read (never hides pins)
     L.DomEvent.disableClickPropagation(legendBox);
     L.DomEvent.disableScrollPropagation(legendBox);
     return legendBox;
