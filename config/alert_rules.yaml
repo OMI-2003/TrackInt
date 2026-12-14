@@ -63,9 +63,9 @@ risk:
       जोखिम स्तर CheqWorld के पास मौजूद चेतावनियों का नियमों से बना सार हैं, कारणों के साथ। ये पूर्वानुमान
       नहीं हैं और इनका मतलब कभी यह नहीं कि कोई इलाका या रास्ता सुरक्षित है। यात्रा से पहले सरकारी सूचना देखें।
       आपात स्थिति में 112 पर कॉल करें।
-  levels:
-    high: {en: "HIGH", hi: "अधिक"}
-    medium: {en: "MEDIUM", hi: "मध्यम"}
+  levels:                     # same words as severity.names (fix G, 14 Dec 2026)
+    high: {en: "High", hi: "गंभीर"}
+    medium: {en: "Moderate", hi: "मध्यम"}
   cap_severity_hi: {Extreme: "अति गंभीर", Severe: "गंभीर", Moderate: "मध्यम", Minor: "कम"}
   texts:
     official_warning:
@@ -205,10 +205,11 @@ risk_score:
   unconfirmed: -5         # still unconfirmed after unconfirmed_after_hours
   timing_post: -20        # already over
   bands:
+    # One word per level everywhere (fix G, 14 Dec 2026): same as severity.names.
     - {id: green, max: 24, names: {en: "Low risk", hi: "कम जोखिम"}}
-    - {id: yellow, max: 49, names: {en: "Some risk", hi: "कुछ जोखिम"}}
-    - {id: orange, max: 74, names: {en: "High risk", hi: "अधिक जोखिम"}}
-    - {id: red, max: 100, names: {en: "Very high risk", hi: "बहुत अधिक जोखिम"}}
+    - {id: yellow, max: 49, names: {en: "Moderate risk", hi: "मध्यम जोखिम"}}
+    - {id: orange, max: 74, names: {en: "High risk", hi: "गंभीर जोखिम"}}
+    - {id: red, max: 100, names: {en: "Critical risk", hi: "अति गंभीर जोखिम"}}
   reason_texts:
     base: {en: "{level} severity", hi: "गंभीरता: {level}"}
     verified: {en: "Confirmed by a CheqWorld moderator", hi: "CheqWorld मॉडरेटर ने पुष्टि की"}

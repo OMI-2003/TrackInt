@@ -103,7 +103,7 @@ def test_risk_in_hindi(rules):
     hi = risk_score.risk(rules, severity="high", verified=False, official=False, people=2,
                          unconfirmed_hours=5, timing="LIVE", lang="hi")
     assert hi["score"] == en["score"]
-    assert hi["band_name"] == "अधिक जोखिम"
+    assert hi["band_name"] == "गंभीर जोखिम"   # fix G (14 Dec 2026): same words as severity
     assert hi["reasons"][0]["text"] == "गंभीरता: गंभीर"
     for a, b in zip(en["reasons"], hi["reasons"], strict=True):
         assert a["text"] != b["text"] and b["text"].strip()

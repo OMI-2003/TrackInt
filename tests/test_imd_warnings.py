@@ -343,7 +343,8 @@ def test_district_risk_in_hindi(settings, tmp_path):
         en = {d["district"]: d for d in client.get("/v1/risk/districts").json()["districts"]}
         body = client.get("/v1/risk/districts?lang=hi").json()
     hi = {d["district"]: d for d in body["districts"]}
-    assert en["Chamoli"]["summary"] == "MEDIUM: Official warning by IMD: Cold Wave, Fog (Moderate)"
+    assert en["Chamoli"]["summary"] == (
+        "Moderate: Official warning by IMD: Cold Wave, Fog (Moderate)")
     assert hi["Chamoli"]["summary"] == "मध्यम: IMD की सरकारी चेतावनी: शीत लहर, कोहरा (मध्यम)"
     assert hi["Dehradun"]["summary"] == ("कोई ज्ञात चेतावनी नहीं। इसका मतलब यह नहीं कि इलाका "
                                          "सुरक्षित है।")

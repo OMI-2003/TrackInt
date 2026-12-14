@@ -214,7 +214,7 @@ def test_preliminary_then_verified_incident(settings, tmp_path):
         body = client.get("/v1/risk/districts").json()
         dehradun = next(d for d in body["districts"] if d["district"] == "Dehradun")
         assert dehradun["level"] == "high"                   # verified + serious category
-        assert dehradun["summary"].startswith("HIGH: Verified incident: Landslide")
+        assert dehradun["summary"].startswith("High: Verified incident: Landslide")   # fix G
         assert event_id_for(settings, rid)
 
         point = client.get("/v1/risk/point", params={"lat": 30.5, "lon": 78.5}).json()
@@ -230,3 +230,20 @@ def test_rules_live_in_the_config_file(rules):
     assert risk["official_warning_severity"] == {"Extreme": "high", "Severe": "high",
                                                  "Moderate": "medium"}
     assert asyncio.iscoroutinefunction(_run)
+
+
+def test_one_word_per_level_everywhere(rules):
+    """Fix G (browser check 14 Dec 2026): 'MEDIUM' (District risk), 'MODERATE' (badge) and
+    'Some risk' (risk bar) for the same level. One set: Low / Moderate / High / Critical."""
+    names = rules.raw["severity"]["names"]
+    bands = {b["id"]: b["names"] for b in rules.raw["risk_score"]["bands"]}
+    levels = rules.raw["risk"]["levels"]
+    for lang in ("en", "hi"):
+        risk = " जोखिम" if lang == "hi" else " risk"
+        assert bands["green"][lang] == names["low"][lang] + risk
+        assert bands["yellow"][lang] == names["moderate"][lang] + risk
+        assert bands["orange"][lang] == names["high"][lang] + risk
+        assert bands["red"][lang] == names["critical"][lang] + risk
+        assert levels["medium"][lang] == names["moderate"][lang]
+        assert levels["high"][lang] == names["high"][lang]
+    assert names["moderate"] == {"en": "Moderate", "hi": "मध्यम"}

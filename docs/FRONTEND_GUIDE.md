@@ -327,7 +327,7 @@ A rule-based level for each of the 13 Uttarakhand districts, for a coloured dist
   "window_hours": 24,
   "districts": [
     {"district": "Almora", "level": "medium",
-     "summary": "MEDIUM: 1 satellite fire detection(s), not ground-confirmed",
+     "summary": "Moderate: 1 satellite fire detection(s), not ground-confirmed",
      "reasons": [{"level": "medium", "kind": "satellite_fire",
                   "text": "1 satellite fire detection(s), not ground-confirmed", "at": "…"}]},
     {"district": "Bageshwar", "level": "low",
