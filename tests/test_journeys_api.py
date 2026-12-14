@@ -203,6 +203,24 @@ def test_district_wide_warning_with_a_map_point_is_listed(s, monkeypatch):
         "IMD Yellow warning: Fog - Tehri Garhwal"]
 
 
+def test_imd_warning_without_a_district_names_the_route_district(s, monkeypatch, tmp_path):
+    """Bug A (browser check 14 Dec 2026): 'Official warning for : IMD Yellow warning ...' - IMD
+    pins carry no district, they matched the route only through their title. The line now names
+    the matched route district, in English and in Hindi."""
+    from test_risk import seed
+
+    seed(s, tmp_path, [])                         # test boundaries: Dehradun has a Hindi name
+    imd = item("api_suggestion", ["fog"], 30.3, 78.1, source_kind="official_warning",
+               title="IMD Yellow warning: Fog - Dehradun", district=None)
+    imd["place_name"] = "Dehradun"
+    Fake(monkeypatch, [imd], districts=(("Dehradun", 1.0),))
+    en = plan(s).json()["district_warnings"]
+    hi = plan(s, lang="hi").json()["district_warnings"]
+    assert en[0]["district"] == "Dehradun"
+    assert en[0]["text"] == "Official warning for Dehradun: IMD Yellow warning: Fog - Dehradun"
+    assert hi[0]["text"].startswith("देहरादून के लिए सरकारी चेतावनी: ")
+
+
 def test_official_warning_on_the_road_is_not_listed_twice(s, monkeypatch):
     on_road = item("api_suggestion", ["heavy_rain"], 30.2, 78.15,
                    source_kind="official_warning", title="Heavy rain warning at Tapovan")

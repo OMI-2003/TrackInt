@@ -70,6 +70,16 @@ async def route_districts(conn: Conn, coords: list[list[float]]) -> list[tuple[s
     return [(r.name, int(r.n) / total) for r in rows]
 
 
+async def _district_names(conn: Conn, names: set[str], lang: str | None) -> dict[str, str]:
+    """District names in the page language (Hindi from the boundaries' name:hi)."""
+    if lang != "hi" or not names:
+        return {}
+    rows = (await conn.execute(text(
+        "SELECT name, name_hi FROM admin_boundaries WHERE admin_level = 5 AND name = ANY(:n)"),
+        {"n": sorted(names)})).all()
+    return {r.name: r.name_hi for r in rows if r.name_hi}
+
+
 def _time(duration_s: float, districts: list[tuple[str, float]],
           routing: RoutingRules) -> dict[str, int]:
     """Engine time x factor range, weighted by the route's share in hill districts. No district
@@ -319,12 +329,24 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
     # with a map point (IMD: the district's centre) counts too, unless it is already listed on
     # a route (browser check 14 Dec 2026).
     listed = {h["id"] for r in out_routes for h in r["hazards_on_route"]}
+    matched = []      # (hazard, the route district it is for)
+    for h in hazards:
+        if not h.official or h.id in listed:
+            continue
+        if h.district in route_districts_seen:
+            matched.append((h, h.district))
+            continue
+        # IMD pins carry no district: the route district named in the title / place (bug A,
+        # browser check 14 Dec 2026: "Official warning for : ...").
+        words = f"{h.title} {h.place_name or ''}"
+        found = next((d for d in sorted(route_districts_seen) if d in words), None)
+        if found:
+            matched.append((h, found))
+    names = await _district_names(conn, {d for _, d in matched}, lang)
     district_warnings = [
-        {"id": h.id, "title": h.title, "label": h.label, "district": h.district,
-         "text": routing.text("district_warning", lang, district=h.district or "", title=h.title)}
-        for h in hazards if h.official and h.id not in listed
-        and (h.district in route_districts_seen
-             or any(d in f"{h.title} {h.place_name or ''}" for d in route_districts_seen))]
+        {"id": h.id, "title": h.title, "label": h.label, "district": d,
+         "text": routing.text("district_warning", lang, district=names.get(d, d), title=h.title)}
+        for h, d in matched]
     result = {"notice": routing.text("notice", lang), "status": status, "engine": engine,
               "warnings": warnings, "district_warnings": district_warnings,
               "routes": out_routes}
