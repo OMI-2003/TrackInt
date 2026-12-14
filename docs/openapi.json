@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "CheqWorld Backend API",
+    "title": "TraQint Backend API",
     "description": "\nBackend API for **CheqWorld - Uttarakhand Safety Intelligence (MVP)**.\n\n* Public: submit community reports (text, photo, voice, video, document); read alerts with\n  source freshness; nearby facilities; place lookup; route guidance (when OSRM is configured).\n* Moderators: log in with `POST /v1/auth/login`, then send `Authorization: Bearer <token>`.\n  Review queue, events, incidents, evidence, lifecycle, publishing.\n* Admins: staff accounts, blocking report senders, connectors, verification, audit trail.\n* Frontend guide with flows, examples, errors and display rules: `docs/FRONTEND_GUIDE.md`.\n\n**Safety:** AI/API output is advisory and never verifies an incident. Absence of an alert does\nnot mean an area is safe. Items marked `is_mock` are development data.\n",
     "version": "0.1.0"
   },

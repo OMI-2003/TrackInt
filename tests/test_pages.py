@@ -461,3 +461,19 @@ def test_demo_hindi_tap_hint_login_and_place_kinds(settings):
     assert "districtName(r.district)" in place
     search = text.split("function placeSearch(", 1)[1].split("\n}\n", 1)[0]
     assert "kindName(r.kind)" in search and "districtName(r.district)" in search
+
+
+@pytest.mark.parametrize("path, title", [
+    ("/demo", "TraQint Demo"), ("/moderator", "TraQint Moderator"),
+    ("/flow", "TraQint Full Flow Check"), ("/monitor", "TraQint System Status")])
+def test_one_product_name_on_every_page(settings, path, title):
+    """Fix F (Omar 14 Dec 2026: 'TraQint'): titles and headers used Travex / CheqWorld mixed."""
+    text = page(settings, path).text
+    assert f"<title>{title}</title>" in text
+    assert "<h1" in text and "TraQint" in text.split("<h1", 1)[1].split("</h1>", 1)[0]
+    assert "Travex" not in text.split("<script", 1)[0]
+
+
+def test_api_reference_title_uses_the_product_name(settings):
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/openapi.json").json()["info"]["title"] == "TraQint Backend API"

@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Travex Demo</title>
+<title>TraQint Demo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw==" crossorigin="anonymous" referrerpolicy="no-referrer">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <style>
-/* Public demo page (Part E): a demo window on the CheqWorld backend, not the real app (the
+/* Public demo page (Part E): a demo window on the TraQint backend, not the real app (the
    frontend team builds that). Map + list, report form, alert page, Hindi / English, and a
-   "Behind the scenes" panel for a logged-in moderator. Travex look, phone-first. */
+   "Behind the scenes" panel for a logged-in moderator. Phone-first. Product name: TraQint. */
 :root {
   --bg: #E8ECF1; --card: rgba(255,255,255,.74); --card2: rgba(11,14,19,.04);
   --fg: #0E1116; --muted: #5B6573; --line: rgba(11,14,19,.10); --field: rgba(255,255,255,.85);
@@ -122,8 +122,8 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 <div class="wrap">
   <header>
     <div>
-      <h1 id="t-title">Travex · Uttarakhand safety map</h1>
-      <div class="muted" id="t-sub">Demo window on the CheqWorld backend (not the real app). Data refreshes every 5 seconds.</div>
+      <h1 id="t-title">TraQint · Uttarakhand safety map</h1>
+      <div class="muted" id="t-sub">Demo window on the TraQint backend (not the real app). Data refreshes every 5 seconds.</div>
     </div>
     <div class="row" role="group" aria-label="Language">
       <button id="lang-en" aria-pressed="true">English</button>
@@ -256,7 +256,7 @@ function toast(text) {
 // ------------------------------------------------------------------------- language texts
 let lang = "en";
 const UI = {
-  en: { "t-title": "Travex · Uttarakhand safety map", "t-sub": "Demo window on the CheqWorld backend (not the real app). Data refreshes every 5 seconds.",
+  en: { "t-title": "TraQint · Uttarakhand safety map", "t-sub": "Demo window on the TraQint backend (not the real app). Data refreshes every 5 seconds.",
         "t-mod": "Moderator page", "t-topic": "Topic", "t-alerts": "Alerts", "t-send": "Send a report", "t-what": "What is happening?",
         "t-file": "Photo, voice note or document (optional)", "t-gps": "Use my location", "t-when": "When?", "t-sendbtn": "Send report",
         "t-reporter": "You send as reporter", "t-newrep": "Act as a new reporter", newrep: "New reporter: points start at 0",
@@ -282,7 +282,7 @@ const UI = {
         kinds: { city: "city", town: "town", village: "village", hamlet: "hamlet", locality: "locality", suburb: "suburb",
                  clinic: "clinic", hospital: "hospital", pharmacy: "pharmacy", police: "police", fire_station: "fire station",
                  shelter: "shelter" } },
-  hi: { "t-title": "ट्रैवेक्स · उत्तराखंड सुरक्षा नक्शा", "t-sub": "CheqWorld बैकएंड का डेमो (असली ऐप नहीं)। जानकारी हर 5 सेकंड में अपडेट होती है।",
+  hi: { "t-title": "TraQint · उत्तराखंड सुरक्षा नक्शा", "t-sub": "TraQint बैकएंड का डेमो (असली ऐप नहीं)। जानकारी हर 5 सेकंड में अपडेट होती है।",
         "t-mod": "मॉडरेटर पेज", "t-topic": "विषय", "t-alerts": "अलर्ट", "t-send": "सूचना भेजें", "t-what": "क्या हो रहा है?",
         "t-file": "फोटो, वॉयस नोट या दस्तावेज़ (वैकल्पिक)", "t-gps": "मेरी जगह इस्तेमाल करें", "t-when": "कब?", "t-sendbtn": "सूचना भेजें",
         "t-reporter": "आप इस रिपोर्टर के रूप में भेज रहे हैं", "t-newrep": "नए रिपोर्टर के रूप में भेजें", newrep: "नया रिपोर्टर: अंक 0 से शुरू",

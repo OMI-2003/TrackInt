@@ -97,7 +97,7 @@ def test_monitor_page_has_no_data(fa):
         res = client.get("/monitor")
     assert res.status_code == 200 and res.headers["content-type"].startswith("text/html")
     assert "SECRET-MARKER" not in res.text and "test-admin-key" not in res.text
-    assert "<title>CheqWorld System Status</title>" in res.text
+    assert "<title>TraQint System Status</title>" in res.text   # product name (Omar 14 Dec)
 
 
 def test_monitor_page_uses_login_and_api(settings):

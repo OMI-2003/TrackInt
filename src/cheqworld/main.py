@@ -79,7 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         await engine.dispose()
 
-    app = FastAPI(title="CheqWorld Backend API", version=__version__, description=DESCRIPTION,
+    app = FastAPI(title="TraQint Backend API", version=__version__, description=DESCRIPTION,
                   lifespan=lifespan)
     app.state.settings = settings
     app.state.api_keys = parse_api_keys(settings.api_keys)
