@@ -102,6 +102,9 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .notice { font-size: 12.5px; color: var(--muted); border-left: 3px solid var(--high); padding-left: 10px; }
 .timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
 .timeline li { border-left: 2px solid var(--line); padding-left: 10px; }
+.riskrow { display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.riskrow:last-child { border-bottom: 0; }
+details.riskrow > summary { cursor: pointer; list-style-position: outside; }
 .chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card2); }
 #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(92vw, 520px); padding: 10px 14px;
          border-radius: 12px; background: var(--fg); color: var(--bg); font-size: 14px; z-index: 1000; }
@@ -304,6 +307,7 @@ const UI = {
         riskLow: "No known alerts. This does NOT mean the area is safe.",
         "ph-text": "e.g. Landslide near Joshimath, road blocked", "ph-rPlace": "e.g. Kedarnath, Mussoorie, Har Ki Pauri",
         "ph-jFrom": "e.g. Dehradun", "ph-jTo": "e.g. Joshimath",
+        riskDistricts: "{n} districts",
         "t-orTap": "or tap the map", "t-login": "Log in", "ph-username": "Username", "ph-password": "Password",
         kinds: { city: "city", town: "town", village: "village", hamlet: "hamlet", locality: "locality", suburb: "suburb",
                  clinic: "clinic", hospital: "hospital", pharmacy: "pharmacy", police: "police", fire_station: "fire station",
@@ -329,6 +333,7 @@ const UI = {
         riskLow: "कोई ज्ञात चेतावनी नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।",
         "ph-text": "जैसे: जोशीमठ के पास भूस्खलन, सड़क बंद", "ph-rPlace": "जैसे: केदारनाथ, मसूरी, हर की पौड़ी",
         "ph-jFrom": "जैसे: देहरादून", "ph-jTo": "जैसे: जोशीमठ",
+        riskDistricts: "{n} ज़िले",
         "t-orTap": "या नक्शे पर टैप करें", "t-login": "लॉग इन", "ph-username": "यूज़रनेम", "ph-password": "पासवर्ड",
         kinds: { city: "शहर", town: "कस्बा", village: "गाँव", hamlet: "बस्ती", locality: "इलाका", suburb: "मोहल्ला", clinic: "क्लिनिक", hospital: "अस्पताल", pharmacy: "दवा की दुकान", police: "पुलिस", fire_station: "दमकल केंद्र", shelter: "आश्रय" } },
 };
@@ -504,14 +509,35 @@ async function openAlert(id) {
   $("alertPage").hidden = false;
   $("alertPage").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
+// Fix J (browser check 14 Dec 2026): districts with the same text are one group (tap to see
+// which); one-off districts stay single; every row: level + names on top, the reason below.
+function groupRisk(districts) {
+  const order = { high: 0, medium: 1, low: 2 };
+  const groups = new Map();
+  for (const x of districts) {
+    const key = x.level + "|" + x.summary;
+    if (!groups.has(key)) groups.set(key, { level: x.level, text: x.summary, names: [] });
+    groups.get(key).names.push(x.district);
+  }
+  return [...groups.values()].sort((a, b) => order[a.level] - order[b.level] || b.names.length - a.names.length);
+}
 async function loadRisk() {
   let d;
   try { d = await getJSON("/v1/risk/districts?lang=" + lang); } catch (e) { return; }
-  const order = { high: 0, medium: 1, low: 2 };
-  d.districts.sort((x, y) => order[x.level] - order[y.level]);
-  $("risk").replaceChildren(...d.districts.map((x) => el("div", { class: "row between" },
-    el("span", null, districtName(x.district)),
-    el("span", { class: "chip" }, x.level === "low" ? UI[lang].riskLow : x.summary))));
+  const t = UI[lang], word = { high: "high", medium: "moderate", low: "low" };
+  $("risk").replaceChildren(...groupRisk(d.districts).map((g) => {
+    const text = g.level === "low" ? t.riskLow : g.text.replace(/^[^:]+:\s*/, "");
+    const badge = el("span", { class: "sev " + word[g.level] }, sevName(word[g.level]));
+    const names = g.names.map(districtName);
+    if (names.length === 1) {
+      return el("div", { class: "riskrow" }, el("div", null, badge, " ", el("b", null, names[0])),
+        el("div", { class: "muted" }, text));
+    }
+    return el("details", { class: "riskrow" },
+      el("summary", null, badge, " ", el("b", null, t.riskDistricts.replace("{n}", names.length)),
+        el("div", { class: "muted" }, text)),
+      el("div", null, names.join(", ")));
+  }));
 }
 
 // Live data feeds (13 Dec 2026, Omar: "on demo there is no live feed"): every source shown on the

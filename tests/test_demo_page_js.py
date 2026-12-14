@@ -228,3 +228,37 @@ def test_every_page_uses_the_ist_time_format():
         text = (root / name).read_text(encoding="utf-8")
         assert "function fmtTime(" in text, name
         assert ".toLocaleString()" not in text, name
+
+
+def test_district_risk_groups_identical_lines(tmp_path):
+    """Fix J (browser check 14 Dec 2026): 13 near-identical District risk lines. Districts with
+    the same text become one group (most serious first, bigger groups first); one-off districts
+    stay single."""
+    code = (STUBS + page_code("groupRisk") + """
+const d = [
+  { district: "Almora", level: "medium", summary: "Moderate: IMD cold wave" },
+  { district: "Chamoli", level: "medium", summary: "Moderate: IMD cold wave" },
+  { district: "Haridwar", level: "medium", summary: "Moderate: IMD fog" },
+  { district: "Tehri Garhwal", level: "high", summary: "High: Verified incident" },
+  { district: "Dehradun", level: "medium", summary: "Moderate: IMD cold wave" },
+];
+const g = groupRisk(d);
+check(g.length === 3, "groups " + g.length);
+check(g[0].level === "high" && g[0].names.join() === "Tehri Garhwal", "high first");
+check(g[1].names.join() === "Almora,Chamoli,Dehradun", "big group");
+check(g[1].text === "Moderate: IMD cold wave", "group text");
+check(g[2].names.join() === "Haridwar", "single");
+say("OK");
+""")
+    script = tmp_path / "t.js"
+    script.write_text(code, encoding="utf-8")
+    out = subprocess.run([RUNNER, str(script)], capture_output=True, text=True, timeout=30)
+    assert out.stdout.strip().endswith("OK"), out.stdout + out.stderr
+
+
+def test_district_risk_card_uses_groups_and_one_row_layout():
+    text = PAGE.read_text(encoding="utf-8")
+    risk = text.split("async function loadRisk() {", 1)[1].split("\n}\n", 1)[0]
+    assert "groupRisk(d.districts)" in risk and '"details"' in risk and '"summary"' in risk
+    hi = text.split("\n  hi: {", 1)[1]
+    assert 'riskDistricts: "{n} ज़िले"' in hi

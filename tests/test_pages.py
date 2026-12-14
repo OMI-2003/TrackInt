@@ -427,7 +427,7 @@ def test_demo_hindi_covers_badges_choices_placeholders_and_district_risk(setting
     assert "applyChoices(l);" in set_lang
     assert text.count("sevName(sev)") == 2                       # list item + alert page
     risk = text.split("async function loadRisk() {", 1)[1].split("\n}\n", 1)[0]
-    assert "districtName(x.district)" in risk and "UI[lang].riskLow" in risk
+    assert "names.map(districtName)" in risk and "t.riskLow" in risk   # grouped (fix J)
 
 
 def test_favicon_is_served_not_404(settings):
