@@ -72,6 +72,14 @@ def test_hello_is_nonsense_and_no_hazard(ug):
     assert {"held_nonsense", "held_no_hazard"} <= set(reasons(ug, rid))
 
 
+def test_short_rain_report_shows_as_unverified(ug):
+    """Omar 14 Dec 2026: his 'Heavy Barish' report was held (too short, no hazard) and never
+    reached the map. Now it names heavy rain and shows as UNVERIFIED at once."""
+    rid = report(ug, "Heavy Barish")
+    assert not [r for r in reasons(ug, rid) if r.startswith("held_")]
+    assert len(alerts(ug)) == 1
+
+
 def test_no_hazard_found(ug):
     rid = report(ug, "Something strange happened near the market today evening")
     assert reasons(ug, rid).count("held_no_hazard") == 1 and alerts(ug) == []

@@ -125,9 +125,11 @@ def content_reasons(cfg: ScreeningRules, text: str, categories: list[str], fallb
                     model, high_impact: bool = False) -> list[str]:
     """Everything that needs no database: words, nonsense, no hazard, model questions."""
     found = word_reasons(cfg, text)
-    if is_nonsense(cfg, text, high_impact=high_impact):
+    named = [c for c in categories if c != fallback]
+    # A report that names any hazard is never "too short" (Omar 14 Dec 2026: "Heavy Barish").
+    if is_nonsense(cfg, text, high_impact=high_impact or bool(named)):
         found.append("held_nonsense")
-    if not [c for c in categories if c != fallback]:
+    if not named:
         found.append("held_no_hazard")
     identity = any(r.startswith(("flag_sensitive", "held_sensitive")) for r in found)
     return found + model_reasons(cfg, text, model, high_impact=high_impact, identity=identity)

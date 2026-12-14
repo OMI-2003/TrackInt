@@ -579,6 +579,19 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
 - Not taken: auto-accept by trusted reporters (clashes with rule 1),
   in-memory A* routing (Valhalla stays), Supabase, NVIDIA hosted models, B2B and civic events.
 
+## Short rain reports and a place search for reports (Omar 14 Dec 2026)
+- **Problem**: Omar's report "Heavy Barish" was held by the report filter ("too short": 11 letters
+  < `min_letters` 15; "no hazard": the rain words did not include "barish"), so it never showed as
+  UNVERIFIED on the map.
+- **Decision ("both")**: (1) everyday rain words name heavy rain: Hinglish `barish, baarish,
+  barsaat, barsat`, Hindi `बारिश, बरसात` (taxonomy r6). Plain English "rain" and Hindi "वर्षा" stay
+  out on purpose: IMD warnings say "Light rain ... likely". (2) A report that names any hazard is
+  never "too short / nonsense" (before: only high-impact hazards). Short texts naming nothing are
+  still held. Category evaluation: recall 0.625 -> 0.641, precision unchanged; filter evaluation
+  unchanged.
+- **Place search for reports** (`/demo`): "Search a place" in "Send a report" uses
+  `GET /v1/places/search`; a picked place is sent with accuracy 1000 m (never looks like phone GPS).
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

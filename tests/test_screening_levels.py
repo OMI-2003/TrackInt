@@ -52,3 +52,12 @@ def test_content_reasons_hold_incitement_with_hazard_word():
     found = content_reasons(CFG, "Landslide, Muslims everywhere, they deserve it", ["landslide"],
                             "other", Ask(hate=0.97), high_impact=True)
     assert "held_model_hate" in found
+
+
+def test_a_report_that_names_any_hazard_is_never_nonsense():
+    """Omar 14 Dec 2026 ('both'): 'Heavy Barish' has 11 letters (< min_letters) but names heavy
+    rain, so it is not 'too short'. Short texts that name nothing are still held."""
+    found = content_reasons(CFG, "Heavy Barish", ["heavy_rain"], "other", None)
+    assert "held_nonsense" not in found and "held_no_hazard" not in found
+    assert "held_nonsense" in content_reasons(CFG, "help me", ["other"], "other", None)
+    assert "held_nonsense" in content_reasons(CFG, "asdfgh jkl", ["other"], "other", None)

@@ -4,10 +4,11 @@
 # and -ed/-d/-ing included ("tremor" also matches "tremors", "attack" "attacked"); Hindi
 # (Devanagari) keywords match as substrings. Hinglish verb forms are listed one by one (gira, giri,
 # gire): a general ending rule would make "aag" (fire) match "aage" (ahead).
-version: "2026.11-r5"   # r3 (16 Nov 2026): Hinglish keywords, plural matching; r4 (19 Nov 2026): topics + fog;
+version: "2026.12-r6"   # r3 (16 Nov 2026): Hinglish keywords, plural matching; r4 (19 Nov 2026): topics + fog;
 # r5 (20 Nov 2026): everyday Hinglish/Hindi forms (gira/giri/gire, tuta, bah gaya...), cracks and
 # land sinking, river rising, dam break (own category), house collapse, tree fall, snow, wildlife attack (new);
 # English keywords also match -ed/-d/-ing endings (attacked, flooded, rescued).
+# r6 (14 Dec 2026, Omar): everyday rain words in reports (barish, baarish, barsaat, बारिश, बरसात).
 fallback_category: other
 # Public topic groups (Part A, approved by Omar 19 Nov 2026): 8 groups made for Uttarakhand's
 # hazards. Every category below names its topic; the fallback category is "other".
@@ -27,8 +28,10 @@ categories:
     high_impact: false
     keywords:
       en: [heavy rain, heavy rainfall, downpour, torrential, red alert, orange alert]
-      hi: [भारी बारिश, भारी वर्षा, मूसलाधार, रेड अलर्ट, ऑरेंज अलर्ट]
-      hinglish: [tez baarish, tez barish, bhari baarish, bhari barish, bhaari baarish, lagatar baarish, lagataar baarish, moosladhar]
+      # r6 (14 Dec 2026, Omar): everyday report words for rain ("Heavy Barish" was held as no
+      # hazard). Plain English "rain" and Hindi "वर्षा" stay out: IMD says "Light rain ... likely".
+      hi: [भारी बारिश, भारी वर्षा, मूसलाधार, रेड अलर्ट, ऑरेंज अलर्ट, बारिश, बरसात]
+      hinglish: [tez baarish, tez barish, bhari baarish, bhari barish, bhaari baarish, lagatar baarish, lagataar baarish, moosladhar, barish, baarish, barsaat, barsat]
   # r2 (12 Nov 2026): the most frequent official Uttarakhand nowcast (IMD / SDMA via SACHET).
   # Normal priority because it is so frequent; moderators can still escalate.
   - id: thunderstorm_lightning

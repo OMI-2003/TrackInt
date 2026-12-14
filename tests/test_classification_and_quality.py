@@ -75,3 +75,19 @@ def test_news_high_impact_needs_review(taxonomy, now):
 def test_location_outside_coverage(taxonomy, now):
     _, review = _assess(taxonomy, now, SourceType.SATELLITE, quality="outside_coverage")
     assert "outside_coverage" in review.reasons
+
+
+def test_everyday_rain_words_name_heavy_rain(taxonomy):
+    """Omar 14 Dec 2026: 'Heavy Barish' was held as 'no hazard'. Everyday report words for rain
+    (English + Hinglish mix, Hinglish, Hindi) now name heavy rain."""
+    for text in ("Heavy Barish", "heavy baarish in Dehradun", "barish ho rahi hai",
+                 "bahut baarish", "barsaat band nahi ho rahi", "यहाँ बहुत बारिश हो रही है",
+                 "लगातार बरसात"):
+        assert "heavy_rain" in labels(text, taxonomy), text
+
+
+def test_official_light_rain_is_not_called_heavy_rain(taxonomy):
+    """Plain 'rain' / 'वर्षा' stay out on purpose: IMD warnings say 'Light rain ... likely'."""
+    assert "heavy_rain" not in labels(
+        "Light rain accompanied with thunder/lightning is very likely at isolated places", taxonomy)
+    assert "heavy_rain" not in labels("कहीं-कहीं हल्की वर्षा के साथ गर्जन", taxonomy)
