@@ -55,9 +55,17 @@ def _districts_q():
     return select(b.c.name, b.c.area).where(b.c.admin_level == 5, b.c.state_name == STATE)
 
 
-async def _official_warnings(conn: Conn, settings: Settings, cfg: dict) -> list[dict]:
+def official_sources(rules: AlertRules) -> set[str]:
+    """Sources whose items are official warnings (config: api_suggestions.source_kinds). Was
+    only SACHET; IMD district warnings were missing from District risk (browser check 14 Dec)."""
+    return {sid for sid, kind in rules.api_suggestions["source_kinds"].items()
+            if kind == "official_warning"}
+
+
+async def _official_warnings(conn: Conn, settings: Settings, cfg: dict,
+                             sources: set[str]) -> list[dict]:
     """Current (latest in chain, not withdrawn, not expired) CAP warnings with their districts."""
-    permitted = _permitted(settings, {"sachet"})
+    permitted = _permitted(settings, sources)
     if not permitted:
         return []
     e, r, c = t.events, t.raw_items, t.cap_messages
@@ -79,7 +87,8 @@ async def _official_warnings(conn: Conn, settings: Settings, cfg: dict) -> list[
                         extra.get("affected_districts") or []),
                     "state_wide": extra.get("area_scope") == "state",
                     "has_area": row.area is not None,
-                    "text": f"Official warning by {extra.get('sender') or 'NDMA SACHET'}: "
+                    "text": "Official warning by "
+                            f"{extra.get('sender_name') or extra.get('sender') or 'NDMA SACHET'}: "
                             f"{extra.get('event') or 'warning'} ({extra.get('severity')})",
                     "until": row.expires_at, "is_mock": row.is_mock})
     return out
@@ -106,7 +115,8 @@ async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
             districts[district].append({"level": level, "kind": kind, "text": text, **extra})
 
     # 1. Official warnings
-    for w in await _official_warnings(conn, settings, cfg):
+    official = official_sources(rules)
+    for w in await _official_warnings(conn, settings, cfg, official):
         names = set(districts) if w["state_wide"] else set(w["districts"])
         if not names and w["has_area"]:
             names = await _area_districts(conn, w["id"])
@@ -189,12 +199,13 @@ async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
                 **reason)
 
     statuses = await source_statuses(conn, settings, registry)
-    sachet = next((s for s in statuses if s["id"] == "sachet"), None)
+    shown = _permitted(settings, official)
     warnings = []
-    if "sachet" not in settings.permitted_source_ids:
-        warnings.append("Official warnings (SACHET) are not permitted for display, so they are "
-                        "not counted. Risk may be higher than shown.")
-    elif not sachet or sachet["freshness"] != "fresh":
+    if not shown:
+        warnings.append("Official warnings (" + ", ".join(sorted(official)) + ") are not "
+                        "permitted for display, so they are not counted. Risk may be higher "
+                        "than shown.")
+    elif not any(s["id"] in shown and s["freshness"] == "fresh" for s in statuses):
         warnings.append(cfg["stale_warning"])
 
     result = []

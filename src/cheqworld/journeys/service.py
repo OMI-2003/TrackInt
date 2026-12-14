@@ -315,10 +315,14 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
         else:
             r["why"] = routing.text("why_clear", lang)
 
+    # Official warnings for a district the route passes: listed once. A district-wide warning
+    # with a map point (IMD: the district's centre) counts too, unless it is already listed on
+    # a route (browser check 14 Dec 2026).
+    listed = {h["id"] for r in out_routes for h in r["hazards_on_route"]}
     district_warnings = [
         {"id": h.id, "title": h.title, "label": h.label, "district": h.district,
          "text": routing.text("district_warning", lang, district=h.district or "", title=h.title)}
-        for h in hazards if h.official and h.lat is None
+        for h in hazards if h.official and h.id not in listed
         and (h.district in route_districts_seen
              or any(d in f"{h.title} {h.place_name or ''}" for d in route_districts_seen))]
     result = {"notice": routing.text("notice", lang), "status": status, "engine": engine,

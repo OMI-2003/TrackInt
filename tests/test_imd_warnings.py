@@ -197,3 +197,23 @@ async def _texts(s) -> list[str]:
             displayable_feed_filter(s, rules))
         return list((await conn.execute(q)).scalars())
     return await run_db(s, go)
+
+
+# ------------------------------------------------- district risk (browser check 14 Dec 2026)
+def test_imd_warning_raises_its_district_risk(settings, tmp_path):
+    """Bug 14 Dec: every district had an IMD yellow warning on the map, but District risk said
+    'No known alerts' (it read only SACHET). Official sources come from config now."""
+    from fastapi.testclient import TestClient
+    from test_risk import seed
+
+    from cheqworld.main import create_app
+
+    s = settings.model_copy(update={"sources_use_permitted": "imd_district_warning"})
+    seed(s, tmp_path, [live(d1=("12,15", 3))("2026-12-14T10:00:00Z")])
+    with TestClient(create_app(s)) as client:
+        body = client.get("/v1/risk/districts").json()
+    got = {d["district"]: d for d in body["districts"]}
+    assert got["Chamoli"]["level"] == "medium" and got["Dehradun"]["level"] == "low"
+    assert "Official warning by IMD: Cold Wave, Fog (Moderate)" in got["Chamoli"]["summary"]
+    # SACHET is not permitted here, but IMD is: no "official warnings not permitted" notice
+    assert not any("not permitted" in w for w in body["warnings"])

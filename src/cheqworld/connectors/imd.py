@@ -120,10 +120,12 @@ def parse_district(cfg: dict, district: dict, data: Any, now: datetime,
         days = "; ".join(f"{s.day} {s.strftime('%b')}: {', '.join(h)}" for s, _, h in warned)
         text = f"IMD district warning for {district['name']} ({colour['name']}): {days}."
         severity, colour_name = colour["cap_severity"], colour["name"]
+        hazards = list(dict.fromkeys(h for _, _, names in warned for h in names))
         onset, expires = warned[0][0], warned[-1][0] + timedelta(days=1)
     else:   # all clear: the newest message of the chain, already over -> the old pin leaves
         text = f"IMD: no district warning for {district['name']}."
         severity, colour_name, onset, expires = None, "Green", None, min(now, issued)
+        hazards = []
     name = ("MOCK: " + NAME) if is_mock else NAME
     return RawItem(
         source=SourceRef(id=SOURCE_ID, name=name, type=SourceType.OFFICIAL_AGENCY,
@@ -141,6 +143,8 @@ def parse_district(cfg: dict, district: dict, data: Any, now: datetime,
         is_mock=is_mock,
         extra={"sender": cfg["sender"], "msg_type": "Alert", "references": None,
                "chain_key": f"imd:{district['name']}", "severity": severity,
+               "sender_name": "IMD", "event": ", ".join(hazards) or None,
+               "affected_districts": [district["name"]], "area_scope": "districts",
                "colour": colour_name, "district": district["name"],
                "area_description": f"{district['name']} district", "polygons": rings,
                "circles": []},

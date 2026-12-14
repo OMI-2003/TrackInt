@@ -189,6 +189,30 @@ def test_official_district_warning(s, monkeypatch):
     assert kinds(body) == ["suggested"]
 
 
+def test_district_wide_warning_with_a_map_point_is_listed(s, monkeypatch):
+    """Browser check 14 Dec 2026: IMD district warnings carry the district's centre point, so
+    the planner looked for them ON the road and never listed them. An official warning for a
+    district the route passes is listed once, wherever its point is."""
+    imd = item("api_suggestion", ["fog"], 30.47, 78.48, source_kind="official_warning",
+               title="IMD Yellow warning: Fog - Tehri Garhwal")
+    elsewhere = item("api_suggestion", ["fog"], 30.5, 79.6, source_kind="official_warning",
+                     title="IMD Yellow warning: Fog - Chamoli", district="Chamoli")
+    Fake(monkeypatch, [imd, elsewhere])
+    body = plan(s).json()
+    assert [w["title"] for w in body["district_warnings"]] == [
+        "IMD Yellow warning: Fog - Tehri Garhwal"]
+
+
+def test_official_warning_on_the_road_is_not_listed_twice(s, monkeypatch):
+    on_road = item("api_suggestion", ["heavy_rain"], 30.2, 78.15,
+                   source_kind="official_warning", title="Heavy rain warning at Tapovan")
+    Fake(monkeypatch, [on_road])
+    body = plan(s).json()
+    on = [h["title"] for r in body["routes"] for h in r["hazards_on_route"]]
+    assert on.count("Heavy rain warning at Tapovan") >= 1
+    assert body["district_warnings"] == []
+
+
 def test_valhalla_off_falls_back_to_osrm(settings, monkeypatch):
     Fake(monkeypatch, [CONFIRMED_SLIDE])
     s = settings.model_copy(update={"valhalla_url": "", "osrm_url": "http://osrm.test"})
