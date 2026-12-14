@@ -157,6 +157,8 @@ def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None)
         title = edit["title"]
     elif kind in ("satellite_fire", "news"):
         title = default_title(rules, cats, place)
+    elif isinstance((ev.extra or {}).get("titles"), dict):   # short EN + HI title (IMD, 14 Dec)
+        title = ev.extra["titles"].get("hi" if lang == "hi" else "en") or ev.text.cleaned[:200]
     else:
         title = ev.text.cleaned[:200]
     language = "hi" if lang == "hi" else "en"

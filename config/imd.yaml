@@ -28,10 +28,14 @@ codes:
   17: {en: "Extremely Heavy Rain", hi: "अत्यंत भारी बारिश"}
 # DayN_Color -> name and the CAP severity SACHET uses (alert_rules severity.cap). 4 = green, no warning.
 colours:
-  1: {name: Red, cap_severity: Extreme}
-  2: {name: Orange, cap_severity: Severe}
-  3: {name: Yellow, cap_severity: Moderate}
-  4: {name: Green, cap_severity: null}
+  1: {name: Red, name_hi: लाल, cap_severity: Extreme}
+  2: {name: Orange, name_hi: नारंगी, cap_severity: Severe}
+  3: {name: Yellow, name_hi: पीली, cap_severity: Moderate}
+  4: {name: Green, name_hi: हरी, cap_severity: null}
+# Short map title (browser check 14 Dec 2026); the day-by-day list stays the item's text.
+title:
+  en: "IMD {colour} warning: {hazards} - {district}"
+  hi: "IMD {colour} चेतावनी: {hazards} - {district}"
 # The 13 districts: one point inside each (ST_PointOnSurface of our OpenStreetMap district
 # boundaries, 14 Dec 2026) and the spellings IMD may use (compared without spaces and case).
 districts:

@@ -72,14 +72,14 @@ def _rings(geometry: dict) -> list:
     return rings
 
 
-def _codes(cfg: dict, text: Any) -> list[str]:
+def _codes(cfg: dict, text: Any, lang: str = "en") -> list[str]:
     names = []
     for part in str(text or "").split(","):
         part = part.strip()
         if not part.isdigit() or int(part) == 1:
             continue
         entry = cfg["codes"].get(int(part))
-        names.append(entry["en"] if entry else f"IMD warning code {int(part)}")
+        names.append(entry[lang] if entry else f"IMD warning code {int(part)}")
     return names
 
 
@@ -98,7 +98,7 @@ def parse_district(cfg: dict, district: dict, data: Any, now: datetime,
         issued = issued.replace(tzinfo=UTC)
     issued = issued or now
 
-    warned = []      # (day start, colour number, hazard names)
+    warned = []      # (day start, colour number, hazard names, Hindi names)
     for n in range(1, DAYS + 1):
         try:
             colour = int(p.get(f"Day{n}_Color"))
@@ -109,23 +109,32 @@ def parse_district(cfg: dict, district: dict, data: Any, now: datetime,
         start = day0 + timedelta(days=n - 1)
         if cfg["colours"][colour]["cap_severity"] is None or start + timedelta(days=1) <= now:
             continue                       # green (no warning) or a day already over
-        warned.append((start, colour, _codes(cfg, p.get(f"Day_{n}")) or ["warning"]))
+        warned.append((start, colour, _codes(cfg, p.get(f"Day_{n}")) or ["warning"],
+                       _codes(cfg, p.get(f"Day_{n}"), "hi") or ["चेतावनी"]))
 
-    signature = ";".join(f"{s.date()}:{c}:{','.join(h)}" for s, c, h in warned) or "clear"
+    signature = ";".join(f"{s.date()}:{c}:{','.join(h)}" for s, c, h, _ in warned) or "clear"
     digest = content_hash(signature, [], "")[:12]
     ext_id = f"imd-warn-{_plain(district['name'])}-{p['Date']}-{digest}"
     if warned:
-        worst = min(c for _, c, _ in warned)            # 1 red is the worst
+        worst = min(w[1] for w in warned)                # 1 red is the worst
         colour = cfg["colours"][worst]
-        days = "; ".join(f"{s.day} {s.strftime('%b')}: {', '.join(h)}" for s, _, h in warned)
+        days = "; ".join(f"{s.day} {s.strftime('%b')}: {', '.join(h)}" for s, _, h, _ in warned)
         text = f"IMD district warning for {district['name']} ({colour['name']}): {days}."
         severity, colour_name = colour["cap_severity"], colour["name"]
-        hazards = list(dict.fromkeys(h for _, _, names in warned for h in names))
+        hazards = list(dict.fromkeys(h for w in warned for h in w[2]))
+        hazards_hi = list(dict.fromkeys(h for w in warned for h in w[3]))
+        titles = {"en": cfg["title"]["en"].format(colour=colour["name"],
+                                                  hazards=", ".join(hazards),
+                                                  district=district["name"]),
+                  "hi": cfg["title"]["hi"].format(colour=colour["name_hi"],
+                                                  hazards=", ".join(hazards_hi),
+                                                  district=district.get("name_hi")
+                                                  or district["name"])}
         onset, expires = warned[0][0], warned[-1][0] + timedelta(days=1)
     else:   # all clear: the newest message of the chain, already over -> the old pin leaves
         text = f"IMD: no district warning for {district['name']}."
         severity, colour_name, onset, expires = None, "Green", None, min(now, issued)
-        hazards = []
+        hazards, titles = [], None
     name = ("MOCK: " + NAME) if is_mock else NAME
     return RawItem(
         source=SourceRef(id=SOURCE_ID, name=name, type=SourceType.OFFICIAL_AGENCY,
@@ -143,7 +152,7 @@ def parse_district(cfg: dict, district: dict, data: Any, now: datetime,
         is_mock=is_mock,
         extra={"sender": cfg["sender"], "msg_type": "Alert", "references": None,
                "chain_key": f"imd:{district['name']}", "severity": severity,
-               "sender_name": "IMD", "event": ", ".join(hazards) or None,
+               "sender_name": "IMD", "event": ", ".join(hazards) or None, "titles": titles,
                "affected_districts": [district["name"]], "area_scope": "districts",
                "colour": colour_name, "district": district["name"],
                "area_description": f"{district['name']} district", "polygons": rings,

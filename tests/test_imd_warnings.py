@@ -217,3 +217,25 @@ def test_imd_warning_raises_its_district_risk(settings, tmp_path):
     assert "Official warning by IMD: Cold Wave, Fog (Moderate)" in got["Chamoli"]["summary"]
     # SACHET is not permitted here, but IMD is: no "official warnings not permitted" notice
     assert not any("not permitted" in w for w in body["warnings"])
+
+
+def test_short_title_in_english_and_hindi():
+    """Browser check 14 Dec: the title was the whole day-by-day text (shown twice on the alert
+    page, English in Hindi mode). Now a short title in both languages; the days stay the text."""
+    item = parse_district(CFG, DEHRADUN, recorded(), NOW, is_mock=False)
+    assert item.extra["titles"] == {
+        "en": "IMD Yellow warning: Cold Wave, Ground Frost, Fog - Dehradun",
+        "hi": "IMD पीली चेतावनी: शीत लहर, पाला, कोहरा - देहरादून"}
+
+
+def test_map_pin_uses_the_short_title_in_each_language(imd):
+    from fastapi.testclient import TestClient
+
+    from cheqworld.main import create_app
+
+    ingest_items(imd, [live(d1=("15", 2))("2026-12-14T10:00:00Z")])
+    with TestClient(create_app(imd)) as client:
+        en = client.get("/v1/alerts?lang=en").json()["alerts"][0]
+        hi = client.get("/v1/alerts?lang=hi").json()["alerts"][0]
+    assert en["title"] == "IMD Orange warning: Fog - Chamoli"
+    assert hi["title"] == "IMD नारंगी चेतावनी: कोहरा - चमोली"
