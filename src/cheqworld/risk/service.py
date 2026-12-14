@@ -62,8 +62,14 @@ def official_sources(rules: AlertRules) -> set[str]:
             if kind == "official_warning"}
 
 
+def _say(cfg: dict, key: str, lang: str | None, **values: Any) -> str:
+    """A reason text in the page language (risk.texts, EN + HI; browser check 14 Dec 2026)."""
+    texts = cfg["texts"][key]
+    return texts["hi" if lang == "hi" else "en"].format(**values)
+
+
 async def _official_warnings(conn: Conn, settings: Settings, cfg: dict,
-                             sources: set[str]) -> list[dict]:
+                             sources: set[str], lang: str | None = None) -> list[dict]:
     """Current (latest in chain, not withdrawn, not expired) CAP warnings with their districts."""
     permitted = _permitted(settings, sources)
     if not permitted:
@@ -87,9 +93,13 @@ async def _official_warnings(conn: Conn, settings: Settings, cfg: dict,
                         extra.get("affected_districts") or []),
                     "state_wide": extra.get("area_scope") == "state",
                     "has_area": row.area is not None,
-                    "text": "Official warning by "
-                            f"{extra.get('sender_name') or extra.get('sender') or 'NDMA SACHET'}: "
-                            f"{extra.get('event') or 'warning'} ({extra.get('severity')})",
+                    "text": _say(
+                        cfg, "official_warning", lang,
+                        sender=extra.get("sender_name") or extra.get("sender") or "NDMA SACHET",
+                        event=(lang == "hi" and extra.get("event_hi")) or extra.get("event")
+                        or ("चेतावनी" if lang == "hi" else "warning"),
+                        severity=(cfg["cap_severity_hi"].get(extra.get("severity") or "")
+                                  if lang == "hi" else None) or extra.get("severity")),
                     "until": row.expires_at, "is_mock": row.is_mock})
     return out
 
@@ -103,8 +113,13 @@ async def _area_districts(conn: Conn, raw_item_id: str) -> set[str]:
 
 
 async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
-                        registry: dict[str, SourceConfig]) -> dict[str, Any]:
+                        registry: dict[str, SourceConfig],
+                        lang: str | None = None) -> dict[str, Any]:
+    from cheqworld.fast_alerts import messages
+    from cheqworld.review.service import localized_title
+
     cfg = _rules(rules)
+    hi = lang == "hi"
     now = utcnow()
     since = now - timedelta(hours=float(cfg["window_hours"]))
     districts = {row.name: [] for row in await conn.execute(_districts_q())}
@@ -116,7 +131,7 @@ async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
 
     # 1. Official warnings
     official = official_sources(rules)
-    for w in await _official_warnings(conn, settings, cfg, official):
+    for w in await _official_warnings(conn, settings, cfg, official, lang):
         names = set(districts) if w["state_wide"] else set(w["districts"])
         if not names and w["has_area"]:
             names = await _area_districts(conn, w["id"])
@@ -139,8 +154,10 @@ async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
     for row in rows:
         verified = row.state in VERIFIED_STATES
         level = "high" if verified and serious & set(row.categories or []) else "medium"
-        word = "Verified" if verified else "Preliminary (not yet verified)"
-        add(row.district, level, "incident", f"{word} incident: {row.title}", id=row.id,
+        add(row.district, level, "incident",
+            _say(cfg, "incident_verified" if verified else "incident_preliminary", lang,
+                 title=localized_title(rules, row.title, list(row.categories or []), lang)),
+            id=row.id,
             at=row.updated_at, is_mock=row.is_mock)
 
     e, r = t.events, t.raw_items
@@ -164,7 +181,7 @@ async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
             .group_by(e.c.location_district))
         for row in rows:
             add(row.location_district, "medium", "satellite_fire",
-                f"{row.n} satellite fire detection(s), not ground-confirmed", at=row.last)
+                _say(cfg, "satellite_fire", lang, n=row.n), at=row.last)
 
     # 4. Earthquakes near a district
     quakes = _permitted(settings, {"usgs_earthquakes", "emsc_earthquakes"})
@@ -185,8 +202,8 @@ async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
         for row in rows:
             level = "high" if row.mag >= float(cfg["earthquake_high_magnitude"]) else "medium"
             add(row.name, level, "earthquake",
-                f"Earthquake M{row.mag:.1f} ({row.place}), reported by "
-                f"{'EMSC' if row.src == 'emsc_earthquakes' else 'USGS'}, not verified",
+                _say(cfg, "earthquake", lang, mag=f"{row.mag:.1f}", place=row.place,
+                     by="EMSC" if row.src == "emsc_earthquakes" else "USGS"),
                 id=row.id, at=row.at)
 
     # 5. Fast UNVERIFIED alerts (approved 17 Nov 2026): never more than MEDIUM
@@ -195,29 +212,37 @@ async def district_risk(conn: Conn, settings: Settings, rules: AlertRules,
     for alert in await active_fast_alerts(conn, settings, since, pushed_only=True):
         if alert["district"]:
             reason = fast_alert_risk_reason(rules, alert)
-            add(alert["district"], reason.pop("level"), reason.pop("kind"), reason.pop("text"),
-                **reason)
+            reason.pop("text")
+            names = messages.hazard_names(rules, alert["hazard"])
+            add(alert["district"], reason.pop("level"), reason.pop("kind"),
+                _say(cfg, "unverified_report", lang, n=alert["report_count"],
+                     hazard=names["hazard_hi" if hi else "hazard_en"]), **reason)
 
     statuses = await source_statuses(conn, settings, registry)
     shown = _permitted(settings, official)
     warnings = []
     if not shown:
-        warnings.append("Official warnings (" + ", ".join(sorted(official)) + ") are not "
+        warnings.append(cfg["hi"]["not_permitted"].format(sources=", ".join(sorted(official)))
+                        if hi else
+                        "Official warnings (" + ", ".join(sorted(official)) + ") are not "
                         "permitted for display, so they are not counted. Risk may be higher "
                         "than shown.")
     elif not any(s["id"] in shown and s["freshness"] == "fresh" for s in statuses):
-        warnings.append(cfg["stale_warning"])
+        warnings.append(cfg["hi"]["stale_warning"] if hi else cfg["stale_warning"])
 
     result = []
     for name in sorted(districts):
         reasons = sorted(districts[name], key=lambda x: -LEVELS.index(x["level"]))
         level = reasons[0]["level"] if reasons else "low"
+        word = cfg["levels"].get(level, {}).get("hi" if hi else "en", level.upper())
         result.append({"district": name, "level": level,
-                       "summary": cfg["low_label"] if level == "low" else
-                       f"{level.upper()}: " + "; ".join(x["text"] for x in reasons[:3]),
+                       "summary": (cfg["hi"]["low_label"] if hi else cfg["low_label"])
+                       if level == "low" else
+                       f"{word}: " + "; ".join(x["text"] for x in reasons[:3]),
                        "reasons": reasons})
+    notice = cfg["hi"]["notice"] if hi else cfg["notice"]
     return {"generated_at": now, "rules_version": rules.version,
-            "notice": " ".join(cfg["notice"].split()), "warnings": warnings,
+            "notice": " ".join(notice.split()), "warnings": warnings,
             "window_hours": cfg["window_hours"], "districts": result, "sources": statuses}
 
 

@@ -321,3 +321,31 @@ async def _categories(s):
         rows = await conn.execute(select(c.c.label, c.c.method).order_by(c.c.position))
         return [tuple(r) for r in rows]
     return await run_db(s, go)
+
+
+# ------------------------------------- District risk in Hindi (bug E, browser check 14 Dec)
+def test_imd_item_carries_hindi_hazard_names():
+    item = parse_district(CFG, DEHRADUN, recorded(), NOW, is_mock=False)
+    assert item.extra["event_hi"] == "शीत लहर, पाला, कोहरा"
+
+
+def test_district_risk_in_hindi(settings, tmp_path):
+    """'MEDIUM: Official warning by IMD: Cold Wave, Ground Frost (Moderate)' stayed English on
+    the Hindi page: /v1/risk/districts had no lang. Without lang it stays as before."""
+    from fastapi.testclient import TestClient
+    from test_risk import seed
+
+    from cheqworld.main import create_app
+
+    s = settings.model_copy(update={"sources_use_permitted": "imd_district_warning"})
+    seed(s, tmp_path, [live(d1=("12,15", 3))("2026-12-14T10:00:00Z")])
+    with TestClient(create_app(s)) as client:
+        en = {d["district"]: d for d in client.get("/v1/risk/districts").json()["districts"]}
+        body = client.get("/v1/risk/districts?lang=hi").json()
+    hi = {d["district"]: d for d in body["districts"]}
+    assert en["Chamoli"]["summary"] == "MEDIUM: Official warning by IMD: Cold Wave, Fog (Moderate)"
+    assert hi["Chamoli"]["summary"] == "मध्यम: IMD की सरकारी चेतावनी: शीत लहर, कोहरा (मध्यम)"
+    assert hi["Dehradun"]["summary"] == ("कोई ज्ञात चेतावनी नहीं। इसका मतलब यह नहीं कि इलाका "
+                                         "सुरक्षित है।")
+    assert "सुरक्षित" in body["notice"] and all(
+        any("ऀ" <= ch <= "ॿ" for ch in w) for w in body["warnings"])

@@ -54,6 +54,38 @@ risk:
     Risk levels are rule-based summaries of the alerts CheqWorld currently holds, with the reasons
     listed. They are not a forecast and never mean an area or route is safe. Check official
     channels before travelling. In an emergency call 112.
+  # Hindi (browser check 14 Dec 2026: /v1/risk/districts?lang=hi). English = the keys above.
+  hi:
+    low_label: "कोई ज्ञात चेतावनी नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।"
+    stale_warning: "सरकारी चेतावनियों की जानकारी पुरानी है या नहीं मिल रही। जोखिम दिखाए गए से ज़्यादा हो सकता है।"
+    not_permitted: "सरकारी चेतावनियाँ ({sources}) दिखाने की अनुमति नहीं है, इसलिए गिनी नहीं गईं। जोखिम दिखाए गए से ज़्यादा हो सकता है।"
+    notice: >-
+      जोखिम स्तर CheqWorld के पास मौजूद चेतावनियों का नियमों से बना सार हैं, कारणों के साथ। ये पूर्वानुमान
+      नहीं हैं और इनका मतलब कभी यह नहीं कि कोई इलाका या रास्ता सुरक्षित है। यात्रा से पहले सरकारी सूचना देखें।
+      आपात स्थिति में 112 पर कॉल करें।
+  levels:
+    high: {en: "HIGH", hi: "अधिक"}
+    medium: {en: "MEDIUM", hi: "मध्यम"}
+  cap_severity_hi: {Extreme: "अति गंभीर", Severe: "गंभीर", Moderate: "मध्यम", Minor: "कम"}
+  texts:
+    official_warning:
+      en: "Official warning by {sender}: {event} ({severity})"
+      hi: "{sender} की सरकारी चेतावनी: {event} ({severity})"
+    incident_verified:
+      en: "Verified incident: {title}"
+      hi: "सत्यापित घटना: {title}"
+    incident_preliminary:
+      en: "Preliminary (not yet verified) incident: {title}"
+      hi: "प्रारंभिक (अभी सत्यापित नहीं) घटना: {title}"
+    satellite_fire:
+      en: "{n} satellite fire detection(s), not ground-confirmed"
+      hi: "उपग्रह से आग के {n} संकेत, ज़मीन पर पुष्टि नहीं"
+    earthquake:
+      en: "Earthquake M{mag} ({place}), reported by {by}, not verified"
+      hi: "भूकंप M{mag} ({place}), {by} द्वारा सूचना, सत्यापित नहीं"
+    unverified_report:
+      en: "Unverified report: {hazard} ({n} report(s)), being checked"
+      hi: "असत्यापित सूचना: {hazard} ({n} सूचना), जाँच जारी"
 
 # Fast UNVERIFIED alerts from community reports (approved by Omar 17 Nov 2026; design:
 # docs/superpowers/specs/2026-11-17-fast-alerts-design.md). Only used when

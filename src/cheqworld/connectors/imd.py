@@ -145,7 +145,7 @@ def parse_district(cfg: dict, district: dict, data: Any, now: datetime,
     else:   # all clear: the newest message of the chain, already over -> the old pin leaves
         text = f"IMD: no district warning for {district['name']}."
         severity, colour_name, onset, expires = None, "Green", None, min(now, issued)
-        hazards, titles = [], None
+        hazards, hazards_hi, titles = [], [], None
     name = ("MOCK: " + NAME) if is_mock else NAME
     return RawItem(
         source=SourceRef(id=SOURCE_ID, name=name, type=SourceType.OFFICIAL_AGENCY,
@@ -164,6 +164,7 @@ def parse_district(cfg: dict, district: dict, data: Any, now: datetime,
         extra={"sender": cfg["sender"], "msg_type": "Alert", "references": None,
                "chain_key": f"imd:{district['name']}", "severity": severity,
                "sender_name": "IMD", "event": ", ".join(hazards) or None, "titles": titles,
+               "event_hi": ", ".join(hazards_hi) or None,
                # categories from IMD's codes; the pipeline never guesses them (bug B)
                "source_categories": _categories(cfg, [w[4] for w in warned]),
                "affected_districts": [district["name"]], "area_scope": "districts",

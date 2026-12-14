@@ -311,6 +311,9 @@ the same lines the backend uses to decide whether a report is inside the state:
 
 ### 3.4 District risk – `GET /v1/risk/districts` and `GET /v1/risk/point?lat=&lon=`
 
+`GET /v1/risk/districts?lang=hi` (14 Dec 2026): `summary`, reason `text`, `notice` and `warnings`
+in Hindi; without `lang` they are English as before.
+
 A rule-based level for each of the 13 Uttarakhand districts, for a coloured district map or a
 "how risky is it here?" card. `/v1/risk/point` returns the district that contains the point
 (or `"district": null` outside Uttarakhand).

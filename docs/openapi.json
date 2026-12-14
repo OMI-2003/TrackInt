@@ -583,12 +583,43 @@
         ],
         "summary": "Rule-based risk level for every Uttarakhand district",
         "operationId": "risk_districts_v1_risk_districts_get",
+        "parameters": [
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(en|hi)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "en (default) or hi",
+              "title": "Lang"
+            },
+            "description": "en (default) or hi"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }

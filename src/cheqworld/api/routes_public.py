@@ -110,9 +110,11 @@ async def forecast_conditions(engine: DB, settings: SettingsDep,
 
 
 @router.get("/risk/districts", summary="Rule-based risk level for every Uttarakhand district")
-async def risk_districts(engine: DB, settings: SettingsDep, rules: Rules, registry: Registry):
+async def risk_districts(engine: DB, settings: SettingsDep, rules: Rules, registry: Registry,
+                         lang: str | None = Query(None, pattern="^(en|hi)$",
+                                                  description="en (default) or hi")):
     async with engine.connect() as conn:
-        return await district_risk(conn, settings, rules, registry)
+        return await district_risk(conn, settings, rules, registry, lang)
 
 
 @router.get("/risk/point", summary="Risk level of the district containing a point")
