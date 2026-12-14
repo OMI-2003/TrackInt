@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 
 router = APIRouter(include_in_schema=False)
 PAGES = Path(__file__).resolve().parents[1] / "web"
@@ -38,6 +38,19 @@ def _page(name: str) -> str:
 
 def page_response(name: str) -> HTMLResponse:
     return HTMLResponse(_page(name), headers=SECURITY_HEADERS)
+
+
+# Small map-pin icon for every page (browser check 14 Dec 2026: each page logged a 404).
+FAVICON = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+           '<path d="M16 2C10 2 5.5 6.6 5.5 12.4 5.5 20.3 16 30 16 30s10.5-9.7 10.5-17.6'
+           'C26.5 6.6 22 2 16 2z" fill="#0C7A4F"/><circle cx="16" cy="12.5" r="4.2" '
+           'fill="#fff"/></svg>')
+
+
+@router.get("/favicon.ico", include_in_schema=False)
+async def favicon() -> Response:
+    return Response(FAVICON, media_type="image/svg+xml",
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 
 @router.get("/moderator", response_class=HTMLResponse)

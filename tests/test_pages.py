@@ -428,3 +428,12 @@ def test_demo_hindi_covers_badges_choices_placeholders_and_district_risk(setting
     assert text.count("sevName(sev)") == 2                       # list item + alert page
     risk = text.split("async function loadRisk() {", 1)[1].split("\n}\n", 1)[0]
     assert "districtName(x.district)" in risk and "UI[lang].riskLow" in risk
+
+
+def test_favicon_is_served_not_404(settings):
+    """Browser check 14 Dec 2026: every page logged a 404 for /favicon.ico."""
+    res = page(settings, "/favicon.ico")
+    assert res.status_code == 200 and res.headers["content-type"].startswith("image/svg+xml")
+    assert res.text.startswith("<svg") and "<script" not in res.text
+    with TestClient(create_app(settings)) as client:
+        assert "/favicon.ico" not in client.get("/openapi.json").json()["paths"]
