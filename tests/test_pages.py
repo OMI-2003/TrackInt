@@ -333,3 +333,26 @@ def test_demo_map_tap_brings_the_report_form_into_view(settings):
     assert '$("sendCard").scrollIntoView({ behavior: "smooth", block: "nearest" });' in click
     # a tap that picks a journey start/end must not jump to the report form
     assert click.index("if (journeyPick)") < click.index('$("sendCard")')
+
+
+def test_demo_report_form_has_a_place_search(settings):
+    """Omar 14 Dec 2026: search where the report is (same search as Plan a journey)."""
+    text = page(settings, "/demo").text
+    card = text.split('id="sendCard"', 1)[1].split("</section>", 1)[0]
+    assert 'id="rPlace"' in card and 'id="rPlaceList"' in card
+    assert card.index('id="rPlace"') < card.index('id="gps"')
+    assert '"t-searchplace": "Search a place"' in text and '"t-searchplace": "जगह खोजें"' in text
+    assert 'placeSearch($("rPlace"), $("rPlaceList"),' in text
+    assert 'placeSearch($(which === "from" ? "jFrom" : "jTo")' in text   # journey uses the same
+
+
+def test_searched_place_never_counts_as_phone_gps(settings):
+    """A searched place is sent coarser than the phone-GPS limit for push alerts and witnesses,
+    and with its name as place_text for the moderator."""
+    import yaml
+
+    text = page(settings, "/demo").text
+    acc = int(re.search(r"const SEARCHED_PLACE_ACC_M = (\d+);", text).group(1))
+    rules = yaml.safe_load((settings.config_dir / "alert_rules.yaml").read_text(encoding="utf-8"))
+    assert acc > rules["fast_alerts"]["max_gps_accuracy_m"]
+    assert 'if (pick.name) form.append("place_text", pick.name);' in text

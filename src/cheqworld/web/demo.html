@@ -143,6 +143,9 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
           <textarea id="text" maxlength="10000" placeholder="e.g. Landslide near Joshimath, road blocked"></textarea></label>
         <label><span id="t-file">Photo, voice note or document (optional)</span>
           <input id="file" type="file" accept="image/*,audio/*,video/*,.pdf,.docx,.txt"></label>
+        <label><span id="t-searchplace">Search a place</span>
+          <input id="rPlace" autocomplete="off" placeholder="e.g. Kedarnath, Mussoorie, Har Ki Pauri"></label>
+        <ul class="sugg" id="rPlaceList"></ul>
         <div class="row">
           <button type="button" id="gps"><span id="t-gps">Use my location</span></button>
           <span class="muted" id="where">or tap the map</span>
@@ -252,7 +255,7 @@ const UI = {
         "t-coverage": "Green line = Uttarakhand. Reports from inside the line are shown on the map; within about 1 km of the border a moderator decides first; from outside they are not shown.",
         "t-behind": "Behind the scenes", "t-behind-help": "What the backend did with the report you just sent. Needs a moderator login (it shows internal details).",
         "t-risk": "District risk", all: "All topics", none: "No known alerts. This does NOT mean the area is safe.", items: " alerts",
-        open: "Close", tapped: "Report place set on the map", nopl: "Add a place: use your location or tap the map.",
+        open: "Close", tapped: "Report place set on the map", "t-searchplace": "Search a place", placeSet: "Report place set:", nopl: "Add a place: use your location or tap the map.",
         "t-journey": "Plan a journey", "t-journey-help": "Suggests a way around reported road blocks and always shows the direct road too. You decide.",
         "t-from": "From", "t-to": "To", "t-onmap1": "Tap on map", "t-onmap2": "Tap on map", "t-swap": "Swap", "t-plan": "Plan journey",
         "t-forecast": "Forecast: next 3 days", fcNone: "No forecast advisory right now. This does NOT mean the area is safe.",
@@ -268,7 +271,7 @@ const UI = {
         "t-coverage": "हरी रेखा = उत्तराखंड। रेखा के अंदर की सूचनाएँ नक्शे पर दिखती हैं; सीमा के लगभग 1 किमी पास पहले मॉडरेटर फ़ैसला करता है; बाहर की सूचनाएँ नहीं दिखतीं।",
         "t-behind": "पर्दे के पीछे", "t-behind-help": "आपकी भेजी सूचना के साथ बैकएंड ने क्या किया। इसके लिए मॉडरेटर लॉगिन चाहिए।",
         "t-risk": "ज़िले का जोखिम", all: "सभी विषय", none: "कोई ज्ञात अलर्ट नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।", items: " अलर्ट",
-        open: "बंद करें", tapped: "सूचना की जगह नक्शे पर चुनी गई", nopl: "जगह जोड़ें: अपनी जगह इस्तेमाल करें या नक्शे पर टैप करें।",
+        open: "बंद करें", tapped: "सूचना की जगह नक्शे पर चुनी गई", "t-searchplace": "जगह खोजें", placeSet: "सूचना की जगह चुनी गई:", nopl: "जगह जोड़ें: अपनी जगह इस्तेमाल करें या नक्शे पर टैप करें।",
         "t-journey": "यात्रा की योजना", "t-journey-help": "रिपोर्ट की गई सड़क रुकावटों से बचने का रास्ता सुझाता है और सीधा रास्ता भी दिखाता है। फ़ैसला आपका।",
         "t-from": "कहाँ से", "t-to": "कहाँ तक", "t-onmap1": "नक्शे पर चुनें", "t-onmap2": "नक्शे पर चुनें", "t-swap": "बदलें", "t-plan": "रास्ता खोजें",
         "t-forecast": "पूर्वानुमान: अगले 3 दिन", fcNone: "अभी कोई पूर्वानुमान सलाह नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।",
@@ -349,8 +352,9 @@ async function loadCoverage() {
   map.fitBounds([[s, w], [n, e]], { padding: [8, 8] });
   drawCoverage();
 }
-function setPlace(lat, lon, acc, msg) {
-  pick = { lat, lon, acc };
+function setPlace(lat, lon, acc, msg, name) {
+  pick = { lat, lon, acc, name: name || null };
+  if (!name) $("rPlace").value = "";
   $("where").textContent = lat.toFixed(4) + ", " + lon.toFixed(4) + (acc ? " (±" + Math.round(acc) + " m)" : "");
   if (map) {   // one blue dot = where the next report will be sent from; it moves on each tap
     if (pickMarker) pickMarker.remove();
@@ -540,6 +544,7 @@ $("reportForm").addEventListener("submit", async (ev) => {
   if (file) form.append("file", file);
   form.append("lat", String(pick.lat)); form.append("lon", String(pick.lon));
   if (pick.acc) form.append("accuracy_m", String(Math.round(pick.acc)));
+  if (pick.name) form.append("place_text", pick.name);
   if ($("timing").value) form.append("timing_hint", $("timing").value);
   $("sendBtn").disabled = true;
   try {
@@ -640,11 +645,14 @@ function setJourneyPoint(which, p) {
   $(which === "from" ? "jFrom" : "jTo").value = p.name || (JUI[lang] || JUI.en).mapPoint + " " + p.lat.toFixed(3) + ", " + p.lon.toFixed(3);
   $(which === "from" ? "jFromList" : "jToList").replaceChildren();
 }
-function wireSearch(which) {
-  const input = $(which === "from" ? "jFrom" : "jTo"), list = $(which === "from" ? "jFromList" : "jToList");
+// One place search for the journey boxes and the report form (Omar 14 Dec 2026).
+function placeName(r) {
+  return ((lang === "hi" && r.name_hi) || r.name) + (r.district ? ", " + r.district : "");
+}
+function placeSearch(input, list, onPick, onType) {
   let timer = null, asked = 0;
   input.addEventListener("input", () => {
-    journeyPoints[which] = null;
+    if (onType) onType();
     clearTimeout(timer);
     const q = input.value.trim();
     if (q.length < 2) { list.replaceChildren(); return; }
@@ -654,13 +662,26 @@ function wireSearch(which) {
       try { res = await getJSON("/v1/places/search?limit=6&q=" + encodeURIComponent(q)); } catch (e) { return; }
       if (mine !== asked) return;                     // a newer search already started
       if (!res.results.length) { list.replaceChildren(el("li", { class: "muted" }, (JUI[lang] || JUI.en).none)); return; }
-      list.replaceChildren(...res.results.map((r) => el("li", null, el("button", { type: "button", onclick: () =>
-        setJourneyPoint(which, { place_id: r.id, lat: r.point.lat, lon: r.point.lon,
-                                 name: ((lang === "hi" && r.name_hi) || r.name) + (r.district ? ", " + r.district : "") }) },
+      list.replaceChildren(...res.results.map((r) => el("li", null, el("button", { type: "button", onclick: () => onPick(r) },
         ((lang === "hi" && r.name_hi) || r.name), el("span", { class: "muted" }, " · " + r.kind + (r.district ? " · " + r.district : ""))))));
     }, 300);
   });
 }
+function wireSearch(which) {
+  placeSearch($(which === "from" ? "jFrom" : "jTo"), $(which === "from" ? "jFromList" : "jToList"),
+    (r) => setJourneyPoint(which, { place_id: r.id, lat: r.point.lat, lon: r.point.lon, name: placeName(r) }),
+    () => { journeyPoints[which] = null; });
+}
+// A searched place is about a town or landmark, not a phone fix: sent coarser than the 1000 m
+// phone-GPS limit, so it never counts as GPS for push alerts or as a second witness.
+const SEARCHED_PLACE_ACC_M = 1500;
+placeSearch($("rPlace"), $("rPlaceList"), (r) => {
+  const name = placeName(r);
+  setPlace(r.point.lat, r.point.lon, SEARCHED_PLACE_ACC_M, UI[lang].placeSet + " " + name, name);
+  $("rPlace").value = name;
+  $("rPlaceList").replaceChildren();
+  if (map) map.setView([r.point.lat, r.point.lon], Math.max(map.getZoom(), 12));
+});
 function journeyBody(p) {
   return p.place_id ? { place_id: p.place_id } : { lat: p.lat, lon: p.lon };
 }

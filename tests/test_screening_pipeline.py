@@ -80,6 +80,16 @@ def test_short_rain_report_shows_as_unverified(ug):
     assert len(alerts(ug)) == 1
 
 
+def test_report_from_a_searched_place_shows_but_is_never_pushed(ug):
+    """Omar 14 Dec 2026: the /demo place search sends the place with accuracy 1500 m and its
+    name. It shows as UNVERIFIED like any report, but never counts as phone GPS (no push)."""
+    report(ug, "Flash flood in the river near the ghat", acc=1500,
+           extra={"place_text": "Har Ki Pauri, Haridwar"})
+    shown = alerts(ug)
+    assert len(shown) == 1 and shown[0]["pushed"] is False
+    assert kinds(ug) == []
+
+
 def test_no_hazard_found(ug):
     rid = report(ug, "Something strange happened near the market today evening")
     assert reasons(ug, rid).count("held_no_hazard") == 1 and alerts(ug) == []

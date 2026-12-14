@@ -590,7 +590,9 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
   still held. Category evaluation: recall 0.625 -> 0.641, precision unchanged; filter evaluation
   unchanged.
 - **Place search for reports** (`/demo`): "Search a place" in "Send a report" uses
-  `GET /v1/places/search`; a picked place is sent with accuracy 1000 m (never looks like phone GPS).
+  `GET /v1/places/search`; a picked place moves the map and is sent with its name (`place_text`)
+  and accuracy 1500 m: coarser than the 1000 m phone-GPS limit, so it shows as UNVERIFIED like any
+  report but never counts as GPS for push alerts or as a second witness.
 
 ## Open items (need a decision or approval)
 
