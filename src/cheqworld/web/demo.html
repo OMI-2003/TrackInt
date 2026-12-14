@@ -271,7 +271,13 @@ const UI = {
         fcOff: "Forecast not shown (source not switched on or data too old).", fcFrom: "From: ", fcStale: "too old", watch: "Watch", warning: "Warning",
         "t-feeds": "Live data feeds", "t-feeds-help": "Outside sources checked by the backend on their own schedule. Only items inside Uttarakhand from the last 24 hours reach the map, so a quiet map can still mean every feed is working.",
         fLive: "live", fLate: "late", fDown: "not working", fWait: "waiting for first data", fOff: "off",
-        fChecked: "data from", fNever: "no data yet", fOnMap: "on the map", fForecast: "see Forecast", fUpdated: "updated", ago: "ago", minS: "min", hS: "h" },
+        fChecked: "data from", fNever: "no data yet", fOnMap: "on the map", fForecast: "see Forecast", fUpdated: "updated", ago: "ago", minS: "min", hS: "h",
+        // browser check 14 Dec 2026: badges, choices, hints and District risk in both languages
+        sev: { critical: "Critical", high: "High", moderate: "Moderate", low: "Low" },
+        timingChoices: ["Happening now", "Expected", "Over", "Not sure"],
+        riskLow: "No known alerts. This does NOT mean the area is safe.",
+        "ph-text": "e.g. Landslide near Joshimath, road blocked", "ph-rPlace": "e.g. Kedarnath, Mussoorie, Har Ki Pauri",
+        "ph-jFrom": "e.g. Dehradun", "ph-jTo": "e.g. Joshimath" },
   hi: { "t-title": "ट्रैवेक्स · उत्तराखंड सुरक्षा नक्शा", "t-sub": "CheqWorld बैकएंड का डेमो (असली ऐप नहीं)। जानकारी हर 5 सेकंड में अपडेट होती है।",
         "t-mod": "मॉडरेटर पेज", "t-topic": "विषय", "t-alerts": "अलर्ट", "t-send": "सूचना भेजें", "t-what": "क्या हो रहा है?",
         "t-file": "फोटो, वॉयस नोट या दस्तावेज़ (वैकल्पिक)", "t-gps": "मेरी जगह इस्तेमाल करें", "t-when": "कब?", "t-sendbtn": "सूचना भेजें",
@@ -287,13 +293,28 @@ const UI = {
         fcOff: "पूर्वानुमान नहीं दिखाया गया (स्रोत चालू नहीं या जानकारी पुरानी)।", fcFrom: "स्रोत: ", fcStale: "पुराना", watch: "सावधान", warning: "चेतावनी",
         "t-feeds": "लाइव डेटा स्रोत", "t-feeds-help": "बाहरी स्रोत, जिन्हें बैकएंड अपने समय पर जाँचता है। नक्शे पर सिर्फ़ उत्तराखंड के अंदर के पिछले 24 घंटे के आइटम आते हैं, इसलिए खाली नक्शे का मतलब यह भी हो सकता है कि हर स्रोत ठीक चल रहा है।",
         fLive: "लाइव", fLate: "देर से", fDown: "काम नहीं कर रहा", fWait: "पहले डेटा का इंतज़ार", fOff: "बंद",
-        fChecked: "डेटा", fNever: "अभी कोई डेटा नहीं", fOnMap: "नक्शे पर", fForecast: "पूर्वानुमान देखें", fUpdated: "अपडेट", ago: "पहले", minS: "मि", hS: "घं" },
+        fChecked: "डेटा", fNever: "अभी कोई डेटा नहीं", fOnMap: "नक्शे पर", fForecast: "पूर्वानुमान देखें", fUpdated: "अपडेट", ago: "पहले", minS: "मि", hS: "घं",
+        sev: { critical: "अति गंभीर", high: "गंभीर", moderate: "मध्यम", low: "कम" },
+        timingChoices: ["अभी हो रहा है", "होने वाला है", "खत्म हो गया", "पक्का नहीं"],
+        riskLow: "कोई ज्ञात चेतावनी नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।",
+        "ph-text": "जैसे: जोशीमठ के पास भूस्खलन, सड़क बंद", "ph-rPlace": "जैसे: केदारनाथ, मसूरी, हर की पौड़ी",
+        "ph-jFrom": "जैसे: देहरादून", "ph-jTo": "जैसे: जोशीमठ" },
 };
 const TOPICS = [["", "all"], ["weather", "Weather", "मौसम"], ["land", "Landslide & earthquake", "भूस्खलन और भूकंप"], ["fire", "Fire", "आग"],
                 ["traffic", "Traffic", "यातायात"], ["infrastructure", "Infrastructure", "बिजली, पुल और नेटवर्क"],
                 ["health", "Health & rescue", "स्वास्थ्य और बचाव"], ["security", "Security & unrest", "सुरक्षा और अशांति"], ["other", "Other", "अन्य"]];
+function sevName(s) { return (UI[lang].sev || {})[s] || s; }
+function districtName(name) {
+  const d = coverage && coverage.districts ? coverage.districts.find((x) => x.name === name) : null;
+  return (lang === "hi" && d && d.name_hi) || name;
+}
+function applyChoices(l) {   // input hints and the "When?" choices in the page language
+  for (const id of ["text", "rPlace", "jFrom", "jTo"]) if (UI[l]["ph-" + id]) $(id).placeholder = UI[l]["ph-" + id];
+  [...$("timing").options].forEach((o, i) => { if (UI[l].timingChoices[i]) o.textContent = UI[l].timingChoices[i]; });
+}
 function setLang(l) {
   lang = l;
+  applyChoices(l);
   document.documentElement.lang = l;
   $("lang-en").setAttribute("aria-pressed", String(l === "en"));
   $("lang-hi").setAttribute("aria-pressed", String(l === "hi"));
@@ -404,7 +425,7 @@ async function loadAlerts() {
     const sev = (a.severity && a.severity.level) || "low";
     return el("div", { class: "item", role: "button", tabindex: "0", onclick: () => openAlert(a.id),
                        onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openAlert(a.id); } } },
-      el("div", { class: "row between" }, el("span", { class: "sev " + sev }, sev), a.is_mock ? el("span", { class: "chip" }, "MOCK") : null),
+      el("div", { class: "row between" }, el("span", { class: "sev " + sev }, sevName(sev)), a.is_mock ? el("span", { class: "chip" }, "MOCK") : null),
       el("div", { class: labelClass(a) }, a.label),
       el("strong", null, a.title),
       a.text ? el("div", { class: "muted" }, a.text) : null,
@@ -438,7 +459,7 @@ async function openAlert(id) {
   catch (e) { closeAlert(); return; }
   const sev = (a.severity && a.severity.level) || "low";
   $("alertPage").replaceChildren(
-    el("div", { class: "row between" }, el("span", { class: "sev " + sev }, sev),
+    el("div", { class: "row between" }, el("span", { class: "sev " + sev }, sevName(sev)),
       el("button", { onclick: () => closeAlert() }, UI[lang].open)),
     el("div", { class: labelClass(a) }, a.label),
     el("h2", null, a.title),
@@ -457,7 +478,8 @@ async function loadRisk() {
   const order = { high: 0, medium: 1, low: 2 };
   d.districts.sort((x, y) => order[x.level] - order[y.level]);
   $("risk").replaceChildren(...d.districts.map((x) => el("div", { class: "row between" },
-    el("span", null, x.district), el("span", { class: "chip" }, x.summary))));
+    el("span", null, districtName(x.district)),
+    el("span", { class: "chip" }, x.level === "low" ? UI[lang].riskLow : x.summary))));
 }
 
 // Live data feeds (13 Dec 2026, Omar: "on demo there is no live feed"): every source shown on the

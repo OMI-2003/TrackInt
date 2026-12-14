@@ -411,3 +411,19 @@ def test_demo_alert_details_open_where_the_list_is(settings):
     assert "closeAlert()" in open_fn
     close_fn = re.search(r"function closeAlert\(\) \{[^}]*\}", text).group(0)
     assert '$("alertsCard").hidden = false;' in close_fn and '$("alertPage").hidden = true;' in close_fn
+
+
+def test_demo_hindi_covers_badges_choices_placeholders_and_district_risk(settings):
+    """Browser check 14 Dec 2026: in Hindi the level badges (MODERATE), the 'When?' choices,
+    the input hints and the District risk card stayed English."""
+    text = page(settings, "/demo").text
+    hi = text.split("\n  hi: {", 1)[1]
+    assert 'sev: { critical: "अति गंभीर", high: "गंभीर", moderate: "मध्यम", low: "कम" }' in hi
+    assert 'timingChoices: ["अभी हो रहा है", "होने वाला है", "खत्म हो गया", "पक्का नहीं"]' in hi
+    assert 'riskLow: "कोई ज्ञात चेतावनी नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।"' in hi
+    assert '"ph-text": "जैसे: जोशीमठ के पास भूस्खलन, सड़क बंद"' in hi
+    set_lang = text.split("function setLang(l) {", 1)[1].split("\n}\n", 1)[0]
+    assert "applyChoices(l);" in set_lang
+    assert text.count("sevName(sev)") == 2                       # list item + alert page
+    risk = text.split("async function loadRisk() {", 1)[1].split("\n}\n", 1)[0]
+    assert "districtName(x.district)" in risk and "UI[lang].riskLow" in risk
