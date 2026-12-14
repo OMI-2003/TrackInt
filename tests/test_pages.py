@@ -380,3 +380,17 @@ def test_forecast_markers_are_real_diamonds(settings):
     before = re.search(r"^\.fc::before \{[^}]*\}", text, re.M).group(0)
     assert "transform: rotate(45deg)" in before and 'content: ""' in before
     assert ".fc.fc-warning::before" in text
+
+
+def test_demo_district_lights_up_under_the_mouse(settings):
+    """Omar 14 Dec 2026: hovering over a district highlights it (solid thicker outline + light
+    fill) and it goes back when the mouse leaves; its name stays in the tooltip."""
+    text = page(settings, "/demo").text
+    draw = text.split("function drawCoverage() {", 1)[1].split("\n}\n", 1)[0]
+    assert "const DISTRICT_STYLE = " in text and "const DISTRICT_HOVER = " in text
+    hover = re.search(r"const DISTRICT_HOVER = (\{[^}]*\});", text).group(1)
+    assert "fillOpacity: .18" in hover and "weight: 3" in hover and "dashArray: null" in hover
+    assert "style: DISTRICT_STYLE" in draw
+    assert 'mouseover: (e) => e.target.setStyle(DISTRICT_HOVER)' in draw
+    assert 'mouseout: (e) => e.target.setStyle(DISTRICT_STYLE)' in draw
+    assert ".bindTooltip(" in draw                              # the name is still shown

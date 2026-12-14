@@ -337,6 +337,9 @@ function maskRings(geometry) {
     : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
   return polys.map((p) => p[0].map(([lon, lat]) => [lat, lon]));
 }
+// Omar 14 Dec 2026: the district under the mouse lights up (solid thicker line, light fill).
+const DISTRICT_STYLE = { color: "#0C7A4F", weight: 1, opacity: .7, dashArray: "3 5", fillColor: "#0C7A4F", fillOpacity: 0 };
+const DISTRICT_HOVER = { color: "#0C7A4F", weight: 3, opacity: 1, dashArray: null, fillColor: "#0C7A4F", fillOpacity: .18 };
 function drawCoverage() {
   if (!map || !coverage || !coverage.state) return;
   if (coverageLayer) coverageLayer.remove();
@@ -345,7 +348,8 @@ function drawCoverage() {
   L.polygon([world, ...maskRings(coverage.state.geometry)],
     { pane: "coverage", stroke: false, fillColor: "#1B2430", fillOpacity: .28, interactive: false }).addTo(coverageLayer);
   for (const d of coverage.districts) {
-    L.geoJSON(d.geometry, { pane: "coverage", style: { color: "#0C7A4F", weight: 1, opacity: .7, dashArray: "3 5", fillOpacity: 0 } })
+    L.geoJSON(d.geometry, { pane: "coverage", style: DISTRICT_STYLE })
+      .on({ mouseover: (e) => e.target.setStyle(DISTRICT_HOVER), mouseout: (e) => e.target.setStyle(DISTRICT_STYLE) })
       .bindTooltip(el("span", null, (lang === "hi" && d.name_hi) || d.name), { sticky: true }).addTo(coverageLayer);
   }
   L.geoJSON(coverage.state.geometry,
