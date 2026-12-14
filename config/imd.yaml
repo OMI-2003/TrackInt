@@ -7,25 +7,26 @@ layer: "imd:Warnings_StateDistrict_Merged"
 read_wait_s: 60          # IMD can be slow; still under the 120 s poll limit
 pause_s: 0.3             # 13 small requests per poll to a government server: be gentle
 sender: imd-district-warnings
-# Warning code -> name (EN + HI). 1 = no warning.
+# Warning code -> name (EN + HI) and our taxonomy category (14 Dec 2026, Omar: categories come
+# from IMD's code, never guessed from the text or by the AI model). 1 = no warning.
 codes:
-  1: {en: "No Warning", hi: "कोई चेतावनी नहीं"}
-  2: {en: "Heavy Rain", hi: "भारी बारिश"}
-  3: {en: "Heavy Snow", hi: "भारी हिमपात"}
-  4: {en: "Thunderstorm & Lightning, Squall etc", hi: "आंधी-तूफ़ान और बिजली"}
-  5: {en: "Hailstorm", hi: "ओलावृष्टि"}
-  6: {en: "Dust Storm", hi: "धूल भरी आंधी"}
-  7: {en: "Dust Raising Winds", hi: "धूल उड़ाने वाली हवाएँ"}
-  8: {en: "Strong Surface Winds", hi: "तेज़ हवाएँ"}
-  9: {en: "Heat Wave", hi: "लू"}
-  10: {en: "Hot Day", hi: "गर्म दिन"}
-  11: {en: "Warm Night", hi: "गर्म रात"}
-  12: {en: "Cold Wave", hi: "शीत लहर"}
-  13: {en: "Cold Day", hi: "ठंडा दिन"}
-  14: {en: "Ground Frost", hi: "पाला"}
-  15: {en: "Fog", hi: "कोहरा"}
-  16: {en: "Very Heavy Rain", hi: "बहुत भारी बारिश"}
-  17: {en: "Extremely Heavy Rain", hi: "अत्यंत भारी बारिश"}
+  1: {en: "No Warning", hi: "कोई चेतावनी नहीं", category: null}
+  2: {en: "Heavy Rain", hi: "भारी बारिश", category: heavy_rain}
+  3: {en: "Heavy Snow", hi: "भारी हिमपात", category: heavy_snow}
+  4: {en: "Thunderstorm & Lightning, Squall etc", hi: "आंधी-तूफ़ान और बिजली", category: thunderstorm_lightning}
+  5: {en: "Hailstorm", hi: "ओलावृष्टि", category: hailstorm}
+  6: {en: "Dust Storm", hi: "धूल भरी आंधी", category: strong_wind}
+  7: {en: "Dust Raising Winds", hi: "धूल उड़ाने वाली हवाएँ", category: strong_wind}
+  8: {en: "Strong Surface Winds", hi: "तेज़ हवाएँ", category: strong_wind}
+  9: {en: "Heat Wave", hi: "लू", category: heat_wave}
+  10: {en: "Hot Day", hi: "गर्म दिन", category: heat_wave}
+  11: {en: "Warm Night", hi: "गर्म रात", category: heat_wave}
+  12: {en: "Cold Wave", hi: "शीत लहर", category: cold_wave}
+  13: {en: "Cold Day", hi: "ठंडा दिन", category: cold_wave}
+  14: {en: "Ground Frost", hi: "पाला", category: frost}
+  15: {en: "Fog", hi: "कोहरा", category: fog}
+  16: {en: "Very Heavy Rain", hi: "बहुत भारी बारिश", category: heavy_rain}
+  17: {en: "Extremely Heavy Rain", hi: "अत्यंत भारी बारिश", category: heavy_rain}
 # DayN_Color -> name and the CAP severity SACHET uses (alert_rules severity.cap). 4 = green, no warning.
 colours:
   1: {name: Red, name_hi: लाल, cap_severity: Extreme}

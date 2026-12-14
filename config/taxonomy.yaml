@@ -4,11 +4,13 @@
 # and -ed/-d/-ing included ("tremor" also matches "tremors", "attack" "attacked"); Hindi
 # (Devanagari) keywords match as substrings. Hinglish verb forms are listed one by one (gira, giri,
 # gire): a general ending rule would make "aag" (fire) match "aage" (ahead).
-version: "2026.12-r6"   # r3 (16 Nov 2026): Hinglish keywords, plural matching; r4 (19 Nov 2026): topics + fog;
+version: "2026.12-r7"   # r3 (16 Nov 2026): Hinglish keywords, plural matching; r4 (19 Nov 2026): topics + fog;
 # r5 (20 Nov 2026): everyday Hinglish/Hindi forms (gira/giri/gire, tuta, bah gaya...), cracks and
 # land sinking, river rising, dam break (own category), house collapse, tree fall, snow, wildlife attack (new);
 # English keywords also match -ed/-d/-ing endings (attacked, flooded, rescued).
 # r6 (14 Dec 2026, Omar): everyday rain words in reports (barish, baarish, barsaat, बारिश, बरसात).
+# r7 (14 Dec 2026, Omar): 6 weather categories for IMD's warning codes (cold wave, frost, heat
+# wave, hailstorm, strong wind, heavy snow). IMD items take them from the code, never guessed.
 fallback_category: other
 # Public topic groups (Part A, approved by Omar 19 Nov 2026): 8 groups made for Uttarakhand's
 # hazards. Every category below names its topic; the fallback category is "other".
@@ -91,6 +93,58 @@ categories:
       en: [fog, dense fog, foggy, low visibility, poor visibility]
       hi: [कोहरा, घना कोहरा, धुंध, दृश्यता कम]
       hinglish: [kohra, kohraa, dhund, ghana kohra]
+  # r7 (14 Dec 2026, Omar): IMD district-warning hazards. Narrow words only (no bare "लू",
+  # "पाला", "ओले" - they appear inside other words / mean other things), and no word another
+  # category already owns, so community reports are labelled exactly as before (eval-categories
+  # unchanged). IMD items get these categories from IMD's codes (config/imd.yaml).
+  - id: cold_wave
+    topic: weather
+    group: weather
+    high_impact: false
+    keywords:
+      en: [cold wave, cold day, severe cold]
+      hi: [शीत लहर, शीतलहर, कड़ाके की ठंड, ठंडा दिन]
+      hinglish: [sheet lehar, sheetlehar, kadake ki thand]
+  - id: frost
+    topic: weather
+    group: weather
+    high_impact: false
+    keywords:
+      en: [ground frost, frost]
+      hi: [पाला पड़, पाला गिर, तुषार]
+      hinglish: [pala pad, pala padne, pala gir]
+  - id: heat_wave
+    topic: weather
+    group: weather
+    high_impact: false
+    keywords:
+      en: [heat wave, heatwave, hot day, warm night, heat stroke]
+      hi: [लू चल, लू का, भीषण गर्मी, हीट वेव]
+      hinglish: [loo chal, bheeshan garmi, garmi ki lehar]
+  - id: hailstorm
+    topic: weather
+    group: weather
+    high_impact: false
+    keywords:
+      en: [hail, hailstones]     # "hailstorm", "ओलावृष्टि" stay with thunderstorm_lightning
+      hi: [ओले पड़, ओले गिर]
+      hinglish: [ole pade, ole gire]
+  - id: strong_wind
+    topic: weather
+    group: weather
+    high_impact: false
+    keywords:
+      en: [strong wind, strong winds, dust storm, high winds, gale]
+      hi: [तेज़ हवा, तेज हवा, धूल भरी आंधी]
+      hinglish: [tez hawa, tej hawa]
+  - id: heavy_snow
+    topic: weather
+    group: weather
+    high_impact: false
+    keywords:
+      en: [heavy snow]           # "heavy snowfall", "हिमपात", "barf" stay with snow_avalanche
+      hi: []
+      hinglish: []
   - id: landslide
     topic: land
     group: geological

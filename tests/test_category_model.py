@@ -48,9 +48,17 @@ def test_model_never_duplicates_or_removes_keyword_labels():
 
 
 def test_every_category_has_a_question():
+    """Except the categories listed as not_asked (IMD hazards, 14 Dec 2026: questions for them
+    made the model worse; they come from IMD's codes and keywords)."""
+    import yaml
+
     _, descriptions = zero_shot.load_hypotheses(PROJECT_ROOT / "config")
+    data = yaml.safe_load((PROJECT_ROOT / "config" / "zero_shot.yaml").read_text("utf-8"))
+    not_asked = set(data["not_asked"])
+    assert not_asked == {"cold_wave", "frost", "heat_wave", "hailstorm", "strong_wind",
+                         "heavy_snow"}
     ids = {c.id for c in TAXONOMY.categories} - {TAXONOMY.fallback}
-    assert set(descriptions) == ids
+    assert set(descriptions) == ids - not_asked and not set(descriptions) & not_asked
 
 
 class FakeModel:

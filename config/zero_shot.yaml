@@ -5,6 +5,10 @@
 # `cheqworld eval-categories` before use.
 version: 3   # 2 (19 Nov 2026): fog question (Part A); 3 (20 Nov 2026): wildlife attack, dam break
 template: "The report describes {}."
+# Categories the model is NOT asked about (14 Dec 2026, taxonomy r7): IMD's warning hazards.
+# Measured that day with eval-categories: questions for them dropped model precision at 0.9 from
+# 0.862 to 0.735 (and more at lower thresholds). They come from IMD's codes and from keywords.
+not_asked: [cold_wave, frost, heat_wave, hailstorm, strong_wind, heavy_snow]
 descriptions:
   heavy_rain: heavy rain
   thunderstorm_lightning: a thunderstorm, lightning or hail

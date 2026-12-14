@@ -239,3 +239,85 @@ def test_map_pin_uses_the_short_title_in_each_language(imd):
         hi = client.get("/v1/alerts?lang=hi").json()["alerts"][0]
     assert en["title"] == "IMD Orange warning: Fog - Chamoli"
     assert hi["title"] == "IMD नारंगी चेतावनी: कोहरा - चमोली"
+
+
+# ------------------------------------------- categories from IMD's codes (bug B, 14 Dec 2026)
+NEW_WEATHER = ("cold_wave", "frost", "heat_wave", "hailstorm", "strong_wind", "heavy_snow")
+
+
+def test_categories_come_from_imd_codes():
+    """Bug B: 6 'Cold Wave, Ground Frost' warnings were 'other' and Rudraprayag's was
+    'road_blockage' (AI model 0.92). IMD's own codes now decide (Omar 14 Dec: add 6 categories)."""
+    item = parse_district(CFG, DEHRADUN, recorded(), NOW, is_mock=False)   # codes 12,14,15
+    assert item.extra["source_categories"] == ["cold_wave", "frost", "fog"]
+    rain = parse_district(CFG, DEHRADUN, answer(d1=("2,4", 3), d2=("16,5", 3)), NOW,
+                          is_mock=False)
+    assert rain.extra["source_categories"] == ["heavy_rain", "thunderstorm_lightning",
+                                               "hailstorm"]
+    odd = parse_district(CFG, DEHRADUN, answer(d1=("18", 3)), NOW, is_mock=False)
+    assert odd.extra["source_categories"] == []
+
+
+def test_every_imd_code_maps_to_a_weather_category():
+    from cheqworld.config_files import load_taxonomy
+
+    taxonomy = load_taxonomy(Settings(_env_file=None).config_dir)
+    topics = {c.id: taxonomy.topic_of(c.id) for c in taxonomy.categories}
+    for code, entry in CFG["codes"].items():
+        if code == 1:
+            continue
+        assert topics.get(entry["category"]) == "weather", (code, entry)
+    assert all(topics.get(c) == "weather" for c in NEW_WEATHER)
+
+
+def test_new_weather_categories_have_names_and_a_severity():
+    from cheqworld.config_files import load_alert_rules
+
+    rules = load_alert_rules(Settings(_env_file=None).config_dir)
+    for c in NEW_WEATHER:
+        assert set(rules.fast_alerts["hazard_names"][c]) == {"en", "hi"}, c
+        assert c in rules.severity["defaults"]["moderate"], c
+
+
+class _LoudModel:
+    """Would call every IMD warning a road blockage (as mDeBERTa did for Rudraprayag)."""
+    calls = 0
+
+    def scores(self, text):
+        _LoudModel.calls += 1
+        return {"road_blockage": 0.92}
+
+
+def test_ai_model_is_never_used_for_imd_items(imd, monkeypatch):
+    monkeypatch.setattr("cheqworld.ingestion.pipeline.get_category_model", lambda _s: _LoudModel())
+    _LoudModel.calls = 0
+    ingest_items(imd, [live(d1=("12,14", 3))("2026-12-14T10:00:00Z")])
+    rows = asyncio.run(_categories(imd))
+    assert rows == [("cold_wave", "source_code"), ("frost", "source_code")]
+    assert _LoudModel.calls == 0
+
+
+def test_topic_weather_lists_the_imd_warning(imd):
+    from fastapi.testclient import TestClient
+
+    from cheqworld.main import create_app
+
+    ingest_items(imd, [live(d1=("12,14", 3))("2026-12-14T10:00:00Z")])
+    with TestClient(create_app(imd)) as client:
+        weather = client.get("/v1/alerts?topic=weather").json()["alerts"]
+    assert [a["source_kind"] for a in weather] == ["official_warning"]
+    assert weather[0]["categories"][:2] == ["cold_wave", "frost"]
+
+
+async def _categories(s):
+    from apiutil import run_db
+    from sqlalchemy import select
+
+    from cheqworld.db import tables as t
+
+    c = t.event_categories
+
+    async def go(conn):
+        rows = await conn.execute(select(c.c.label, c.c.method).order_by(c.c.position))
+        return [tuple(r) for r in rows]
+    return await run_db(s, go)

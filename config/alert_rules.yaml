@@ -88,6 +88,13 @@ fast_alerts:
     heavy_rain: {en: "Heavy rain", hi: "भारी बारिश"}
     thunderstorm_lightning: {en: "Thunderstorm", hi: "आंधी-तूफ़ान"}
     fog: {en: "Dense fog", hi: "घना कोहरा"}
+    # IMD warning hazards (14 Dec 2026, taxonomy r7)
+    cold_wave: {en: "Cold wave", hi: "शीत लहर"}
+    frost: {en: "Ground frost", hi: "पाला"}
+    heat_wave: {en: "Heat wave", hi: "लू"}
+    hailstorm: {en: "Hailstorm", hi: "ओलावृष्टि"}
+    strong_wind: {en: "Strong wind", hi: "तेज़ हवा"}
+    heavy_snow: {en: "Heavy snow", hi: "भारी हिमपात"}
     road_blockage: {en: "Road blocked", hi: "रास्ता बंद"}
     infrastructure_outage: {en: "Power, water or network failure", hi: "बिजली, पानी या नेटवर्क बंद"}
     crime: {en: "Crime", hi: "अपराध"}
@@ -136,7 +143,7 @@ severity:
     high: [landslide, flood, cloudburst, snow_avalanche, earthquake, fire, accident,
            medical_emergency, wildlife_attack, dam_break]
     moderate: [heavy_rain, thunderstorm_lightning, road_blockage, infrastructure_outage, crime,
-               protest, fog]
+               protest, fog, cold_wave, frost, heat_wave, hailstorm, strong_wind, heavy_snow]
     low: [other]
   escalate_with: [medical_emergency]   # also present -> one level higher (max critical)
   casualty_words:                       # found in the text -> one level higher (max critical)
@@ -305,6 +312,10 @@ moderator_hints:
     earthquake: [landslide, road_blockage]
     fog: [accident, road_blockage]
     protest: [road_blockage]
+    heavy_snow: [snow_avalanche, road_blockage]       # 14 Dec 2026 (taxonomy r7)
+    strong_wind: [infrastructure_outage, road_blockage]
+    hailstorm: [infrastructure_outage]
+    frost: [accident]
   sender_history_days: 30
   max_cards: 100            # community reports that get hints per request (bounded work)
   rules:

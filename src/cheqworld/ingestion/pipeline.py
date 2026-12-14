@@ -32,7 +32,14 @@ from cheqworld.ingestion.quality import assess
 from cheqworld.ingestion.same_event import LINKABLE_SOURCES, find_possible_same_events
 from cheqworld.ingestion.timing import classify_timing
 from cheqworld.schemas.common import Signal
-from cheqworld.schemas.records import Event, EventText, ProcessingInfo, RawItem, ReviewTask
+from cheqworld.schemas.records import (
+    CategorySuggestion,
+    Event,
+    EventText,
+    ProcessingInfo,
+    RawItem,
+    ReviewTask,
+)
 from cheqworld.screening.rules import FILTER_ERROR
 from cheqworld.screening.service import screen as screen_report
 
@@ -60,6 +67,21 @@ def check_required_fields(raw: RawItem) -> list[str]:
         problems.append("Event time had no timezone; Asia/Kolkata was assumed.")
     return problems
 
+
+
+def source_categories(raw, taxonomy) -> list[CategorySuggestion] | None:
+    """Categories a source states itself (IMD warning codes, bug B 14 Dec 2026): used as they
+    are, never guessed from the text and never by the AI model. None = the source gives none."""
+    stated = (raw.extra or {}).get("source_categories")
+    if stated is None:
+        return None
+    groups = {c.id: c.group for c in taxonomy.categories}
+    known = [c for c in stated if c in groups]
+    if not known:
+        return [CategorySuggestion(label=taxonomy.fallback, group=None, score=0.0,
+                                   method="source_code")]
+    return [CategorySuggestion(label=c, group=groups[c], score=1.0, method="source_code",
+                               matched_terms=[]) for c in known]
 
 async def ingest(ctx: PipelineContext, raw: RawItem) -> Event:
     """Store the original (step 1) and process it, in ONE transaction: either both the raw item
@@ -89,14 +111,15 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         live_window_hours=s.live_window_hours,
         post_after_hours=s.post_after_hours,
     )
-    categories = suggest_categories(analysis_text, ctx.taxonomy)
+    coded = source_categories(raw, ctx.taxonomy)
+    categories = coded if coded is not None else suggest_categories(analysis_text, ctx.taxonomy)
     # Advisory model suggestion (step 8B): shown with the categories, but the rules below
     # (review, priority, high impact) only ever use the keyword categories.
     rule_categories = categories
     model_versions: dict[str, str] = {}
     model_scores: dict[str, float] = {}
     model_top: list[dict] = []
-    if (model := get_category_model(s)) is not None and analysis_text.strip():
+    if coded is None and (model := get_category_model(s)) is not None and analysis_text.strip():
         scores = await asyncio.to_thread(model.scores, analysis_text)
         # The model's own opinion before anyone decides (Omar 1 Dec 2026): its 3 best labels of
         # ALL labels, no threshold, keywords ignored - so its accuracy can be checked later.

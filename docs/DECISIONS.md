@@ -607,6 +607,20 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
 - **Open**: IMD's terms for this endpoint are not confirmed (accepted on the demo Mac only, by
   `SOURCES_TERMS_ACCEPTED`); before going online ask IMD or use the whitelisted official API.
 
+## IMD categories from IMD's codes; 6 weather categories (Omar 14 Dec 2026, taxonomy r7)
+- **Problem** (browser check): IMD warnings were categorised by guessing from their text: six
+  "Cold Wave, Ground Frost" warnings were `other` (topic Other), Rudraprayag's was `road_blockage`
+  (AI model 0.92).
+- **Decision** (Omar: "Yes, add all 6"): new categories `cold_wave` (codes 12, 13), `frost` (14),
+  `heat_wave` (9, 10, 11), `hailstorm` (5), `strong_wind` (6, 7, 8), `heavy_snow` (3), all topic
+  Weather, level moderate, EN + HI names; reused `heavy_rain` (2, 16, 17),
+  `thunderstorm_lightning` (4), `fog` (15). Map in `config/imd.yaml`. IMD items take their
+  categories from the codes (method `source_code`); the AI model is never asked for them.
+- **Measured**: AI questions for the 6 made the model worse (precision at 0.9: 0.862 -> 0.735), so
+  they are `not_asked` in `config/zero_shot.yaml`. Their keywords avoid words other categories
+  own ("heavy snowfall", "hailstorm"), so community reports are labelled as before
+  (eval-categories: no change in any of 111 numbers).
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

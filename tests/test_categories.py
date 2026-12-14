@@ -55,7 +55,8 @@ def test_check_rejects_empty_unknown_and_too_many(taxonomy):
 def test_category_list_has_every_category_with_both_names(rules, taxonomy):
     body = category_list(rules, taxonomy)
     ids = [c["id"] for c in body["categories"]]
-    assert len(ids) == 18 and "other" in ids and ids[-1] == "other"
+    # 18 -> 24: six IMD weather categories (Omar 14 Dec 2026, taxonomy r7)
+    assert len(ids) == 24 and "other" in ids and ids[-1] == "other"
     topic_ids = {t["id"] for t in body["topics"]}
     assert len(topic_ids) == 8
     for c in body["categories"]:

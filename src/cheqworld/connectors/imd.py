@@ -83,6 +83,17 @@ def _codes(cfg: dict, text: Any, lang: str = "en") -> list[str]:
     return names
 
 
+def _categories(cfg: dict, texts: list[Any]) -> list[str]:
+    """Our taxonomy categories from IMD's warning codes, in order, each once (bug B 14 Dec)."""
+    out = []
+    for text in texts:
+        for part in str(text or "").split(","):
+            entry = cfg["codes"].get(int(part)) if part.strip().isdigit() else None
+            if entry and entry.get("category") and entry["category"] not in out:
+                out.append(entry["category"])
+    return out
+
+
 def parse_district(cfg: dict, district: dict, data: Any, now: datetime,
                    is_mock: bool) -> RawItem | None:
     found = _props_for(cfg, district, data)
@@ -98,7 +109,7 @@ def parse_district(cfg: dict, district: dict, data: Any, now: datetime,
         issued = issued.replace(tzinfo=UTC)
     issued = issued or now
 
-    warned = []      # (day start, colour number, hazard names, Hindi names)
+    warned = []      # (day start, colour number, hazard names, Hindi names, codes)
     for n in range(1, DAYS + 1):
         try:
             colour = int(p.get(f"Day{n}_Color"))
@@ -110,15 +121,15 @@ def parse_district(cfg: dict, district: dict, data: Any, now: datetime,
         if cfg["colours"][colour]["cap_severity"] is None or start + timedelta(days=1) <= now:
             continue                       # green (no warning) or a day already over
         warned.append((start, colour, _codes(cfg, p.get(f"Day_{n}")) or ["warning"],
-                       _codes(cfg, p.get(f"Day_{n}"), "hi") or ["चेतावनी"]))
+                       _codes(cfg, p.get(f"Day_{n}"), "hi") or ["चेतावनी"], p.get(f"Day_{n}")))
 
-    signature = ";".join(f"{s.date()}:{c}:{','.join(h)}" for s, c, h, _ in warned) or "clear"
+    signature = ";".join(f"{w[0].date()}:{w[1]}:{','.join(w[2])}" for w in warned) or "clear"
     digest = content_hash(signature, [], "")[:12]
     ext_id = f"imd-warn-{_plain(district['name'])}-{p['Date']}-{digest}"
     if warned:
         worst = min(w[1] for w in warned)                # 1 red is the worst
         colour = cfg["colours"][worst]
-        days = "; ".join(f"{s.day} {s.strftime('%b')}: {', '.join(h)}" for s, _, h, _ in warned)
+        days = "; ".join(f"{w[0].day} {w[0].strftime('%b')}: {', '.join(w[2])}" for w in warned)
         text = f"IMD district warning for {district['name']} ({colour['name']}): {days}."
         severity, colour_name = colour["cap_severity"], colour["name"]
         hazards = list(dict.fromkeys(h for w in warned for h in w[2]))
@@ -153,6 +164,8 @@ def parse_district(cfg: dict, district: dict, data: Any, now: datetime,
         extra={"sender": cfg["sender"], "msg_type": "Alert", "references": None,
                "chain_key": f"imd:{district['name']}", "severity": severity,
                "sender_name": "IMD", "event": ", ".join(hazards) or None, "titles": titles,
+               # categories from IMD's codes; the pipeline never guesses them (bug B)
+               "source_categories": _categories(cfg, [w[4] for w in warned]),
                "affected_districts": [district["name"]], "area_scope": "districts",
                "colour": colour_name, "district": district["name"],
                "area_description": f"{district['name']} district", "polygons": rings,
