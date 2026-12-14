@@ -437,3 +437,27 @@ def test_favicon_is_served_not_404(settings):
     assert res.text.startswith("<svg") and "<script" not in res.text
     with TestClient(create_app(settings)) as client:
         assert "/favicon.ico" not in client.get("/openapi.json").json()["paths"]
+
+
+def test_demo_hindi_tap_hint_login_and_place_kinds(settings):
+    """Bug E (browser check 14 Dec 2026), page part: 'or tap the map', the Behind-the-scenes
+    login (Username / Password / Log in) and the place-search kinds + district names stayed
+    English in Hindi mode."""
+    text = page(settings, "/demo").text
+    assert '<span class="muted" id="where"><span id="t-orTap">or tap the map</span></span>' in text
+    assert '<button type="submit"><span id="t-login">Log in</span></button>' in text
+    hi = text.split("\n  hi: {", 1)[1]
+    for snippet in ('"t-orTap": "या नक्शे पर टैप करें"', '"t-login": "लॉग इन"',
+                    '"ph-username": "यूज़रनेम"', '"ph-password": "पासवर्ड"',
+                    'kinds: { city: "शहर", town: "कस्बा", village: "गाँव", hamlet: "बस्ती", '
+                    'locality: "इलाका", suburb: "मोहल्ला", clinic: "क्लिनिक", '
+                    'hospital: "अस्पताल", pharmacy: "दवा की दुकान", police: "पुलिस", '
+                    'fire_station: "दमकल केंद्र", shelter: "आश्रय" }'):
+        assert snippet in hi, snippet
+    choices = text.split("function applyChoices(l) {", 1)[1].split("\n}\n", 1)[0]
+    assert '"username", "password"' in choices
+    assert "function kindName(k)" in text
+    place = text.split("function placeName(r) {", 1)[1].split("\n}\n", 1)[0]
+    assert "districtName(r.district)" in place
+    search = text.split("function placeSearch(", 1)[1].split("\n}\n", 1)[0]
+    assert "kindName(r.kind)" in search and "districtName(r.district)" in search

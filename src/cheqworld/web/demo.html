@@ -156,7 +156,7 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
         <ul class="sugg" id="rPlaceList"></ul>
         <div class="row">
           <button type="button" id="gps"><span id="t-gps">Use my location</span></button>
-          <span class="muted" id="where">or tap the map</span>
+          <span class="muted" id="where"><span id="t-orTap">or tap the map</span></span>
         </div>
         <label><span id="t-when">When?</span>
           <select id="timing">
@@ -210,7 +210,7 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
       <form id="loginForm" class="row">
         <input id="username" placeholder="Username" autocomplete="username" style="flex:1 1 120px" required>
         <input id="password" type="password" placeholder="Password" autocomplete="current-password" style="flex:1 1 120px" required>
-        <button type="submit">Log in</button>
+        <button type="submit"><span id="t-login">Log in</span></button>
       </form>
       <ul class="steps" id="steps"></ul>
     </section>
@@ -277,7 +277,11 @@ const UI = {
         timingChoices: ["Happening now", "Expected", "Over", "Not sure"],
         riskLow: "No known alerts. This does NOT mean the area is safe.",
         "ph-text": "e.g. Landslide near Joshimath, road blocked", "ph-rPlace": "e.g. Kedarnath, Mussoorie, Har Ki Pauri",
-        "ph-jFrom": "e.g. Dehradun", "ph-jTo": "e.g. Joshimath" },
+        "ph-jFrom": "e.g. Dehradun", "ph-jTo": "e.g. Joshimath",
+        "t-orTap": "or tap the map", "t-login": "Log in", "ph-username": "Username", "ph-password": "Password",
+        kinds: { city: "city", town: "town", village: "village", hamlet: "hamlet", locality: "locality", suburb: "suburb",
+                 clinic: "clinic", hospital: "hospital", pharmacy: "pharmacy", police: "police", fire_station: "fire station",
+                 shelter: "shelter" } },
   hi: { "t-title": "ट्रैवेक्स · उत्तराखंड सुरक्षा नक्शा", "t-sub": "CheqWorld बैकएंड का डेमो (असली ऐप नहीं)। जानकारी हर 5 सेकंड में अपडेट होती है।",
         "t-mod": "मॉडरेटर पेज", "t-topic": "विषय", "t-alerts": "अलर्ट", "t-send": "सूचना भेजें", "t-what": "क्या हो रहा है?",
         "t-file": "फोटो, वॉयस नोट या दस्तावेज़ (वैकल्पिक)", "t-gps": "मेरी जगह इस्तेमाल करें", "t-when": "कब?", "t-sendbtn": "सूचना भेजें",
@@ -298,7 +302,9 @@ const UI = {
         timingChoices: ["अभी हो रहा है", "होने वाला है", "खत्म हो गया", "पक्का नहीं"],
         riskLow: "कोई ज्ञात चेतावनी नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।",
         "ph-text": "जैसे: जोशीमठ के पास भूस्खलन, सड़क बंद", "ph-rPlace": "जैसे: केदारनाथ, मसूरी, हर की पौड़ी",
-        "ph-jFrom": "जैसे: देहरादून", "ph-jTo": "जैसे: जोशीमठ" },
+        "ph-jFrom": "जैसे: देहरादून", "ph-jTo": "जैसे: जोशीमठ",
+        "t-orTap": "या नक्शे पर टैप करें", "t-login": "लॉग इन", "ph-username": "यूज़रनेम", "ph-password": "पासवर्ड",
+        kinds: { city: "शहर", town: "कस्बा", village: "गाँव", hamlet: "बस्ती", locality: "इलाका", suburb: "मोहल्ला", clinic: "क्लिनिक", hospital: "अस्पताल", pharmacy: "दवा की दुकान", police: "पुलिस", fire_station: "दमकल केंद्र", shelter: "आश्रय" } },
 };
 const TOPICS = [["", "all"], ["weather", "Weather", "मौसम"], ["land", "Landslide & earthquake", "भूस्खलन और भूकंप"], ["fire", "Fire", "आग"],
                 ["traffic", "Traffic", "यातायात"], ["infrastructure", "Infrastructure", "बिजली, पुल और नेटवर्क"],
@@ -309,7 +315,7 @@ function districtName(name) {
   return (lang === "hi" && d && d.name_hi) || name;
 }
 function applyChoices(l) {   // input hints and the "When?" choices in the page language
-  for (const id of ["text", "rPlace", "jFrom", "jTo"]) if (UI[l]["ph-" + id]) $(id).placeholder = UI[l]["ph-" + id];
+  for (const id of ["text", "rPlace", "jFrom", "jTo", "username", "password"]) if (UI[l]["ph-" + id]) $(id).placeholder = UI[l]["ph-" + id];
   [...$("timing").options].forEach((o, i) => { if (UI[l].timingChoices[i]) o.textContent = UI[l].timingChoices[i]; });
 }
 function setLang(l) {
@@ -687,8 +693,9 @@ function setJourneyPoint(which, p) {
   $(which === "from" ? "jFromList" : "jToList").replaceChildren();
 }
 // One place search for the journey boxes and the report form (Omar 14 Dec 2026).
+function kindName(k) { return (UI[lang].kinds || {})[k] || String(k || "").replace(/_/g, " "); }
 function placeName(r) {
-  return ((lang === "hi" && r.name_hi) || r.name) + (r.district ? ", " + r.district : "");
+  return ((lang === "hi" && r.name_hi) || r.name) + (r.district ? ", " + districtName(r.district) : "");
 }
 function placeSearch(input, list, onPick, onType) {
   let timer = null, asked = 0;
@@ -704,7 +711,7 @@ function placeSearch(input, list, onPick, onType) {
       if (mine !== asked) return;                     // a newer search already started
       if (!res.results.length) { list.replaceChildren(el("li", { class: "muted" }, (JUI[lang] || JUI.en).none)); return; }
       list.replaceChildren(...res.results.map((r) => el("li", null, el("button", { type: "button", onclick: () => onPick(r) },
-        ((lang === "hi" && r.name_hi) || r.name), el("span", { class: "muted" }, " · " + r.kind + (r.district ? " · " + r.district : ""))))));
+        ((lang === "hi" && r.name_hi) || r.name), el("span", { class: "muted" }, " · " + kindName(r.kind) + (r.district ? " · " + districtName(r.district) : ""))))));
     }, 300);
   });
 }
