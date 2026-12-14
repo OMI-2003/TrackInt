@@ -477,3 +477,21 @@ def test_one_product_name_on_every_page(settings, path, title):
 def test_api_reference_title_uses_the_product_name(settings):
     with TestClient(create_app(settings)) as client:
         assert client.get("/openapi.json").json()["info"]["title"] == "TraQint Backend API"
+
+
+def test_demo_lower_cards_stack_in_two_columns(settings):
+    """Fix L (browser check 14 Dec 2026): big empty space under 'Behind the scenes' and 'Plan a
+    journey' (grid rows stretched every card to its neighbour). The lower cards now stack in two
+    columns on wide screens; on phones the order stays as before."""
+    text = page(settings, "/demo").text
+    lower = text.split('<div class="lower">', 1)[1]
+    col_a = lower.split('<div class="col">', 2)[1]
+    col_b = lower.split('<div class="col">', 2)[2]
+    assert [i for i in ("feedsCard", "behindCard", "forecast") if f'id="{i}"' in col_a.split(
+        '<div class="col">')[0]] == ["feedsCard", "behindCard", "forecast"]
+    assert 'id="journey"' in col_b and 'id="riskCard"' in col_b
+    css = text.split("</style>", 1)[0]
+    assert ".lower { grid-column: 1 / -1; display: grid;" in css
+    assert ".lower .col { display: contents; }" in css                 # phone: one list
+    for n, card in enumerate(("feedsCard", "journey", "behindCard", "riskCard", "forecast"), 1):
+        assert f"#{card} {{ order: {n}; }}" in css
