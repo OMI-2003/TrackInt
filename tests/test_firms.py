@@ -252,3 +252,23 @@ async def test_live_run_stores_each_detection_once(ctx, firms):
     again = await runner.run_connector(ctx, sources, "nasa_firms", mock=False, triggered_by="test")
     assert first["new"] == 2 and again["new"] == 0  # hourly polls never store a detection twice
     assert await task_count(ctx) == 2
+
+
+@pytest.mark.anyio
+async def test_each_product_waits_longer_but_all_three_fit_the_poll_limit():
+    """Browser check 14 Dec 2026: FIRMS sometimes needs more than the shared 20 s (ReadTimeout).
+    Each product request waits up to 35 s; three products still fit the 120 s poll limit."""
+    from cheqworld.connectors.firms import READ_WAIT_S, FirmsConnector
+
+    seen = []
+
+    def answer(request):
+        seen.append(request.extensions["timeout"])
+        return httpx.Response(200, text="latitude,longitude\n")
+
+    s = Settings(_env_file=None, firms_map_key="test-key")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer), timeout=20) as client:
+        await FirmsConnector().fetch_live(client, s, datetime.now(UTC))
+    products = [p for p in s.firms_sources.split(",") if p.strip()]
+    assert len(seen) == len(products) and all(t["read"] == READ_WAIT_S == 35 for t in seen)
+    assert READ_WAIT_S * len(products) < s.poll_time_limit_s

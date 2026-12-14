@@ -96,6 +96,11 @@ def parse_firms_csv(text: str, product: str, now: datetime, is_mock: bool) -> li
     return items
 
 
+# NASA sometimes needs more than the shared 20 s (ReadTimeout, 14 Dec 2026). Each product waits
+# up to 35 s for its answer, so three products stay under the 120 s poll limit.
+READ_WAIT_S = 35.0
+
+
 class FirmsConnector(Connector):
     source_id = "nasa_firms"
 
@@ -107,7 +112,9 @@ class FirmsConnector(Connector):
         for product in (p.strip() for p in settings.firms_sources.split(",") if p.strip()):
             url = f"{API_BASE}/{settings.firms_map_key}/{product}/{bbox}/{settings.firms_day_range}"
             try:
-                resp = await client.get(url)
+                wait = client.timeout
+                resp = await client.get(url, timeout=httpx.Timeout(
+                    connect=wait.connect, read=READ_WAIT_S, write=wait.write, pool=wait.pool))
             except httpx.HTTPError as exc:
                 # Do not include the URL: it contains the MAP_KEY.
                 raise ConnectorError(f"FIRMS request failed for {product}: "

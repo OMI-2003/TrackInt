@@ -410,7 +410,8 @@ def test_demo_alert_details_open_where_the_list_is(settings):
     assert '$("alertsCard").hidden = true;' in open_fn
     assert "closeAlert()" in open_fn
     close_fn = re.search(r"function closeAlert\(\) \{[^}]*\}", text).group(0)
-    assert '$("alertsCard").hidden = false;' in close_fn and '$("alertPage").hidden = true;' in close_fn
+    assert '$("alertsCard").hidden = false;' in close_fn
+    assert '$("alertPage").hidden = true;' in close_fn
 
 
 def test_demo_hindi_covers_badges_choices_placeholders_and_district_risk(settings):
