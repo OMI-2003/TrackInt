@@ -528,7 +528,7 @@ async function loadConditions() {
     : t.fcOff;
   const rows = d.advisories.map((a) => el("div", { class: "item" },
     el("div", { class: "row between" }, el("span", { class: "lvl " + a.level }, t[a.level] || a.level),
-      el("span", { class: "muted" }, a.place_name + " · " + a.district), a.is_mock ? el("span", { class: "chip" }, "MOCK") : null),
+      el("span", { class: "muted" }, a.place_name + " · " + districtName(a.district)), a.is_mock ? el("span", { class: "chip" }, "MOCK") : null),
     el("strong", null, a.title), el("div", { class: "muted" }, a.detail)));
   $("fcList").replaceChildren(...(rows.length ? rows : [el("div", { class: "muted" }, shown.length ? t.fcNone : t.fcOff)]));
   if (!fcLayer) return;

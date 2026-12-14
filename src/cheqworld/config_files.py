@@ -94,6 +94,7 @@ class SourceConfig:
     licence: str | None = None
     licence_checked: str | None = None
     name_hi: str | None = None   # Hindi name for public pages (browser check 14 Dec 2026)
+    attribution_hi: str | None = None
 
 
 # Licence statuses (idea from TraQint's adapter contract, credit A. Chakraborty).
@@ -119,6 +120,7 @@ def load_sources(config_dir: Path) -> dict[str, SourceConfig]:
             licence=s.get("licence"),
             licence_checked=str(s["licence_checked"]) if s.get("licence_checked") else None,
             name_hi=s.get("name_hi"),
+            attribution_hi=s.get("attribution_hi"),
         )
         for s in data.get("sources", [])
     }

@@ -39,7 +39,8 @@ async def conditions(conn: Conn, settings: Settings, lang: str | None,
         stale = run is not None and now - run["fetched_at"] > max_age
         shown = run is not None and not stale
         sources.append({"id": sid, "name": src.name if src else sid,
-                        "attribution": src.attribution if src else None,
+                        "attribution": ((language == "hi" and src.attribution_hi)
+                                        or src.attribution) if src else None,
                         "licence": src.licence if src else None,
                         "fetched_at": run["fetched_at"] if run else None,
                         "is_mock": bool(run and run["is_mock"]), "stale": stale,

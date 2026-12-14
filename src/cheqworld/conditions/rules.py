@@ -19,8 +19,17 @@ def _t(node: dict, lang: str) -> str:
     return node.get(lang) or node["en"]
 
 
-def _window(f: Fact) -> str:
+HINDI_MONTHS = ("जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर",
+                "अक्टूबर", "नवंबर", "दिसंबर")
+
+
+def _window(f: Fact, lang: str = "en") -> str:
+    """Forecast window in IST; Hindi month names on Hindi pages (browser check 14 Dec 2026)."""
     a, b = f.window_start.astimezone(IST), f.window_end.astimezone(IST)
+    if lang == "hi":
+        def day(d):
+            return f"{d.day:02d} {HINDI_MONTHS[d.month - 1]} {d:%H:%M}"
+        return f"{day(a)}-{day(b)} IST"
     return f"{a:%d %b %H:%M}-{b:%d %b %H:%M} IST"
 
 
@@ -62,7 +71,7 @@ def _weather(cfg: dict, f: Fact, lang: str) -> dict | None:
         title = _t(tx["rain"]["title"], lang).format(
             level_word=lw(level), category=_t(tx["rain"]["category"][cat], lang))
         detail = _t(tx["rain"]["detail"], lang).format(
-            value=_num(f.value), window=_window(f), threshold=_num(threshold))
+            value=_num(f.value), window=_window(f, lang), threshold=_num(threshold))
         if place["district"] in cfg["hill_districts"]:
             detail += " " + _t(tx["landslide"], lang)
         return _base(cfg, f, "rain", level, f.value, threshold, "mm", title, detail,
@@ -78,7 +87,7 @@ def _weather(cfg: dict, f: Fact, lang: str) -> dict | None:
     threshold = th[th_key][level]
     title = _t(tx[hazard]["title"], lang).format(level_word=lw(level))
     detail = _t(tx[hazard]["detail"], lang).format(
-        value=_num(f.value), window=_window(f), threshold=_num(threshold))
+        value=_num(f.value), window=_window(f, lang), threshold=_num(threshold))
     return _base(cfg, f, hazard, level, f.value, threshold, unit, title, detail,
                  "open_meteo_forecast")
 

@@ -256,3 +256,35 @@ def test_withdrawn_terms_hide_live_forecasts(pg_url, tmp_path):
     assert body["advisories"] == [] and body["sources"][0]["shown"] is False
     ok = s.model_copy(update={"sources_terms_accepted": "open_meteo_forecast"})
     assert _get(ok).json()["advisories"]
+
+
+# ------------------------------------- Hindi forecast card (bug E, browser check 14 Dec 2026)
+def test_forecast_window_in_hindi_months():
+    """'16 Dec 14:30-17 Dec 14:30 IST' stayed English on the Hindi page."""
+    f = fact("rain_mm_24h", "joshimath", 1.0)        # NOW 11 Dec 12:20 UTC = 17:50 IST
+    assert R._window(f, "en") == "11 Dec 17:50-12 Dec 17:50 IST"
+    assert R._window(f, "hi") == "11 दिसंबर 17:50-12 दिसंबर 17:50 IST"
+
+
+def test_conditions_sources_and_details_in_hindi(pg_url, tmp_path):
+    s = _permitted(pg_url, tmp_path, sources_use_permitted="open_meteo_forecast",
+                   sources_terms_accepted="open_meteo_forecast")
+    now = datetime.now(UTC)
+    f = Fact(kind="rain_mm_24h", place_key="joshimath", value=140.0, unit="mm",
+             window_start=now, window_end=now + timedelta(hours=24), extra={"window": 1})
+    _store(s, "open_meteo_forecast", [f], now)
+    body = _get(s, lang="hi").json()
+    src = {x["id"]: x for x in body["sources"]}
+    assert src["open_meteo_forecast"]["attribution"].startswith("मौसम डेटा: Open-Meteo.com")
+    months = ("जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर",
+              "अक्टूबर", "नवंबर", "दिसंबर")
+    assert any(m in body["advisories"][0]["detail"] for m in months)
+    assert "Open-Meteo" in {x["id"]: x for x in _get(s, lang="en").json()["sources"]}[
+        "open_meteo_forecast"]["attribution"]
+
+
+def test_demo_forecast_card_names_the_district_in_hindi(settings):
+    from test_pages import page
+
+    text = page(settings, "/demo").text
+    assert 'a.place_name + " · " + districtName(a.district)' in text
