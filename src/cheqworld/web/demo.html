@@ -86,6 +86,18 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .label.unv { color: var(--unv); } .label.ver { color: var(--ok); } .label.off { color: var(--accent); }
 /* API suggestions (2 Dec 2026): hollow squares in the severity colour */
 .sq { border: 2px solid #5B6573; background: transparent; box-sizing: border-box; }
+.legend { background: var(--card); backdrop-filter: blur(6px); border: 1px solid var(--line); border-radius: 10px;
+  padding: 6px 10px; font-size: 12px; max-width: 250px; color: var(--fg); }
+.legend summary { cursor: pointer; font-weight: 600; }
+.lg-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.lg-row > span { flex: none; width: 12px; height: 12px; box-sizing: border-box; display: inline-block; }
+.lg-dot { border-radius: 50%; background: #D2691E; }
+.lg-dot.pale { background: rgba(210,105,30,.35); border: 1.5px solid #D2691E; }
+.lg-ring { border-radius: 50%; border: 1.5px dashed #D2691E; }
+.lg-sq { border: 2px solid #B8860B; }
+.lg-dia { position: relative; }
+.lg-dia::before { content: ""; position: absolute; inset: 1px; transform: rotate(45deg); border: 2px solid #B8860B; }
+.lg-blue { border-radius: 50%; background: #1D5FD1; }
 .sq.sev-critical { border-color: #C8262D; } .sq.sev-high { border-color: #D2691E; }
 .sq.sev-moderate { border-color: #B8860B; }
 .sev { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
@@ -359,7 +371,7 @@ function setLang(l) {
   const keep = $("topic").value;
   $("topic").replaceChildren(...TOPICS.map(([v, en, hi]) => el("option", { value: v }, v ? (l === "hi" ? hi : en) : UI[l].all)));
   $("topic").value = keep;
-  loadAlerts(); loadRisk(); loadConditions(); drawCoverage();
+  loadAlerts(); loadRisk(); loadConditions(); drawCoverage(); drawLegend();
   if (openId) openAlert(openId);
   if (journeyShown) planJourney();
 }
@@ -372,11 +384,45 @@ const SEV_COLOR = { critical: "#C8262D", high: "#D2691E", moderate: "#B8860B", l
 const BAND_COLOR = { green: "#0C7A4F", yellow: "#C9A400", orange: "#D2691E", red: "#C8262D" };
 let fcLayer = null;
 let map = null, layer = null, pick = null, pickMarker = null, openId = null;
+// Map legend (fix K, browser check 14 Dec 2026): what each mark means, EN + HI; open on wide
+// screens, folded on phones; a tap on it never sets the report place.
+const LEGEND = {
+  en: { title: "Map key", rows: ["Confirmed (checked by a moderator)", "UNVERIFIED report", "Approximate area of a report",
+        "Official warning / API item (not checked)", "Forecast (watch / warning)", "Where your report will be sent from"],
+        colour: "Colour = level: low, moderate, high, critical" },
+  hi: { title: "नक्शे की कुंजी", rows: ["पुष्टि हुई (मॉडरेटर ने जाँची)", "असत्यापित सूचना", "सूचना का लगभग इलाका",
+        "सरकारी चेतावनी / API आइटम (जाँच नहीं हुई)", "पूर्वानुमान (सावधान / चेतावनी)", "आपकी सूचना यहाँ से भेजी जाएगी"],
+        colour: "रंग = स्तर: कम, मध्यम, गंभीर, अति गंभीर" } };
+function legendRows(l) {
+  const t = LEGEND[l] || LEGEND.en;
+  return ["lg-dot", "lg-dot pale", "lg-ring", "lg-sq", "lg-dia", "lg-blue"].map((cls, i) => [cls, t.rows[i]]);
+}
+let legendBox = null;
+function addLegend() {
+  const ctl = L.control({ position: "bottomleft" });
+  ctl.onAdd = () => {
+    legendBox = el("details", { class: "legend" });
+    if (innerWidth >= 900) legendBox.open = true;
+    L.DomEvent.disableClickPropagation(legendBox);
+    L.DomEvent.disableScrollPropagation(legendBox);
+    return legendBox;
+  };
+  ctl.addTo(map);
+  drawLegend();
+}
+function drawLegend() {
+  if (!legendBox) return;
+  const t = LEGEND[lang] || LEGEND.en;
+  legendBox.replaceChildren(el("summary", null, t.title),
+    ...legendRows(lang).map(([cls, text]) => el("div", { class: "lg-row" }, el("span", { class: cls }), text)),
+    el("div", { class: "muted" }, t.colour));
+}
 function initMap() {
   if (!window.L) { $("map").textContent = "The map could not load (no internet?). The list still works."; return; }
   map = L.map("map").setView([30.1, 79.2], 8);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
     { maxZoom: 18, attribution: "© OpenStreetMap contributors" }).addTo(map);
+  addLegend();
   map.createPane("coverage");                       // Uttarakhand: under the alert dots
   map.getPane("coverage").style.zIndex = 350;
   layer = L.layerGroup().addTo(map);

@@ -262,3 +262,29 @@ def test_district_risk_card_uses_groups_and_one_row_layout():
     assert "groupRisk(d.districts)" in risk and '"details"' in risk and '"summary"' in risk
     hi = text.split("\n  hi: {", 1)[1]
     assert 'riskDistricts: "{n} ज़िले"' in hi
+
+
+def test_map_legend_rows_in_both_languages(tmp_path):
+    """Fix K (browser check 14 Dec 2026): the map had no legend."""
+    code = (STUBS + page_code("LEGEND", "legendRows") + """
+for (const l of ["en", "hi"]) {
+  const rows = legendRows(l);
+  const shapes = rows.map((r) => r[0]).join();
+  check(shapes === "lg-dot,lg-dot pale,lg-ring,lg-sq,lg-dia,lg-blue", l + " shapes");
+  check(rows.every((r) => r[1].length > 3), l + " texts");
+}
+check(legendRows("hi")[0][1] === "पुष्टि हुई (मॉडरेटर ने जाँची)", legendRows("hi")[0][1]);
+say("OK");
+""")
+    script = tmp_path / "t.js"
+    script.write_text(code, encoding="utf-8")
+    out = subprocess.run([RUNNER, str(script)], capture_output=True, text=True, timeout=30)
+    assert out.stdout.strip().endswith("OK"), out.stdout + out.stderr
+
+
+def test_map_legend_is_added_and_folds_on_phones():
+    text = PAGE.read_text(encoding="utf-8")
+    assert "addLegend();" in text.split("function initMap() {", 1)[1].split("\n}\n", 1)[0]
+    legend = text.split("function addLegend() {", 1)[1].split("\n}\n", 1)[0]
+    assert 'position: "bottomleft"' in legend and "innerWidth >= 900" in legend
+    assert "L.DomEvent.disableClickPropagation" in legend      # a tap on it never sets a place
