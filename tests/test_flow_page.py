@@ -64,3 +64,78 @@ def test_demo_page_shows_the_live_feeds_in_both_languages(settings):
     assert "Live data feeds" in text and "लाइव डेटा स्रोत" in text
     assert "last_success_at" in text and "use_permitted" in text
     assert "drawFeeds(d.sources, d.alerts)" in text
+
+
+# ------------------------------------------------ bug D (browser check 14 Dec 2026)
+def _flow_js(body, tmp_path):
+    import re
+    import subprocess
+    from pathlib import Path
+
+    import pytest
+    from test_demo_page_js import RUNNER
+
+    if RUNNER is None:
+        pytest.skip("needs macOS JavaScriptCore (jsc) or Node.js")
+    page_file = Path(__file__).resolve().parents[1] / "src" / "cheqworld" / "web" / "flow.html"
+    src = page_file.read_text(encoding="utf-8")
+    code = []
+    for name in ("sourceBadge", "showError", "queueText"):
+        m = re.search(rf"^function {name}\(.*?^}}$", src, re.M | re.S)
+        assert m, name
+        code.append(m.group(0))
+    script = tmp_path / "flow_test.js"
+    script.write_text('const say = typeof print === "function" ? print : (s) => console.log(s);\n'
+                      'function check(ok, what) { if (!ok) throw new Error("FAILED: " + what); }\n'
+                      + "\n".join(code) + "\n" + body + '\nsay("OK");\n', encoding="utf-8")
+    out = subprocess.run([RUNNER, str(script)], capture_output=True, text=True, timeout=30)
+    assert out.stdout.strip().endswith("OK"), out.stdout + out.stderr
+
+
+def test_flow_source_badge_matches_reality(tmp_path):
+    """D2: working, fresh sources said 'configured unverified' and OSRM 'live verified' (yellow).
+    The badge now follows the data: fresh = live (green), stale = late, error = not working."""
+    _flow_js("""
+const b = (s) => sourceBadge(s).join("|");
+const cu = { state: "configured_unverified", freshness: "fresh" };
+check(b(cu) === "ok|live", b(cu));
+check(b({ state: "live_verified", freshness: "fresh" }) === "ok|live", "lv fresh");
+check(b({ state: "live_verified", freshness: "stale" }) === "warn|late", "stale");
+check(b({ state: "error", freshness: "stale" }) === "bad|not working", "error");
+const nf = { state: "configured_unverified", freshness: "never_fetched" };
+check(b(nf) === "wait|waiting for first data", "never");
+const na = { state: "live_verified", freshness: "not_applicable" };
+check(b(na) === "wait|set up (no feed)", "osrm");
+check(b({ state: "disabled", freshness: "unavailable" }) === "wait|off", "off");
+""", tmp_path)
+
+
+def test_flow_hides_an_error_older_than_the_last_success(tmp_path):
+    """D1: a red 'last error' showed under healthy sources whose last success was newer."""
+    _flow_js("""
+const ok = { last_error: "ReadTimeout", last_error_at: "2026-12-14T04:00:00Z",
+             last_success_at: "2026-12-14T10:00:00Z" };
+check(showError(ok) === false, "old error shown");
+check(showError({ ...ok, last_error_at: "2026-12-14T11:00:00Z" }) === true, "new error hidden");
+const never = { last_error: "x", last_error_at: "2026-12-14T11:00:00Z", last_success_at: null };
+check(showError(never) === true, "never ok");
+check(showError({ last_error: null }) === false, "no error");
+""", tmp_path)
+
+
+def test_flow_queue_as_readable_numbers(tmp_path):
+    """D4: the queue showed as raw JSON."""
+    _flow_js("""
+const q = { counts: { queued: 0, running: 1, succeeded: 528, failed: 268, dead: 3 } };
+const t = queueText(q);
+check(t === "queued 0 · running 1 · done 528 · failed 268 · dead 3", t);
+""", tmp_path)
+
+
+def test_flow_steps_are_in_number_order(settings):
+    """D3: step 8 (Forecast advisories) sat next to step 1."""
+    import re
+
+    text = flow(settings).text
+    steps = [int(n) for n in re.findall(r'<span class="n">(\d+)</span>', text)]
+    assert steps == sorted(steps) == list(range(1, 10))

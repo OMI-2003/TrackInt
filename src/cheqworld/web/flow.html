@@ -88,17 +88,10 @@ th { color: var(--muted); font-weight: 500; }
     <div class="muted">The login token stays in this page's memory only (gone on reload).</div>
   </section>
 
-  <div class="grid2">
-    <section class="card">
-      <div class="row between"><h2><span class="n">1</span>System health</h2><span class="st wait" id="s1">checking</span></div>
-      <dl class="kv" id="health"></dl>
-    </section>
-    <section class="card">
-      <div class="row between"><h2><span class="n">8</span>Forecast advisories</h2><span class="st wait" id="s8">checking</span></div>
-      <div id="forecast" class="box"></div>
-      <div class="muted">From <code>GET /v1/conditions</code>: model forecasts (Open-Meteo, GloFAS) turned into watch / warning by fixed rules.</div>
-    </section>
-  </div>
+  <section class="card">
+    <div class="row between"><h2><span class="n">1</span>System health</h2><span class="st wait" id="s1">checking</span></div>
+    <dl class="kv" id="health"></dl>
+  </section>
 
   <section class="card">
     <div class="row between"><h2><span class="n">2</span>Data sources (APIs)</h2>
@@ -169,6 +162,12 @@ th { color: var(--muted); font-weight: 500; }
       <div id="public" class="box">What the public sees for this report.</div>
     </section>
   </div>
+
+  <section class="card">
+    <div class="row between"><h2><span class="n">8</span>Forecast advisories</h2><span class="st wait" id="s8">checking</span></div>
+    <div id="forecast" class="box"></div>
+    <div class="muted">From <code>GET /v1/conditions</code>: model forecasts (Open-Meteo, GloFAS) turned into watch / warning by fixed rules.</div>
+  </section>
 
   <section class="card">
     <div class="row between"><h2><span class="n">9</span>Journey past the report</h2><span class="st wait" id="s9">waiting</span></div>
@@ -255,7 +254,9 @@ async function loadHealth() {
     const d = await res.json().catch(() => ({}));
     const rows = [];
     for (const [k, v] of Object.entries(d)) {
-      rows.push(el("dt", null, k), el("dd", null, typeof v === "object" ? JSON.stringify(v) : String(v)));
+      const shown = k === "queue" && v && v.counts ? queueText(v)
+        : typeof v === "object" ? JSON.stringify(v) : String(v);
+      rows.push(el("dt", null, k), el("dd", null, shown));
     }
     $("health").replaceChildren(...rows);
     state("s1", res.ok ? "ok" : "bad", res.ok ? "ready" : "not ready (" + res.status + ")");
@@ -263,20 +264,40 @@ async function loadHealth() {
 }
 
 // ------------------------------------------------------------------------------ 2 sources
+// Browser check 14 Dec 2026: the badge follows the data (fresh = live), not the config state;
+// an error older than the last success is not shown; the queue reads as numbers.
+function sourceBadge(s) {
+  if (s.state === "disabled") return ["wait", "off"];
+  if (s.state === "error") return ["bad", "not working"];
+  if (s.freshness === "fresh") return ["ok", "live"];
+  if (s.freshness === "stale") return ["warn", "late"];
+  if (s.freshness === "never_fetched") return ["wait", "waiting for first data"];
+  if (s.freshness === "not_applicable") return ["wait", "set up (no feed)"];
+  return ["wait", String(s.state || "").replace(/_/g, " ")];
+}
+function showError(s) {
+  if (!s.last_error) return false;
+  if (!s.last_success_at) return true;
+  return new Date(s.last_error_at) > new Date(s.last_success_at);
+}
+function queueText(q) {
+  const c = q.counts || {};
+  return ["queued " + (c.queued || 0), "running " + (c.running || 0), "done " + (c.succeeded || 0),
+          "failed " + (c.failed || 0), "dead " + (c.dead || 0)].join(" · ");
+}
 async function loadSources() {
   let d;
   try { d = await api("/v1/sources"); } catch (e) { return; }
   const list = (d.sources || d).filter((s) => s.state !== "not_implemented");
   $("sources").replaceChildren(...list.map((s) => {
-    const cls = s.state === "live_verified" || s.state === "configured_unverified" ? (s.freshness === "fresh" ? "ok" : "warn")
-      : s.state === "error" ? "bad" : "wait";
+    const [cls, word] = sourceBadge(s);
     return el("tr", null,
       el("td", null, el("div", null, s.name), el("div", { class: "muted" }, s.id)),
-      el("td", null, el("span", { class: "st " + cls }, s.state.replace(/_/g, " "))),
+      el("td", null, el("span", { class: "st " + cls, title: s.state.replace(/_/g, " ") }, word)),
       el("td", null, (s.freshness || "").replace(/_/g, " ")),
       el("td", null, (s.licence || "-").replace("_", "-") + (s.terms_accepted === false ? " (not accepted)" : "")),
       el("td", null, s.use_permitted ? "yes" : "no"),
-      el("td", null, when(s.last_success_at), s.last_error ? el("div", { class: "muted" }, "last error: " + s.last_error) : null));
+      el("td", null, when(s.last_success_at), showError(s) ? el("div", { class: "muted" }, "last error: " + s.last_error) : null));
   }));
 }
 $("refreshSources").addEventListener("click", loadSources);
