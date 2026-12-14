@@ -310,3 +310,26 @@ def test_clicking_a_route_or_hazard_draws_no_focus_box(settings):
     around the whole route line). No map shape shows a focus box."""
     text = page(settings, "/demo").text
     assert ".leaflet-container path:focus { outline: none; }" in text
+
+
+def test_demo_send_a_report_sits_right_under_the_map(settings):
+    """Omar 14 Dec 2026: after tapping the map he had to scroll past Alerts, Live data feeds and
+    Plan a journey to send the report. The report card now comes straight after the map card
+    (phone: map, then report); on a wide screen it stays in the map's column, Alerts on the
+    right."""
+    text = page(settings, "/demo").text
+    sections = re.findall(r'<section class="card"(?: id="(\w+)")?', text)
+    assert sections[:3] == ["", "sendCard", "alertsCard"], sections
+    after_map = text.split('<div id="map"', 1)[1]
+    assert after_map.index('id="sendCard"') < after_map.index('id="t-alerts"')
+    assert "#sendCard { grid-column: 1; }" in text
+    assert "#alertsCard { grid-column: 2; grid-row: 1 / span 2; }" in text
+
+
+def test_demo_map_tap_brings_the_report_form_into_view(settings):
+    text = page(settings, "/demo").text
+    click = text.split('map.on("click"', 1)[1].split("\n  });", 1)[0]
+    assert 'setPlace(e.latlng.lat, e.latlng.lng, 50, UI[lang].tapped);' in click
+    assert '$("sendCard").scrollIntoView({ behavior: "smooth", block: "nearest" });' in click
+    # a tap that picks a journey start/end must not jump to the report form
+    assert click.index("if (journeyPick)") < click.index('$("sendCard")')

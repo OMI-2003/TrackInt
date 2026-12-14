@@ -35,7 +35,12 @@ h1 { font: 600 20px/1.2 var(--f-head); margin: 0; }
 h2 { font: 600 16px/1.3 var(--f-head); margin: 0 0 6px; }
 .muted { color: var(--muted); font-size: 13px; }
 .grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
-@media (min-width: 900px) { .grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } }
+@media (min-width: 900px) {
+  .grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  /* Omar 14 Dec 2026: Send a report right under the map, Alerts beside both */
+  #sendCard { grid-column: 1; }
+  #alertsCard { grid-column: 2; grid-row: 1 / span 2; }
+}
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
         backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); display: grid; gap: 8px; min-width: 0;
         align-content: start; }
@@ -131,7 +136,32 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
       <div class="notice" id="notice"></div>
     </section>
 
-    <section class="card">
+    <section class="card" id="sendCard">
+      <h2 id="t-send">Send a report</h2>
+      <form id="reportForm" class="card" style="padding:0;border:0;background:none;backdrop-filter:none">
+        <label><span id="t-what">What is happening?</span>
+          <textarea id="text" maxlength="10000" placeholder="e.g. Landslide near Joshimath, road blocked"></textarea></label>
+        <label><span id="t-file">Photo, voice note or document (optional)</span>
+          <input id="file" type="file" accept="image/*,audio/*,video/*,.pdf,.docx,.txt"></label>
+        <div class="row">
+          <button type="button" id="gps"><span id="t-gps">Use my location</span></button>
+          <span class="muted" id="where">or tap the map</span>
+        </div>
+        <label><span id="t-when">When?</span>
+          <select id="timing">
+            <option value="LIVE">Happening now</option><option value="PRE">Expected</option>
+            <option value="POST">Over</option><option value="">Not sure</option>
+          </select></label>
+        <div class="row">
+          <span class="muted"><span id="t-reporter">You send as reporter</span> <b id="repId"></b> · <span id="t-remembered">remembered in this browser</span></span>
+          <button type="button" id="newRep"><span id="t-newrep">Act as a new reporter</span></button>
+        </div>
+        <button class="primary" type="submit" id="sendBtn"><span id="t-sendbtn">Send report</span></button>
+      </form>
+      <div id="reply" class="quote" hidden></div>
+    </section>
+
+    <section class="card" id="alertsCard">
       <h2 id="t-alerts">Alerts</h2>
       <div class="list" id="list"></div>
     </section>
@@ -161,31 +191,6 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
     </section>
 
     <section class="card" id="alertPage" hidden></section>
-
-    <section class="card">
-      <h2 id="t-send">Send a report</h2>
-      <form id="reportForm" class="card" style="padding:0;border:0;background:none;backdrop-filter:none">
-        <label><span id="t-what">What is happening?</span>
-          <textarea id="text" maxlength="10000" placeholder="e.g. Landslide near Joshimath, road blocked"></textarea></label>
-        <label><span id="t-file">Photo, voice note or document (optional)</span>
-          <input id="file" type="file" accept="image/*,audio/*,video/*,.pdf,.docx,.txt"></label>
-        <div class="row">
-          <button type="button" id="gps"><span id="t-gps">Use my location</span></button>
-          <span class="muted" id="where">or tap the map</span>
-        </div>
-        <label><span id="t-when">When?</span>
-          <select id="timing">
-            <option value="LIVE">Happening now</option><option value="PRE">Expected</option>
-            <option value="POST">Over</option><option value="">Not sure</option>
-          </select></label>
-        <div class="row">
-          <span class="muted"><span id="t-reporter">You send as reporter</span> <b id="repId"></b> · <span id="t-remembered">remembered in this browser</span></span>
-          <button type="button" id="newRep"><span id="t-newrep">Act as a new reporter</span></button>
-        </div>
-        <button class="primary" type="submit" id="sendBtn"><span id="t-sendbtn">Send report</span></button>
-      </form>
-      <div id="reply" class="quote" hidden></div>
-    </section>
 
     <section class="card">
       <h2 id="t-behind">Behind the scenes</h2>
@@ -309,6 +314,7 @@ function initMap() {
   map.on("click", (e) => {
     if (journeyPick) { setJourneyPoint(journeyPick, { lat: e.latlng.lat, lon: e.latlng.lng }); return; }
     setPlace(e.latlng.lat, e.latlng.lng, 50, UI[lang].tapped);
+    $("sendCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
 }
 // Uttarakhand on the map (Omar 1 Dec 2026): the border the backend checks reports against
