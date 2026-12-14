@@ -43,6 +43,8 @@ h2 { font: 600 16px/1.3 var(--f-head); margin: 0 0 6px; }
   /* the list fills the tall card and scrolls inside it; 'contain: size' keeps the list from
      making the card (and the map row) taller */
   #alertsCard #list { flex: 1 1 0; max-height: none; min-height: 320px; contain: size; }
+  /* an opened alert takes the Alerts card's place (browser check 14 Dec 2026) */
+  #alertPage { grid-column: 2; grid-row: 1 / span 2; overflow-y: auto; contain: size; }
 }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
         backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); display: grid; gap: 8px; min-width: 0;
@@ -175,6 +177,8 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
       <div class="list" id="list"></div>
     </section>
 
+    <section class="card" id="alertPage" hidden></section>
+
     <section class="card">
       <div class="row between"><h2 id="t-feeds">Live data feeds</h2><span class="muted" id="feedsAt"></span></div>
       <div class="muted" id="t-feeds-help">Outside sources checked by the backend on their own schedule. Only items inside Uttarakhand from the last 24 hours reach the map, so a quiet map can still mean every feed is working.</div>
@@ -199,7 +203,6 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
       <div id="jResult" class="list" style="max-height:none"></div>
     </section>
 
-    <section class="card" id="alertPage" hidden></section>
 
     <section class="card">
       <h2 id="t-behind">Behind the scenes</h2>
@@ -425,15 +428,18 @@ async function loadAlerts() {
       .on("click", () => openAlert(a.id)).bindTooltip(el("span", null, a.title)).addTo(layer);
   }
 }
+function closeAlert() {
+  $("alertPage").hidden = true; $("alertsCard").hidden = false; openId = null;
+}
 async function openAlert(id) {
   openId = id;
   let a;
   try { a = await getJSON("/v1/alerts/" + encodeURIComponent(id) + "?lang=" + lang); }
-  catch (e) { $("alertPage").hidden = true; openId = null; return; }
+  catch (e) { closeAlert(); return; }
   const sev = (a.severity && a.severity.level) || "low";
   $("alertPage").replaceChildren(
     el("div", { class: "row between" }, el("span", { class: "sev " + sev }, sev),
-      el("button", { onclick: () => { $("alertPage").hidden = true; openId = null; } }, UI[lang].open)),
+      el("button", { onclick: () => closeAlert() }, UI[lang].open)),
     el("div", { class: labelClass(a) }, a.label),
     el("h2", null, a.title),
     a.description ? el("div", { class: "quote" }, a.description) : null,
@@ -441,6 +447,7 @@ async function openAlert(id) {
     a.timeline && a.timeline.length ? el("ul", { class: "timeline" }, a.timeline.map((x) =>
       el("li", null, el("div", { class: "muted" }, new Date(x.at).toLocaleString()), x.text))) : null,
     el("div", { class: "notice" }, a.notice || ""));
+  $("alertsCard").hidden = true;      // the details take the list's place
   $("alertPage").hidden = false;
   $("alertPage").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }

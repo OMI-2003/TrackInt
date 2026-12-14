@@ -394,3 +394,20 @@ def test_demo_district_lights_up_under_the_mouse(settings):
     assert 'mouseover: (e) => e.target.setStyle(DISTRICT_HOVER)' in draw
     assert 'mouseout: (e) => e.target.setStyle(DISTRICT_STYLE)' in draw
     assert ".bindTooltip(" in draw                              # the name is still shown
+
+
+def test_demo_alert_details_open_where_the_list_is(settings):
+    """Browser check 14 Dec 2026: an alert's details opened ~1700 px below the list. Now they
+    take the Alerts card's place (wide screen: right column; phone: right after the map + form)
+    and Close brings the list back."""
+    text = page(settings, "/demo").text
+    sections = re.findall(r'<section class="card"(?: id="(\w+)")?', text)
+    assert sections.index("alertPage") == sections.index("alertsCard") + 1
+    wide = text.split("@media (min-width: 900px) {", 1)[1].split("\n}", 1)[0]
+    assert "#alertPage { grid-column: 2; grid-row: 1 / span 2; overflow-y: auto; " \
+           "contain: size; }" in wide
+    open_fn = text.split("async function openAlert(id) {", 1)[1].split("\n}\n", 1)[0]
+    assert '$("alertsCard").hidden = true;' in open_fn
+    assert "closeAlert()" in open_fn
+    close_fn = re.search(r"function closeAlert\(\) \{[^}]*\}", text).group(0)
+    assert '$("alertsCard").hidden = false;' in close_fn and '$("alertPage").hidden = true;' in close_fn
