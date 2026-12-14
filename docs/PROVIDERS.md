@@ -201,7 +201,7 @@ need their id in `SOURCES_TERMS_ACCEPTED` before they are fetched.
 | Source id | Endpoint | Licence | Key | Poll | Notes |
 |---|---|---|---|---|---|
 | `emsc_earthquakes` | `seismicportal.eu/fdsnws/event/1/query` (JSON, 300 km, M2.5+, last day) | attribution | none | 15 min | 204 = no quakes; same quake as USGS = one pin |
-| `gdacs` | `gdacs.org/gdacsapi/api/events/geteventlist/SEARCH` (FL, TC, VO, DR, WF; 7 days) | gated | none | 60 min | current events within 300 km only |
+| `gdacs` | `gdacs.org/gdacsapi/api/events/geteventlist/SEARCH` (FL, TC, VO, DR, WF; 7 days) | gated | none | 60 min | current events within 300 km only; waits up to 90 s for the answer (gdacs.org is often slow; other feeds 20 s) |
 | `open_meteo_forecast` | `api.open-meteo.com/v1/forecast` (26 points in one call, hourly rain/snow/gusts, 4 days) | non_commercial | none | 3 h | free tier 10,000 calls/day; non-commercial only |
 | `open_meteo_flood` | `flood-api.open-meteo.com/v1/flood` (14 river points, 30 past + 7 days) | non_commercial | none | 6 h | GloFAS (Copernicus, CC BY 4.0) |
 

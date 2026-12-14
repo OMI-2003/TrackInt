@@ -63,6 +63,24 @@ async def test_feed_problems_become_clear_errors():
             await GdacsConnector().fetch_live(client, Settings(_env_file=None), NOW)
 
 
+@pytest.mark.anyio
+async def test_gdacs_gets_a_longer_read_wait_than_other_feeds():
+    """Live 13-14 Dec: gdacs.org often needs 50+ s to answer, so the shared 20 s wait made most
+    polls fail. GDACS alone waits up to 90 s for the answer, still under the 120 s poll limit."""
+    seen = {}
+
+    def answer(req):
+        seen.update(req.extensions["timeout"])
+        return httpx.Response(200, json={"features": []})
+
+    settings = Settings(_env_file=None)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer), timeout=20) as client:
+        assert await GdacsConnector().fetch_live(client, settings, NOW) == []
+    assert seen["read"] == 90
+    assert seen["connect"] == 20
+    assert seen["read"] < settings.poll_time_limit_s
+
+
 def test_pin_kind_label_and_severity(rules, taxonomy):
     assert suggestion_kind(rules, "gdacs", "recognized_org") == "disaster_alert"
     assert rules.severity["gdacs"] == {"Green": "low", "Orange": "high", "Red": "critical"}

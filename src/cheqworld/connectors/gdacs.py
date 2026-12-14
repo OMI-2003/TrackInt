@@ -32,6 +32,9 @@ EVENT_TYPES = {"FL": "flood", "TC": "tropical cyclone", "VO": "volcano", "DR": "
                "WF": "wildfire"}
 LEVELS = ("Green", "Orange", "Red")
 LOOKBACK_DAYS = 7
+# gdacs.org often needs 50+ s to answer (live, 13-14 Dec 2026); the shared 20 s wait made most
+# polls fail. Only the read wait is longer; it stays under the 120 s poll limit (POLL_TIME_LIMIT_S).
+READ_WAIT_S = 90.0
 
 
 def list_url(now: datetime) -> str:
@@ -98,7 +101,9 @@ class GdacsConnector(Connector):
 
     async def fetch_live(self, client: httpx.AsyncClient, settings: Settings, now: datetime):
         try:
-            resp = await client.get(list_url(now))
+            wait = client.timeout
+            resp = await client.get(list_url(now), timeout=httpx.Timeout(
+                connect=wait.connect, read=READ_WAIT_S, write=wait.write, pool=wait.pool))
             if resp.status_code == 204:
                 return []
             resp.raise_for_status()
