@@ -106,7 +106,8 @@ async def claim_task(conn: Conn, task_id: str, actor: Actor) -> ReviewTask:
     return repo.task_from(row)
 
 
-def default_title(rules: AlertRules, categories: list[str], place: str | None) -> str:
+def default_title(rules: AlertRules, categories: list[str], place: str | None,
+                  lang: str = "en") -> str:
     """System title when the moderator typed none (20 Nov 2026): hazard + place, never the
     reporter's own words."""
     from cheqworld.alerts.severity import main_category
@@ -116,8 +117,23 @@ def default_title(rules: AlertRules, categories: list[str], place: str | None) -
     # (Omar 1 Dec 2026: several categories, the most serious leads).
     hazard = main_category(rules, [c for c in categories if c != "other"]) or (
         categories[0] if categories else "other")
-    return messages.text(rules, "incident_title", "en", place=place or "Uttarakhand",
+    return messages.text(rules, "incident_title", lang, place=place or "Uttarakhand",
                          **messages.hazard_names(rules, hazard))
+
+
+def localized_title(rules: AlertRules, title: str, categories: list[str],
+                    lang: str | None) -> str:
+    """A title the SYSTEM made (hazard + place) in the page language; a title the moderator
+    typed stays as it is (browser check 14 Dec 2026: Hindi pages showed English titles)."""
+    if lang != "hi":
+        return title
+    mark = "\x00"
+    prefix, _, suffix = default_title(rules, categories, mark).partition(mark)
+    if not (title.startswith(prefix) and title.endswith(suffix)
+            and len(title) > len(prefix) + len(suffix)):
+        return title
+    place = title[len(prefix):len(title) - len(suffix)] if suffix else title[len(prefix):]
+    return default_title(rules, categories, place, "hi")
 
 
 def retitled(rules: AlertRules, title: str, old: list[str], new: list[str]) -> str:

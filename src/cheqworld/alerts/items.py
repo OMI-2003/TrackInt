@@ -42,6 +42,8 @@ def _label(text: str, is_mock: bool, rules: AlertRules) -> str:
 
 
 def incident_item(inc, rules: AlertRules, taxonomy: Taxonomy, lang: str | None) -> dict:
+    from cheqworld.review.service import localized_title
+
     level = inc.severity or suggest_for_report(rules, inc.categories,
                                                f"{inc.title} {inc.summary or ''}")
     label = inc.publish_label or ""
@@ -51,7 +53,7 @@ def incident_item(inc, rules: AlertRules, taxonomy: Taxonomy, lang: str | None) 
         "kind": AlertKind.MODERATED_INCIDENT,
         "id": inc.id,
         "label": _label(label, inc.is_mock, rules),
-        "title": inc.title,
+        "title": localized_title(rules, inc.title, inc.categories, lang),
         "state": inc.state,
         "timing": inc.timing,
         # Always the most serious first, 'other' only alone (review 2 Dec 2026): incidents
@@ -156,7 +158,7 @@ def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None)
     if edit.get("title"):
         title = edit["title"]
     elif kind in ("satellite_fire", "news"):
-        title = default_title(rules, cats, place)
+        title = default_title(rules, cats, place, "hi" if lang == "hi" else "en")
     elif isinstance((ev.extra or {}).get("titles"), dict):   # short EN + HI title (IMD, 14 Dec)
         title = ev.extra["titles"].get("hi" if lang == "hi" else "en") or ev.text.cleaned[:200]
     else:

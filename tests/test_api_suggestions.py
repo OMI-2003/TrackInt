@@ -224,3 +224,29 @@ def test_only_configured_sources_become_suggestions(sg):
         "usgs_earthquakes": "earthquake", "emsc_earthquakes": "earthquake",
         "gdacs": "disaster_alert", "gdelt": "news",   # EMSC + GDACS added 11 Dec 2026
         "imd_district_warning": "official_warning"}   # IMD district warnings 14 Dec 2026
+
+
+# ----------------------------------- Hindi titles (bug E, browser check 14 Dec 2026)
+def test_system_titles_in_hindi_typed_titles_kept():
+    """'Heavy rain near Kaloth', 'Fire near Uttarkashi' stayed English with lang=hi. A title the
+    system made (hazard + place) is rebuilt in Hindi; a title the moderator typed is kept."""
+    from cheqworld.config import Settings
+    from cheqworld.config_files import load_alert_rules
+    from cheqworld.review.service import default_title, localized_title
+
+    rules = load_alert_rules(Settings(_env_file=None).config_dir)
+    assert default_title(rules, ["heavy_rain"], "Kaloth") == "Heavy rain near Kaloth"
+    assert default_title(rules, ["heavy_rain"], "Kaloth", "hi") == "Kaloth के पास भारी बारिश"
+    assert localized_title(rules, "Heavy rain near Kaloth", ["heavy_rain"], "hi") == \
+        "Kaloth के पास भारी बारिश"
+    assert localized_title(rules, "Heavy rain near Kaloth", ["heavy_rain"], "en") == \
+        "Heavy rain near Kaloth"
+    assert localized_title(rules, "Road washed away at km 12", ["heavy_rain"], "hi") == \
+        "Road washed away at km 12"
+
+
+def test_news_pin_title_in_hindi(sg):
+    ingest_items(sg, [news("n-hi", "Forest fire near Gauchar spreading, villagers worried")])
+    with TestClient(create_app(sg)) as client:
+        hi = client.get("/v1/alerts?lang=hi").json()["alerts"]
+    assert [a["title"] for a in hi if a.get("source_kind") == "news"] == ["Gauchar के पास आग"]
