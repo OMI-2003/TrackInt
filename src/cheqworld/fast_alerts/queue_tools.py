@@ -8,7 +8,7 @@
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import exists, func, not_, or_, select, update
+from sqlalchemy import and_, exists, func, not_, or_, select, update
 
 from cheqworld.auth import SYSTEM_ACTOR
 from cheqworld.config import Settings
@@ -217,25 +217,45 @@ async def close_waiting(conn: Conn, settings: Settings, rules: AlertRules,
     decision "acknowledge" by the system, audited, kept and reopenable; never a verification and
     never reward points (those come only from confirm and reject). Kept waiting: an item whose
     own end time is still ahead (closing would take a valid official warning off the map), held
-    reports (a person always looks at them) and reports of a pushed UNVERIFIED alert."""
+    reports (a person always looks at them), reports of a pushed UNVERIFIED alert, an item a
+    moderator reopened within the wait (review I1), and an item with a duplicate that is still
+    inside the wait: the same UNVERIFIED alert, or a "possibly the same event" link either way.
+    Duplicates therefore close together once the newest is old enough, so a public "N people
+    reported" count never drops (Omar 15 Dec 2026)."""
     from cheqworld.fast_alerts.followup import on_event_closed
 
     rt, e, r, fe, fa = t.review_tasks, t.events, t.raw_items, t.fast_alert_events, t.fast_alerts
     al = t.audit_log
     hours = float(rules.review_queue["close_waiting_after_hours"])
+    cutoff = now - timedelta(hours=hours)
     note = WAITING_NOTE.format(hours=hours)
+
+    def recent(task):
+        """SQL: this pending task is still inside the wait (new, or reopened within it)."""
+        return and_(task.c.status == "pending", or_(
+            task.c.created_at > cutoff,
+            exists().where(al.c.target_id == task.c.id, al.c.action == "review.reopened",
+                           al.c.at > cutoff)))
+
+    def links(a, b):
+        """SQL: event `a` lists event `b` as possibly the same event."""
+        return a.c.extra["possible_same_events"].op("@>")(
+            func.jsonb_build_array(func.jsonb_build_object("event_id", b.c.id)))
+
+    rt2, e2 = rt.alias("twin_task"), e.alias("twin")
+    fe1, fe2 = fe.alias("fe_self"), fe.alias("fe_twin")
+    twin = or_(exists().where(fe1.c.event_id == e.c.id, fe2.c.event_id == e2.c.id,
+                              fe1.c.fast_alert_id == fe2.c.fast_alert_id),
+               links(e, e2), links(e2, e))
+    recent_twin = exists().where(rt2.c.event_id == e2.c.id, e2.c.id != e.c.id, twin,
+                                 recent(rt2))
     ids = list((await conn.execute(
         select(rt.c.id).join(e, e.c.id == rt.c.event_id).join(r, r.c.id == e.c.raw_item_id)
-        .where(rt.c.status == "pending", rt.c.created_at <= now - timedelta(hours=hours),
+        .where(rt.c.status == "pending", not_(recent(rt)), not_(recent_twin),
                or_(r.c.expires_at.is_(None), r.c.expires_at <= now),
                ~starts_with_reason(rt.c.reasons, "held_"),
                not_(exists().where(fe.c.event_id == e.c.id, fe.c.fast_alert_id == fa.c.id,
-                                   fa.c.pushed.is_(True))),
-               # Reopened by a moderator: another full wait before the system closes it again
-               # (review I1, 15 Dec 2026).
-               not_(exists().where(al.c.target_id == rt.c.id,
-                                   al.c.action == "review.reopened",
-                                   al.c.at > now - timedelta(hours=hours)))))).scalars())
+                                   fa.c.pushed.is_(True)))))).scalars())
     closed = 0
     for task_id in ids:
         event_id = (await conn.execute(update(rt).where(

@@ -633,7 +633,10 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
   Flagged and sensitive items (crime, protest, accident, unclear place/time) are included; only
   `pending` items count (`in_review` / `needs_info` were taken by a person). Runs in the hourly
   housekeeping (closes between 48 and 49 h). An item the moderator reopens gets another full
-  48 h (review 15 Dec).
+  48 h (review 15 Dec). Duplicates (Omar 15 Dec): an item with another report in the same
+  UNVERIFIED alert, or linked as possibly the same event (either way), is never closed alone;
+  the set closes together once its newest item has waited 48 h, so a public "N people
+  reported" count never drops and nothing waits forever.
 - **Not changed** (Omar): public UNVERIFIED lifetime (6 h) and confirmed alert lifetime (24 h
   without activity).
 

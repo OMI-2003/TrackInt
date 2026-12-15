@@ -136,6 +136,44 @@ def test_community_report_closed_ends_its_group_without_points(fa):
     assert profile["points"] == 0
 
 
+def test_reports_of_one_group_close_together_when_the_newest_is_48h_old(fa):
+    """Omar 15 Dec 2026: an item with duplicates is never closed alone - the set closes together
+    once its newest item is 48 h old, so the public "N people reported" count never drops."""
+    ug = fa.model_copy(update={"unverified_display_enabled": True, "fast_alerts_enabled": False})
+    old = report(ug, "Landslide near the village, road blocked", ip="10.0.0.1")
+    new = report(ug, "Landslide here, boulders on the road", lat=30.502, ip="10.0.0.2")
+    groups = sql(ug, "SELECT fast_alert_id, count(*) FROM fast_alert_events GROUP BY 1")
+    assert [g[1] for g in groups] == [2]                    # both in one UNVERIFIED alert
+    assert sql(ug, "SELECT pushed FROM fast_alerts") == [(False,)]
+    # Only the shared alert may tie them here (the link rule has its own test below).
+    sql(ug, "UPDATE events SET extra = extra - 'possible_same_events'")
+    age(ug, 49, raw_id=old)
+    age(ug, 10, raw_id=new)
+    assert close(ug) == 0
+    assert status(ug, raw_id=old).status == "pending"
+    age(ug, 49, raw_id=new)
+    assert close(ug) == 2
+    assert status(ug, raw_id=old).decision == status(ug, raw_id=new).decision == "acknowledge"
+
+
+def test_linked_same_event_items_close_together(fa):
+    """The same quake from two sources (possible_same_events link, either direction)."""
+    add_feed(fa, "emsc", "Earthquake of magnitude 4.1 near Uttarkashi")
+    add_feed(fa, "usgs", "Earthquake of magnitude 4.0 near Uttarkashi", source="usgs_earthquakes")
+    sql(fa, "UPDATE events e SET extra = e.extra || jsonb_build_object('possible_same_events', "
+            "jsonb_build_array(jsonb_build_object('event_id', o.id))) FROM raw_items r, events o "
+            "JOIN raw_items ro ON ro.id = o.raw_item_id "
+            "WHERE r.id = e.raw_item_id AND r.external_id = 'usgs' AND ro.external_id = 'emsc'")
+    age(fa, 49, external_id="emsc")
+    age(fa, 10, external_id="usgs")
+    assert close(fa) == 0                                  # older one: its newer twin waits
+    age(fa, 10, external_id="emsc")
+    age(fa, 49, external_id="usgs")
+    assert close(fa) == 0                                  # link read the other way too
+    age(fa, 49, external_id="emsc")
+    assert close(fa) == 2
+
+
 def test_report_of_a_pushed_group_keeps_waiting(fa):
     rid = report(fa, "Landslide near the village, road blocked")
     sql(fa, "UPDATE fast_alerts SET pushed = true")
