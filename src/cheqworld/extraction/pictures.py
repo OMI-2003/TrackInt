@@ -30,7 +30,17 @@ log = logging.getLogger(__name__)
 
 METHOD = "picture_model"
 MODEL_NAME = "google/siglip2-base-patch16-224 @75de2d55"
-PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
+PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".heic"}   # .heic: iPhone (15 Dec 2026)
+
+
+def open_heic_too() -> None:
+    """Let Pillow open iPhone .heic photos (pillow-heif, free, BSD; in the `ml` packages)."""
+    try:
+        import pillow_heif
+
+        pillow_heif.register_heif_opener()
+    except ImportError:
+        log.warning("pillow-heif not installed: .heic photos cannot be read")
 VIDEO_SUFFIXES = {".mp4", ".mov", ".3gp", ".webm"}
 
 
@@ -114,6 +124,8 @@ def images_for(media: MediaRef, media_root: Path, cfg: PictureConfig) -> list:
     path = resolve_media_path(media_root, media.stored_path)
     suffix = path.suffix.lower()
     if media.kind == ReportType.PHOTO and suffix in PHOTO_SUFFIXES:
+        if suffix == ".heic":
+            open_heic_too()
         with Image.open(path) as im:
             im.draft("RGB", (1024, 1024))        # JPEG: decode small (bounded memory)
             im = ImageOps.exif_transpose(im)     # phone photos the right way up

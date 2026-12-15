@@ -679,6 +679,17 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
   Risk score bands 4 -> 3: green 0-24 "Low risk", orange 25-59 "Moderate risk", red 60-100 "High
   risk" (EN + HI, same words as severity: fix G). Map key says which colour is which.
 
+## Media fixes (Omar 15 Dec 2026: "fix everything u feels should be fixed")
+- Voice notes and video sound: up to **10 minutes** transcribed (`STT_MAX_SECONDS` 600; was 2).
+- Whisper gets a **word list** (`config/speech_words.yaml`, Hindi / English): "बादल फता" ->
+  "बादल फटा". No fuzzy Hindi keyword matching (wrong matches).
+- iPhone **.heic** photos: read for text (OCR on a PNG copy) and by the picture model
+  (pillow-heif, free BSD, `ml` packages).
+- The photo's own **GPS and time** (EXIF): no location sent -> the photo's GPS is used (signal
+  `location_from_photo`); hints `photo_taken_far` (> 5 km) and `photo_old` (> 2 days,
+  `photo_checks` in alert_rules.yaml); a photo-only report with an old photo is held
+  (`held_picture_old`). Help only; the photo's exact GPS stays private.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     tessdata_dir: Path | None = None     # default Local-Tools/models/tessdata
     # Speech-to-text (Whisper large-v3-turbo): voice notes and video sound; off unless enabled
     stt_enabled: bool = False
-    stt_max_seconds: float = 120.0
+    stt_max_seconds: float = 600.0       # 10 min (Omar 15 Dec 2026; was 2 min)
     stt_min_confidence: float = 0.5      # below: shown to moderators, not used by the rules
     stt_threads: int = 8                 # M4: ~8 s per voice note
     stt_model_dir: Path | None = None    # default Local-Tools/models/faster-whisper-large-v3-turbo

@@ -52,7 +52,8 @@ shown at once (`UNVERIFIED_DISPLAY_ENABLED=true`), all AI helpers on.
 |---|---|---|
 | Text from PDFs and Word files | done | event detail `analysis_text` |
 | Text from photos and scanned pages (OCR) | built (`OCR_ENABLED`; needs Tesseract + `download-models`) | event detail `analysis_text` |
-| Voice notes and video sound to text (Whisper) | built, off (`STT_ENABLED`, needs `download-models`) | event detail |
+| Voice notes and video sound to text (Whisper; up to 10 min, hazard word list since 15 Dec 2026) | built, off (`STT_ENABLED`, needs `download-models`) | event detail |
+| Photo GPS + time hints (EXIF), iPhone .heic photos | built 15 Dec 2026 | moderator cards (reasons), event detail |
 | Picture understanding: the scene in photos and video frames (SigLIP 2; landslide, flood, heavy rain, fire, snow, avalanche) | built 15 Dec 2026, off (`PICTURE_MODEL_ENABLED`, needs `download-models`) | moderator cards (chip "Picture AI"), `cheqworld eval-pictures` |
 | Language (Hindi / English / Hinglish), timing PRE/LIVE/POST/UNCLEAR | done | event detail |
 | Hazard category: keyword rules (EN + Hinglish + Hindi) | done | 17 categories + "other", 8 topics (`config/taxonomy.yaml`) |

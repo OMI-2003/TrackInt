@@ -616,7 +616,11 @@ failed - check by hand". Flagged: `flag_sensitive` "mentions a community, religi
 election", `flag_chain` "chain-message words like please share", `flag_model_*` "the AI is
 unsure", `flag_picture_only` "photo or video only: the picture AI named the hazard" (shown,
 never pushed on its own; 15 Dec 2026). Held also: `held_picture_time` "photo or video only and
-no time given (an old photo?)". `released_by_moderator` = a moderator released it from a hold.
+no time given (an old photo?)", `held_picture_old` "photo or video only and the photo is days
+old". Hints (15 Dec 2026, help only): `photo_taken_far` "photo taken far from the reported place"
+(more than `photo_checks.far_km`, 5 km, by the photo's own GPS), `photo_old` "photo taken days
+before the report" (more than `photo_checks.old_days`, 2); signal `location_from_photo` when no
+location was sent and the photo's GPS was used. `released_by_moderator` = a moderator released it from a hold.
 `GET /v1/review/tasks?held=only|exclude&flagged=only|exclude` filters them; flagged tasks are
 listed right after urgent ones. `POST /v1/review/tasks/{id}/release` shows a held report as
 UNVERIFIED (not a confirmation, no push; 409 if it is not held). When rejecting, send

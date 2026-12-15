@@ -82,7 +82,9 @@ def test_ocr_problems_are_reported_not_raised(monkeypatch, tmp_path, run, expect
 def test_heic_and_switched_off_ocr(tmp_path):
     heic = MediaRef(kind=ReportType.PHOTO, stored_path="a.heic", sha256="0" * 64, size_bytes=1)
     (tmp_path / "a.heic").write_bytes(b"x")
-    assert extract_text(heic, tmp_path, ocr_settings()).status == "unsupported"
+    # 15 Dec 2026: .heic photos are read (tests/test_media_fixes.py); a broken one is "failed"
+    result = extract_text(heic, tmp_path, ocr_settings())
+    assert result.status == "failed" and ".heic" in result.message
     jpg = heic.model_copy(update={"stored_path": "a.jpg"})
     assert extract_text(jpg, tmp_path, Settings(_env_file=None, ocr_enabled=False)).status \
         == "not_configured"

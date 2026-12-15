@@ -279,6 +279,7 @@ const REASONS = {
   possible_spam_links: "Many links, possible spam", fast_alert_sent: "UNVERIFIED alert already went out",
   fast_alert_unconfirmed_3h: "Alert still unconfirmed after 3 h", fast_alert_held_back: "Fast alert held back by a safety limit",
   matches_confirmed_incident: "Matches a confirmed incident", released_by_moderator: "Released by a moderator",
+  photo_taken_far: "Photo taken far from the reported place", photo_old: "Photo taken days before the report (old photo?)",
 };
 const FILTER = {
   held_abuse: "Abusive words", held_sensitive: "Communal violence or blame on a community",
@@ -290,6 +291,7 @@ const FILTER = {
   flag_sensitive: "Mentions a community, religion, party or election", flag_chain: "Chain message (please share)",
   flag_picture_only: "Photo or video only: the picture AI named the hazard",
   held_picture_time: "Photo or video only, and no time given (an old photo?)",
+  held_picture_old: "Photo or video only, and the photo is days old",
   flag_model_abusive: "AI unsure: abusive?", flag_model_violence: "AI unsure: violence?", flag_model_hate: "AI unsure: hateful?",
 };
 function reasonChip(r) {

@@ -42,6 +42,25 @@ def _words_to_text(tsv: str) -> tuple[str, float | None]:
 
 
 def ocr_image(path: Path, settings: Settings) -> ExtractionResult:
+    if path.suffix.lower() == ".heic":
+        # iPhone photos (15 Dec 2026): Tesseract cannot read HEIC, so it reads a PNG copy made
+        # in a temporary folder; the original file is never changed.
+        import tempfile
+
+        try:
+            from PIL import Image
+
+            from cheqworld.extraction.pictures import open_heic_too
+
+            open_heic_too()
+            with tempfile.TemporaryDirectory() as tmp, Image.open(path) as im:
+                png = Path(tmp) / "photo.png"
+                im.convert("RGB").save(png)
+                return ocr_image(png, settings)
+        except Exception as exc:  # noqa: BLE001 - an odd file must never stop the report
+            return ExtractionResult(status="failed", method=METHOD,
+                                    message="Could not read the .heic photo "
+                                            f"({exc.__class__.__name__}).")
     if path.suffix.lower() not in OCR_SUFFIXES:
         return ExtractionResult(status="unsupported", method=METHOD,
                                 message=f"OCR cannot read {path.suffix} files yet; a moderator "

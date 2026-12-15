@@ -5,6 +5,7 @@ categories -> duplicate & location matching -> common quality checks -> review /
 import asyncio
 import logging
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from cheqworld import PIPELINE_VERSION
 from cheqworld.auth import SYSTEM_ACTOR
@@ -19,6 +20,7 @@ from cheqworld.config_files import Taxonomy, load_alert_rules, load_place_rules,
 from cheqworld.connectors.registry import sources_of_kind
 from cheqworld.core import audit
 from cheqworld.core.enums import EventTiming, ReportType, SourceType
+from cheqworld.core.geo import haversine_m
 from cheqworld.core.text import detect_script, guess_language, normalize_text
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, Engine, repo
@@ -72,6 +74,9 @@ def check_required_fields(raw: RawItem) -> list[str]:
 PICTURE_METHOD = "picture_model"
 PICTURE_ONLY_FLAG = "flag_picture_only"
 PICTURE_TIME_HOLD = "held_picture_time"
+PICTURE_OLD_HOLD = "held_picture_old"
+PHOTO_FAR = "photo_taken_far"
+PHOTO_OLD = "photo_old"
 
 
 def add_picture_category(categories: list[CategorySuggestion], picture: dict,
@@ -89,8 +94,26 @@ def add_picture_category(categories: list[CategorySuggestion], picture: dict,
                                       method=METHOD, model_version=MODEL_NAME)]
 
 
+def photo_check_reasons(photo: dict | None, raw: RawItem, rules) -> list[str]:
+    """Hints from the photo's own GPS and time (15 Dec 2026; config `photo_checks`)."""
+    if not photo:
+        return []
+    cfg = rules.raw.get("photo_checks") or {"far_km": 5, "old_days": 2}
+    out = []
+    point = raw.submitted_location
+    if photo.get("lat") is not None and point and not photo.get("location_used"):
+        lon, lat = point.coordinates
+        if haversine_m(lat, lon, photo["lat"], photo["lon"]) > float(cfg["far_km"]) * 1000:
+            out.append(PHOTO_FAR)
+    if photo.get("taken_at"):
+        taken = datetime.fromisoformat(photo["taken_at"])
+        if taken < raw.timestamps.received_at - timedelta(days=float(cfg["old_days"])):
+            out.append(PHOTO_OLD)
+    return out
+
+
 def picture_only_reasons(categories: list[CategorySuggestion], timing: EventTiming,
-                         taxonomy) -> list[str]:
+                         taxonomy, old_photo: bool = False) -> list[str]:
     """Omar 15 Dec 2026 ("Careful"): a report whose hazard comes only from the picture is shown
     only when the reporter said it is happening now or expected (an old forwarded disaster photo
     must not look current); it is flagged, so it never pushes on its own and never counts as a
@@ -98,6 +121,8 @@ def picture_only_reasons(categories: list[CategorySuggestion], timing: EventTimi
     named = [c for c in categories if c.label != taxonomy.fallback]
     if not named or any(c.method != PICTURE_METHOD for c in named):
         return []
+    if old_photo:   # the photo itself says it was taken days before the report
+        return [PICTURE_OLD_HOLD]
     return [PICTURE_ONLY_FLAG] if timing in (EventTiming.LIVE, EventTiming.PRE) \
         else [PICTURE_TIME_HOLD]
 
@@ -128,8 +153,9 @@ async def ingest(ctx: PipelineContext, raw: RawItem) -> Event:
 
 
 async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem,
-                           picture: dict | None = None) -> Event:
-    """`picture`: the picture model's result for the report's photo / video (report_job.py)."""
+                           picture: dict | None = None, photo: dict | None = None) -> Event:
+    """`picture`: the picture model's result for the report's photo / video; `photo`: the
+    photo's own GPS and time (report_job.py, 15 Dec 2026)."""
     s, now = ctx.settings, utcnow()
 
     cleaned = normalize_text(raw.original_text or "")
@@ -259,7 +285,16 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem,
         except Exception:  # noqa: BLE001
             log.exception("Report filter failed for raw item %s; report held", raw.id)
             held = [FILTER_ERROR]
-        held += picture_only_reasons(categories, timing.classification, ctx.taxonomy)
+        photo_reasons = photo_check_reasons(photo, raw, load_alert_rules(s.config_dir))
+        if photo and photo.get("location_used"):
+            quality.signals.append(Signal(
+                code="location_from_photo", severity="info",
+                message="No location was sent: the place comes from the photo's own GPS. "
+                        "A moderator checks it."))
+        review.reasons = list(review.reasons) + [r for r in photo_reasons
+                                                 if r not in review.reasons]
+        held += picture_only_reasons(categories, timing.classification, ctx.taxonomy,
+                                     old_photo=PHOTO_OLD in photo_reasons)
         if held:
             review.reasons = list(review.reasons) + [r for r in held if r not in review.reasons]
 
@@ -305,7 +340,8 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem,
                **({"possible_same_events": same_events} if same_events else {}),
                **({"category_model_scores": model_scores} if model_scores else {}),
                **({"category_model_top": model_top} if model_top else {}),
-               **({"picture_model": picture} if picture is not None else {})},
+               **({"picture_model": picture} if picture is not None else {}),
+               **({"photo_meta": photo} if photo else {})},
     )
 
     task: ReviewTask | None = None

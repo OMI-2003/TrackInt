@@ -10,9 +10,11 @@ from typing import Any
 
 from cheqworld.db import repo
 from cheqworld.extraction.extractors import extract_text
+from cheqworld.extraction.photo_meta import photo_meta_for
 from cheqworld.extraction.pictures import analyse_pictures
 from cheqworld.ingestion.pipeline import PipelineContext, process_raw_item
 from cheqworld.jobs.worker import PermanentJobError
+from cheqworld.schemas.common import GeoPoint
 
 PROCESS_REPORT = "process_report"
 
@@ -37,9 +39,17 @@ async def process_report_job(ctx: PipelineContext, job: dict[str, Any]) -> None:
     # Picture model (15 Dec 2026): what the photo / video shows; None when off or no picture.
     picture = await asyncio.to_thread(analyse_pictures, raw.media, ctx.settings.media_dir,
                                       ctx.settings)
+    # The photo's own GPS and time (15 Dec 2026). No location sent: the photo's GPS is used for
+    # processing (the stored original is never changed).
+    photo = await asyncio.to_thread(photo_meta_for, raw.media, ctx.settings.media_dir)
+    if photo and raw.submitted_location is None and photo.get("lat") is not None:
+        raw = raw.model_copy(update={
+            "submitted_location": GeoPoint.from_latlon(photo["lat"], photo["lon"]),
+            "location_accuracy_m": None})
+        photo = {**photo, "location_used": True}
 
     async with ctx.engine.begin() as conn:
         if await repo.event_id_for_raw_item(conn, raw_id) is not None:
             return  # another run finished first
         await repo.save_media_extraction(conn, raw)
-        await process_raw_item(conn, ctx, raw, picture=picture)
+        await process_raw_item(conn, ctx, raw, picture=picture, photo=photo)

@@ -161,8 +161,14 @@ sha256 e76620f8...); the other three were deleted. Hindi names are often misspel
 ("जो शीमत" for जोशीमठ), so place matching from voice is weaker than from typed text; hazard
 words come through more often (भूस्खलन, हिमस्खलन, बादल फटा). Synthetic voices are cleaner than
 real phone audio: re-measure on real voice reports. Language is chosen between Hindi and English
-only (Urdu probability counts as Hindi). Settings: `STT_ENABLED`, `STT_MAX_SECONDS` (120),
-`STT_MIN_CONFIDENCE` (0.5; test notes scored 0.69-0.92), `STT_THREADS` (8).
+only (Urdu probability counts as Hindi). Settings: `STT_ENABLED`, `STT_MAX_SECONDS` (600 since
+15 Dec 2026; was 120), `STT_MIN_CONFIDENCE` (0.5; test notes scored 0.69-0.92), `STT_THREADS` (8).
+
+**Word list (15 Dec 2026, Omar):** Whisper gets hazard and place words before it listens
+(`config/speech_words.yaml`, Hindi or English by the detected language). On a Hindi voice note
+it fixed "बादल फता" -> "बादल फटा" and "बंध" -> "बंद" (so the cloudburst / road-closed keywords
+match); "सड़क" was still misheard. The existing Hindi + English fixtures still pass. Loose
+("fuzzy") Hindi keyword matching was not added: it would match wrong words.
 
 
 ## Report filter questions (second job of the category model) - 19 Nov 2026

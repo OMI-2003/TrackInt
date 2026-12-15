@@ -67,6 +67,19 @@ def _model(settings: Settings):
     return _cache[key]
 
 
+def word_list(settings: Settings, language: str) -> str | None:
+    """Hazard and place words for Whisper in this language, or None (file missing or broken:
+    transcribed as before)."""
+    try:
+        import yaml
+
+        words = yaml.safe_load((settings.config_dir / "speech_words.yaml").read_text("utf-8"))
+        return str(words.get(language) or "").strip() or None
+    except Exception:  # noqa: BLE001 - a word list must never stop a transcription
+        log.warning("speech_words.yaml could not be read; transcribing without a word list")
+        return None
+
+
 def transcribe(path: Path, settings: Settings) -> ExtractionResult:
     try:
         audio, cut = decode_audio(path, settings.stt_max_seconds)
@@ -80,8 +93,10 @@ def transcribe(path: Path, settings: Settings) -> ExtractionResult:
             _, _, probs = model.detect_language(audio)
             p = dict(probs)
             language = "hi" if p.get("hi", 0) + p.get("ur", 0) >= p.get("en", 0) else "en"
+            # Hazard and place words first (config/speech_words.yaml, 15 Dec 2026).
             segments, _ = model.transcribe(audio, language=language, beam_size=5,
-                                           vad_filter=True)
+                                           vad_filter=True,
+                                           initial_prompt=word_list(settings, language))
             segments = list(segments)
     except Exception as exc:  # noqa: BLE001 - a broken model must not stop the worker
         log.exception("Speech-to-text failed")
