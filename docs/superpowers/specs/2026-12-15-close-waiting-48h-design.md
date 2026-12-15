@@ -37,4 +37,6 @@ forever: on 15 Dec, 3 earthquake items (EMSC) had waited up to 69 h.
 Closes a 49 h earthquake item; keeps a 47 h one; keeps a 49 h item with `expires_at` in the future
 and closes it once expired; keeps a 49 h held report; closes a 49 h flagged / community report and
 ends its UNVERIFIED group; keeps a pushed group's report; closed item gives no points and can be
-reopened; setting value is 48.
+reopened (and not closed again for 48 h); setting value is 48. Duplicates: two reports of one
+alert close together once the newest is 48 h old; linked items (either way) too; an unrelated
+recent report never stops other closes (review C1).

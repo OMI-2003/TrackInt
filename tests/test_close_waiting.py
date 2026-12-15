@@ -156,6 +156,20 @@ def test_reports_of_one_group_close_together_when_the_newest_is_48h_old(fa):
     assert status(ug, raw_id=old).decision == status(ug, raw_id=new).decision == "acknowledge"
 
 
+def test_unrelated_recent_report_does_not_stop_other_closes(fa):
+    """Review C1 (15 Dec 2026): a fresh report in its OWN alert is no duplicate of anything else -
+    an old, unrelated item must still close."""
+    ug = fa.model_copy(update={"unverified_display_enabled": True, "fast_alerts_enabled": False})
+    add_feed(ug, "quake", "Earthquake of magnitude 4.1 near Uttarkashi")
+    fresh = report(ug, "Landslide near the village, road blocked")
+    assert len(sql(ug, "SELECT 1 FROM fast_alert_events")) == 1     # the report's own alert
+    age(ug, 49, external_id="quake")
+    age(ug, 1, raw_id=fresh)
+    assert close(ug) == 1
+    assert status(ug, external_id="quake").decision == "acknowledge"
+    assert status(ug, raw_id=fresh).status == "pending"
+
+
 def test_linked_same_event_items_close_together(fa):
     """The same quake from two sources (possible_same_events link, either direction)."""
     add_feed(fa, "emsc", "Earthquake of magnitude 4.1 near Uttarkashi")

@@ -244,8 +244,10 @@ async def close_waiting(conn: Conn, settings: Settings, rules: AlertRules,
 
     rt2, e2 = rt.alias("twin_task"), e.alias("twin")
     fe1, fe2 = fe.alias("fe_self"), fe.alias("fe_twin")
+    # correlate(e, e2): tie the inner check to THIS item and its twin (review C1 - without it
+    # SQLAlchemy read `events` as a new table, so any grouped report counted as a twin).
     twin = or_(exists().where(fe1.c.event_id == e.c.id, fe2.c.event_id == e2.c.id,
-                              fe1.c.fast_alert_id == fe2.c.fast_alert_id),
+                              fe1.c.fast_alert_id == fe2.c.fast_alert_id).correlate(e, e2),
                links(e, e2), links(e2, e))
     recent_twin = exists().where(rt2.c.event_id == e2.c.id, e2.c.id != e.c.id, twin,
                                  recent(rt2))
