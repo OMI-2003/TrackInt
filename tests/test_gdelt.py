@@ -188,8 +188,11 @@ async def test_server_error_fails_the_run():
             await GdeltConnector().fetch_live(client, Settings(_env_file=None), NOW, FakeState())
 
 
-def test_cli_prints_one_clear_line_instead_of_a_traceback():
-    env = {**os.environ, "SOURCES_ENABLED": "", "PYTHONDONTWRITEBYTECODE": "1"}
+def test_cli_prints_one_clear_line_instead_of_a_traceback(pg_url):
+    # The CLI uses a throwaway test database, never the machine's own DATABASE_URL (GitHub CI
+    # 15 Dec 2026: the default local password failed there; on the Mac it read the demo DB).
+    env = {**os.environ, "SOURCES_ENABLED": "", "PYTHONDONTWRITEBYTECODE": "1",
+           "DATABASE_URL": pg_url}
     proc = subprocess.run([sys.executable, "-m", "cheqworld.cli", "run-connector", "gdelt"],
                           cwd=PROJECT_ROOT, env=env, capture_output=True, text=True, timeout=60)
     assert proc.returncode == 1
