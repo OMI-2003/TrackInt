@@ -65,6 +65,8 @@ const flag = statusBadge(["flag_chain"]);
 check(flag && flag.className === "chip warn" && flag.textContent.startsWith("Please check"),
       "flagged");
 check(statusBadge(["fast_alert_held_back"]) === null, "not a filter hold");
+check(statusBadge(["flag_picture_only"]).textContent === "Please check: photo only", "photo only");
+check(statusBadge(["held_picture_time"]).textContent.startsWith("Held"), "photo, no time");
 check(statusBadge([]) === null, "plain report");
 say("OK");
 """

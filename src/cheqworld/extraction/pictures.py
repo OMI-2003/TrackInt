@@ -83,24 +83,41 @@ def frame_indices(total: int, n: int) -> list[int]:
     return [int((i + 0.5) * total / n) for i in range(n)]
 
 
+def _to_image(frame):
+    return frame.to_image()
+
+
 def video_frames(path: Path, max_frames: int):
-    """Up to `max_frames` pictures from a video, spread through the whole clip (PyAV)."""
+    """Up to `max_frames` pictures from a video, spread through the whole clip (PyAV). Only the
+    chosen frames become pictures (review C1: a long clip held as pictures needs many GB)."""
     import av
 
     with av.open(str(path)) as container:
         stream = container.streams.video[0]
-        frames = [f.to_image() for f in container.decode(stream)]  # short clips (<= 50 MB)
-    return [frames[i] for i in frame_indices(len(frames), max_frames)]
+        total = stream.frames or sum(1 for p in container.demux(stream) if p.size)
+    with av.open(str(path)) as container:
+        stream = container.streams.video[0]
+        wanted = set(frame_indices(total, max_frames))
+        out = []
+        for i, frame in enumerate(container.decode(stream)):
+            if i in wanted:
+                out.append(_to_image(frame))
+                if len(out) == len(wanted):
+                    break
+    return out
 
 
 def images_for(media: MediaRef, media_root: Path, cfg: PictureConfig) -> list:
     """The pictures to look at: a photo itself, or frames of a video; nothing for other files."""
-    from PIL import Image
+    from PIL import Image, ImageOps
 
     path = resolve_media_path(media_root, media.stored_path)
     suffix = path.suffix.lower()
     if media.kind == ReportType.PHOTO and suffix in PHOTO_SUFFIXES:
         with Image.open(path) as im:
+            im.draft("RGB", (1024, 1024))        # JPEG: decode small (bounded memory)
+            im = ImageOps.exif_transpose(im)     # phone photos the right way up
+            im.thumbnail((1024, 1024))           # the model looks at 224 x 224 anyway
             return [im.convert("RGB")]
     if media.kind == ReportType.VIDEO and suffix in VIDEO_SUFFIXES:
         return [im.convert("RGB") for im in video_frames(path, cfg.max_frames)]
@@ -167,7 +184,9 @@ _cache: dict[str, Any] = {}
 
 
 def get_picture_model(settings: Settings) -> SiglipPictures | None:
-    """The shared model if PICTURE_MODEL_ENABLED and its files are present, else None."""
+    """The shared model if PICTURE_MODEL_ENABLED and its files are present, else None. A model
+    that fails to load is remembered as None (logged once): reports go on as before (review I3,
+    like the text model)."""
     if not settings.picture_model_enabled:
         return None
     path = settings.picture_model_path
@@ -178,8 +197,12 @@ def get_picture_model(settings: Settings) -> SiglipPictures | None:
     key = str(path)
     with _lock:
         if key not in _cache:
-            _cache[key] = SiglipPictures(path, load_picture_config(settings.config_dir))
-            log.info("Picture model loaded: %s", MODEL_NAME)
+            try:
+                _cache[key] = SiglipPictures(path, load_picture_config(settings.config_dir))
+                log.info("Picture model loaded: %s", MODEL_NAME)
+            except Exception:  # noqa: BLE001 - a broken model must never stop reports
+                log.exception("Picture model could not be loaded; photos handled as before")
+                _cache[key] = None
     return _cache[key]
 
 
@@ -189,10 +212,16 @@ def analyse_pictures(media: list[MediaRef], media_root: Path,
     the report is then handled exactly as before)."""
     if not settings.picture_model_enabled:
         return None
-    model = get_picture_model(settings)
-    if model is None:
+    if not any(m.kind in (ReportType.PHOTO, ReportType.VIDEO) for m in media):
+        return None   # no picture: the 1.5 GB model is not even loaded
+    try:
+        model = get_picture_model(settings)
+        if model is None:
+            return None
+        cfg = load_picture_config(settings.config_dir)
+    except Exception:  # noqa: BLE001 - never stop a report
+        log.exception("Picture model unavailable; photos handled as before")
         return None
-    cfg = load_picture_config(settings.config_dir)
     for m in media:
         try:
             images = images_for(m, media_root, cfg)
@@ -202,6 +231,5 @@ def analyse_pictures(media: list[MediaRef], media_root: Path,
                 frames = model.scores(images)
             return decide(frames, cfg)
         except Exception:  # noqa: BLE001 - an odd file must never stop the report
-            log.exception("Picture model failed on %s", m.stored_path)
-            return None
+            log.exception("Picture model failed on %s; trying the next file", m.stored_path)
     return None

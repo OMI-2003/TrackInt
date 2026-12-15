@@ -3,7 +3,8 @@
 Implemented: plain-text documents; OCR for photos and scanned-page images (Tesseract, approved
 16 Nov 2026, on when OCR_ENABLED=true); PDF (text layer, or OCR of scanned JPEG pages) and Word
 .docx (documents.py); speech-to-text for voice notes and the sound of videos (speech.py, on
-when STT_ENABLED=true). Video pictures are not analysed.
+when STT_ENABLED=true). What photos and video pictures SHOW is recognised by the picture
+model (extraction/pictures.py, 15 Dec 2026), not here.
 Disabled extractors return status="not_configured" so moderators know to inspect the original.
 """
 

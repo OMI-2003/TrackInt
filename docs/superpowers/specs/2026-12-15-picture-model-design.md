@@ -35,6 +35,13 @@ releases it. "This level is to be managed": the scene itself must be recognised.
 5. Switch `PICTURE_MODEL_ENABLED` (off by default; on in the demo `.env` after measuring);
    missing model files -> skipped, report handled as today.
 
+## After review (15 Dec 2026, Omar "Careful")
+- Photo only (only the picture names the hazard): shown only with timing LIVE / PRE from the
+  reporter, as `flag_picture_only` (never pushes alone, never a witness, "Please check: photo
+  only"); otherwise `held_picture_time`. The filter's hazard exemption uses text categories only.
+- Video: only the chosen frames are converted (memory); a model that fails to load is skipped.
+- Photos: EXIF orientation, decoded at most 1024 px. Coverage gap: iPhone .heic (next step).
+
 ## Not in this step
 Sound model (rain / thunder / rushing water: separate question later), photo GPS / time hints,
 .heic photos, longer recordings, Hindi spelling (the 4 small fixes, next).

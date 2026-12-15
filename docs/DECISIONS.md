@@ -664,6 +664,12 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
   categories (method `picture_model`) like the text model's suggestion, so the report shows as
   UNVERIFIED; unsure = chip only. Moderator cards carry `picture_pick`; chip "Picture AI: …".
   Never verifies, publishes or pushes by itself. Switch `PICTURE_MODEL_ENABLED` (off by default).
+- Photo only (Omar "Careful", after review): when only the picture names the hazard, the report
+  is shown only if the reporter said Happening now / Expected (`flag_picture_only`: shown, never
+  pushed alone, never a witness, "Please check: photo only"); otherwise held
+  (`held_picture_time`: an old forwarded photo must not look current). The report filter judges
+  the words without the picture's help (a threat under a landslide photo stays held). Video:
+  only the 8 chosen frames become pictures; a model that fails to load is skipped.
 - Test set: both (Claude's Wikimedia Commons photos, never in Git; Omar's real photos later).
   Next: sound model (rain / thunder) is a separate question; then the 4 small media fixes.
 

@@ -284,6 +284,8 @@ const FILTER = {
   held_filter_error: "The filter failed - check by hand", held_model_abusive: "AI: abusive",
   held_model_violence: "AI: threatens violence", held_model_hate: "AI: hateful",
   flag_sensitive: "Mentions a community, religion, party or election", flag_chain: "Chain message (please share)",
+  flag_picture_only: "Photo or video only: the picture AI named the hazard",
+  held_picture_time: "Photo or video only, and no time given (an old photo?)",
   flag_model_abusive: "AI unsure: abusive?", flag_model_violence: "AI unsure: violence?", flag_model_hate: "AI unsure: hateful?",
 };
 function reasonChip(r) {
@@ -305,6 +307,7 @@ function waitLine(card, x) {
 function statusBadge(reasons) {
   const rs = reasons || [];
   if (rs.some((r) => r.startsWith("held_"))) return el("span", { class: "chip crit" }, "Held: not public until you release it");
+  if (rs.includes("flag_picture_only")) return el("span", { class: "chip warn" }, "Please check: photo only");
   if (rs.some((r) => r.startsWith("flag_"))) return el("span", { class: "chip warn" }, "Please check: shown to the public");
   return null;
 }

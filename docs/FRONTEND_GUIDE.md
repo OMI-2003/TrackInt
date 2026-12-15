@@ -612,7 +612,9 @@ rejected as fake or abusive", `held_copy` "copy of a held report", `held_campaig
 message forwarded by several people within minutes", `held_filter_error` "the filter itself
 failed - check by hand". Flagged: `flag_sensitive` "mentions a community, religion, party or
 election", `flag_chain` "chain-message words like please share", `flag_model_*` "the AI is
-unsure". `released_by_moderator` = a moderator released it from a hold.
+unsure", `flag_picture_only` "photo or video only: the picture AI named the hazard" (shown,
+never pushed on its own; 15 Dec 2026). Held also: `held_picture_time` "photo or video only and
+no time given (an old photo?)". `released_by_moderator` = a moderator released it from a hold.
 `GET /v1/review/tasks?held=only|exclude&flagged=only|exclude` filters them; flagged tasks are
 listed right after urgent ones. `POST /v1/review/tasks/{id}/release` shows a held report as
 UNVERIFIED (not a confirmation, no push; 409 if it is not held). When rejecting, send

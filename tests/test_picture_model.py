@@ -74,7 +74,8 @@ def _clip(path, frames=40):
     v = out.add_stream("mpeg4", rate=10)
     v.width, v.height, v.pix_fmt = 64, 48, "yuv420p"
     for i in range(frames):
-        f = av.VideoFrame.from_ndarray(np.full((48, 64, 3), i * 5, np.uint8), format="rgb24")
+        pixels = np.full((48, 64, 3), (i * 5) % 256, np.uint8)
+        f = av.VideoFrame.from_ndarray(pixels, format="rgb24")
         f.pts = i
         for p in v.encode(f):
             out.mux(p)
@@ -113,12 +114,14 @@ def _png() -> bytes:
     return buf.getvalue()
 
 
-def _send_photo(s, monkeypatch, scores):
+def _send_photo(s, monkeypatch, scores, text=None, timing="LIVE"):
     fake = FakePictures(scores)
     monkeypatch.setattr(pic, "get_picture_model", lambda _s: fake)
+    data = {"report_type": "photo", "lat": "30.5", "lon": "79.5"}
+    data.update({"timing_hint": timing} if timing else {})
+    data.update({"text": text} if text else {})
     with TestClient(create_app(s)) as client:
-        rid = client.post("/v1/reports", data={"report_type": "photo", "lat": "30.5",
-                                               "lon": "79.5", "timing_hint": "LIVE"},
+        rid = client.post("/v1/reports", data=data,
                           files={"file": ("scene.png", _png(), "image/png")}).json()["report_id"]
         drain_worker(s)
         detail = client.get(f"/v1/events/{event_id_for(s, rid)}", headers=MOD).json()
@@ -134,7 +137,9 @@ def test_a_scene_photo_becomes_a_hazard_report(settings, monkeypatch):
     assert fake.calls == 1
     cats = {c["label"]: c for c in event["categories"]}
     assert cats["landslide"]["method"] == "picture_model"
-    assert "held_no_hazard" not in event["review"]["reasons"]
+    assert not [r for r in event["review"]["reasons"] if r.startswith("held_")]
+    # Omar 15 Dec 2026 ("Careful"): photo only -> shown, but flagged: never pushes on its own
+    assert "flag_picture_only" in event["review"]["reasons"]
     assert event["extra"]["picture_model"]["sure"] is True
     assert event["processing"]["model_versions"]["picture"] == pic.MODEL_NAME
 
@@ -167,3 +172,71 @@ def test_measurement_counts_right_found_and_false_alarms():
         3, 1, 1, 3, 1)
     assert t["precision"] == pytest.approx(1 / 3, abs=1e-3)
     assert got["per_label"]["landslide"] == {"photos": 1, "top1_correct": 1}
+
+
+def test_a_photo_only_report_without_a_time_waits_for_the_moderator(settings, monkeypatch):
+    """Omar 15 Dec 2026 ("Careful"): an old forwarded disaster photo must not show as current;
+    a photo-only report is shown only when the reporter said Happening now or Expected."""
+    s = settings.model_copy(update={"picture_model_enabled": True})
+    event, _ = _send_photo(s, monkeypatch, {"landslide": 0.9, "normal": 0.1}, timing=None)
+    assert "landslide" in {c["label"] for c in event["categories"]}
+    assert "held_picture_time" in event["review"]["reasons"]
+
+
+def test_photo_with_hazard_words_is_not_photo_only(settings, monkeypatch):
+    s = settings.model_copy(update={"picture_model_enabled": True})
+    event, _ = _send_photo(s, monkeypatch, {"flood": 0.9, "normal": 0.1},
+                           text="Landslide near the village, road blocked", timing=None)
+    reasons = event["review"]["reasons"]
+    assert "flag_picture_only" not in reasons and "held_picture_time" not in reasons
+
+
+class ThreatModel:
+    """Text model: no hazard in the words, but the filter question 'violence' answers 0.95."""
+
+    def scores(self, text):
+        return {"landslide": 0.05, "flood": 0.05}
+
+    def ask(self, text, questions):
+        return {k: (0.95 if k == "violence" else 0.05) for k in questions}
+
+
+def test_a_picture_never_softens_the_filter_for_the_words(settings, monkeypatch):
+    """Review C2: the filter's hazard exemption is for hazard WORDS; a threat typed under a
+    landslide photo must still be held, never shown at once."""
+    monkeypatch.setattr("cheqworld.ingestion.pipeline.get_category_model",
+                        lambda _s: ThreatModel())
+    s = settings.model_copy(update={"picture_model_enabled": True})
+    event, _ = _send_photo(s, monkeypatch, {"landslide": 0.9, "normal": 0.1},
+                           text="tonight we finish all of them")
+    assert "held_model_violence" in event["review"]["reasons"]
+
+
+def test_a_broken_picture_model_never_stops_a_report(settings, monkeypatch, tmp_path):
+    """Review I3: a model that fails to load is skipped (logged once); reports go on as before."""
+    (tmp_path / "model.safetensors").write_bytes(b"not a model")
+    s = settings.model_copy(update={"picture_model_enabled": True, "picture_model_dir": tmp_path})
+
+    def broken(*a, **kw):
+        raise RuntimeError("corrupt model")
+    monkeypatch.setattr(pic, "SiglipPictures", broken)
+    pic._cache.clear()
+    assert pic.get_picture_model(s) is None and pic.get_picture_model(s) is None
+    with TestClient(create_app(s)) as client:
+        rid = client.post("/v1/reports", data={"report_type": "photo", "timing_hint": "LIVE"},
+                          files={"file": ("scene.png", _png(), "image/png")}).json()["report_id"]
+        drain_worker(s)
+        detail = client.get(f"/v1/events/{event_id_for(s, rid)}", headers=MOD).json()
+    assert "picture_model" not in detail["event"]["extra"]
+    pic._cache.clear()
+
+
+def test_video_frames_are_converted_only_when_chosen(tmp_path, monkeypatch):
+    """Review C1: a long video must never be turned into thousands of pictures in memory."""
+    clip = tmp_path / "long.mp4"
+    _clip(clip, frames=200)
+    calls = []
+    real = pic._to_image
+    monkeypatch.setattr(pic, "_to_image", lambda f: calls.append(1) or real(f))
+    images = pic.video_frames(clip, 8)
+    assert len(images) == 8 and len(calls) == 8

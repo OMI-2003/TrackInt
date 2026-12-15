@@ -18,7 +18,7 @@ from cheqworld.config import Settings
 from cheqworld.config_files import Taxonomy, load_alert_rules, load_place_rules, load_screening
 from cheqworld.connectors.registry import sources_of_kind
 from cheqworld.core import audit
-from cheqworld.core.enums import ReportType, SourceType
+from cheqworld.core.enums import EventTiming, ReportType, SourceType
 from cheqworld.core.text import detect_script, guess_language, normalize_text
 from cheqworld.core.timeutil import utcnow
 from cheqworld.db import Conn, Engine, repo
@@ -69,6 +69,11 @@ def check_required_fields(raw: RawItem) -> list[str]:
 
 
 
+PICTURE_METHOD = "picture_model"
+PICTURE_ONLY_FLAG = "flag_picture_only"
+PICTURE_TIME_HOLD = "held_picture_time"
+
+
 def add_picture_category(categories: list[CategorySuggestion], picture: dict,
                          taxonomy) -> list[CategorySuggestion]:
     """The picture model's sure label joins the categories (15 Dec 2026), like the text model's
@@ -82,6 +87,19 @@ def add_picture_category(categories: list[CategorySuggestion], picture: dict,
     real = [c for c in categories if c.label != taxonomy.fallback]
     return [*real, CategorySuggestion(label=label, group=group, score=picture["score"],
                                       method=METHOD, model_version=MODEL_NAME)]
+
+
+def picture_only_reasons(categories: list[CategorySuggestion], timing: EventTiming,
+                         taxonomy) -> list[str]:
+    """Omar 15 Dec 2026 ("Careful"): a report whose hazard comes only from the picture is shown
+    only when the reporter said it is happening now or expected (an old forwarded disaster photo
+    must not look current); it is flagged, so it never pushes on its own and never counts as a
+    witness, and the moderator sees "Please check: photo only". Without that time it is held."""
+    named = [c for c in categories if c.label != taxonomy.fallback]
+    if not named or any(c.method != PICTURE_METHOD for c in named):
+        return []
+    return [PICTURE_ONLY_FLAG] if timing in (EventTiming.LIVE, EventTiming.PRE) \
+        else [PICTURE_TIME_HOLD]
 
 
 def source_categories(raw, taxonomy) -> list[CategorySuggestion] | None:
@@ -233,11 +251,15 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem,
                     conn, s, load_screening(s.config_dir), raw_item_id=raw.id,
                     text=analysis_text, categories=[c.label for c in categories],
                     fallback=ctx.taxonomy.fallback, model=model,
-                    high_impact=any(ctx.taxonomy.is_high_impact(c.label) for c in categories),
+                    # The hazard exemption is for hazard WORDS (review C2, 15 Dec 2026): a
+                    # category from the picture never softens the filter for the text.
+                    high_impact=any(ctx.taxonomy.is_high_impact(c.label) for c in categories
+                                    if c.method != PICTURE_METHOD),
                     duplicate_of=duplicate.duplicate_of)
         except Exception:  # noqa: BLE001
             log.exception("Report filter failed for raw item %s; report held", raw.id)
             held = [FILTER_ERROR]
+        held += picture_only_reasons(categories, timing.classification, ctx.taxonomy)
         if held:
             review.reasons = list(review.reasons) + [r for r in held if r not in review.reasons]
 
