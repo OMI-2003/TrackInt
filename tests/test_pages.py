@@ -60,8 +60,9 @@ def test_moderator_page_holds_no_data(fa):
 
 def test_moderator_page_uses_the_moderation_api(settings):
     text = page(settings, "/moderator").text
-    for part in ("/v1/auth/login", "/v1/auth/logout", "/v1/review/unverified", "held=only",
-                 "flagged=only", "/v1/review/suggestions", "background=exclude", "/release",
+    for part in ("/v1/auth/login", "/v1/auth/logout", "/v1/review/unverified",
+                 "flagged=only", "/v1/review/suggestions", "/release", "/reopen",
+                 "order=newest_decided",
                  "/decision", "/confirm", "/hide-text", "/show-text", "/updates", "/v1/events/",
                  "/sender", "/media/", "reject_reason", "/block-sender", "/monitor",
                  "/reporter", "not_true", "reporter_watch"):
@@ -148,7 +149,8 @@ def test_confirmed_alerts_can_get_public_updates(settings):
     """Review I7: confirmed alerts stay reachable for 'Add update'."""
     text = page(settings, "/moderator").text
     # since 1 Dec 2026 the tab lists every alert live on the map (also those without a group)
-    assert "/v1/review/live" in text and 'data-tab="confirmed"' in text
+    # since 15 Dec 2026 they are in the "On the map" tab (labelled Confirmed)
+    assert "/v1/review/live" in text and 'data-tab="map"' in text and '"Confirmed"' in text
     for label in ("Mark as over", "Take down", "Add update"):
         assert label in text
 
@@ -207,20 +209,33 @@ def test_cards_show_hint_chips_safely(settings):
 
 
 def test_needs_me_now_is_the_first_and_default_tab(settings):
-    """Omar 26 Nov 2026: one list, most urgent first, with the reasons and points."""
+    """Omar 26 Nov 2026: one list, most urgent first, with the reasons and points. Since 15 Dec
+    2026 it is the "To check" tab, the first of three (To check | On the map | Closed)."""
     text = page(settings, "/moderator").text
     tabs = text[text.index('role="tablist"'):text.index("</nav>")]
-    assert tabs.index('data-tab="now"') < tabs.index('data-tab="alerts"')
-    assert 'data-tab="now" aria-selected="true"' in tabs
-    assert 'let tab = "now"' in text and "/v1/review/now" in text
+    assert tabs.index('data-tab="check"') < tabs.index('data-tab="map"') < tabs.index(
+        'data-tab="closed"')
+    assert 'data-tab="check" aria-selected="true"' in tabs
+    assert 'let tab = "check"' in text and "/v1/review/now" in text
     assert "function nowCard(" in text
+
+
+def test_moderator_page_has_three_tabs_and_one_topic_menu(settings):
+    """Omar 15 Dec 2026: 7 tabs and 9 topic chips were too many."""
+    text = page(settings, "/moderator").text
+    tabs = text[text.index('role="tablist"'):text.index("</nav>")]
+    assert tabs.count('role="tab"') == 3
+    for old in ("now", "alerts", "held", "flagged", "other", "suggestions", "confirmed"):
+        assert f'data-tab="{old}"' not in text, old
+    assert '<select id="topic"' in tabs and "To check" in tabs and "On the map" in tabs
 
 
 def test_now_list_is_fetched_only_while_its_tab_is_open(settings):
     """Review 26 Nov: the regular refresh (every 5 s since 30 Nov) skips the ranked list when
     another tab is open."""
     text = page(settings, "/moderator").text
-    assert 'tab === "now" ? api("/v1/review/now") : Promise.resolve(data.now)' in text
+    assert 'tab === "check" ? api("/v1/review/now") : Promise.resolve(data.now)' in text
+    assert 'tab === "closed" ? api(CLOSED_PATH) : Promise.resolve(data.closed)' in text
 
 
 def test_cards_show_waiting_time_in_colour(settings):
@@ -289,7 +304,7 @@ def test_clicking_a_district_draws_no_focus_box(settings):
 def test_moderator_page_loads_categories_and_has_the_topic_filter(settings):
     """Omar 1 Dec 2026: categories come from the API (never a list in the page code)."""
     text = page(settings, "/moderator").text
-    assert 'api("/v1/categories")' in text and 'id="topics"' in text
+    assert 'api("/v1/categories")' in text and 'id="topic"' in text
     for word in ("Change category", "Leads: ", "AI model: "):
         assert word in text
     assert '"landslide"' not in text                       # no hard-coded category list
@@ -299,8 +314,9 @@ def test_moderator_page_loads_categories_and_has_the_topic_filter(settings):
 def test_background_tab_became_api_suggestions(settings):
     """Omar 2 Dec 2026: one tab for every API item (Confirm / Update / Take down)."""
     text = page(settings, "/moderator").text
-    assert 'data-tab="suggestions"' in text and 'data-tab="background"' not in text
-    assert "API suggestions" in text
+    # since 15 Dec 2026 API items are in the "On the map" tab, labelled "API item"
+    assert 'data-tab="map"' in text and 'data-tab="background"' not in text
+    assert '"API item"' in text
     demo = page(settings, "/demo").text
     assert 'a.kind === "api_suggestion"' in demo and "L.divIcon" in demo
 

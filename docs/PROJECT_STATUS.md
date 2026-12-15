@@ -41,9 +41,9 @@ shown at once (`UNVERIFIED_DISPLAY_ENABLED=true`), all AI helpers on.
 | Community reports: text, photo, voice, video, PDF/Word/txt; status check | done | `POST /v1/reports`, `GET /v1/reports/{id}` |
 | Safe intake: per-sender limits, file content checks, block sender, 30-day sender codes | done | `POST /v1/reports`, `…/block-sender` |
 | NDMA SACHET official warnings (CAP, every 10 min) | done; shown publicly only when `sachet` is in `SOURCES_USE_PERMITTED` (NDMA permission pending) | `/v1/alerts` (`official_warning`) |
-| NASA FIRMS satellite fires (every 60 min; need a moderator inside Uttarakhand) | done | moderator **Background** tab |
+| NASA FIRMS satellite fires (every 60 min; need a moderator inside Uttarakhand) | done | moderator **On the map** tab (API item) |
 | USGS earthquakes (every 15 min; reach the public only after a moderator) | done | moderator queue |
-| GDELT news, English + Hindi (every 15 min, background) | done | moderator **Background** tab |
+| GDELT news, English + Hindi (every 15 min, background) | done | moderator **On the map** tab (API item) |
 | OpenStreetMap: district boundaries, places, facilities | done | `seed-data/osm/`, `/v1/geo/resolve`, `/v1/facilities/nearby` |
 | IMD, USDMA, PWD | missing | need permission / no feed (see PROVIDERS.md) |
 
@@ -74,7 +74,7 @@ shown at once (`UNVERIFIED_DISPLAY_ENABLED=true`), all AI helpers on.
 | Audit trail of every action | done | `GET /v1/audit` |
 | Fast UNVERIFIED push alerts with CONFIRMED / CANCELLED follow-up; low-priority noise closed after 6 h | built, **off** | `FAST_ALERTS_ENABLED` |
 | Moderator hint chips (official warning, fire/quake nearby, news, N people, sender history) | done on branch `feature/moderator-hints` | cards, `hints` in the queue API |
-| "Needs me now": one ranked list with reasons and points (default Now tab) | done on branch | `GET /v1/review/now` |
+| "Needs me now": one ranked list with reasons and points (default **To check** tab; since 15 Dec 2026 the page has 3 tabs: To check, On the map, Closed, and one Topic menu) | done on branch | `GET /v1/review/now` |
 | Waiting-time warning (amber 30 min, red 2 h; health page critical) | done on branch | `waiting_level` on cards |
 | Close old Background items in one tap (6 / 12 / 24 h, reopenable) | done on branch | `/v1/review/background/*` |
 | Reporter points and tags (rewards): profile without login, points from decisions, New / Reliable / Trusted / Watch, honest-mistake reject reason | done on branch `feature/rewards` (frontend must send `X-Reporter-Id`) | chip in `hints`, `GET /v1/events/{id}/reporter`, moderator detail |

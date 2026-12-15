@@ -44,6 +44,7 @@ class FakeEl extends Node {
   constructor(tag) { super(); this.tag = tag; this.kids = []; this.attrs = {}; this.on = {};
                      this.parent = null; this.removed = false; this.text = ""; }
   append(...kids) { for (const k of kids) { k.parent = this; this.kids.push(k); } }
+  prepend(...kids) { for (const k of kids) k.parent = this; this.kids.unshift(...kids); }
   replaceChildren(...kids) { for (const k of this.kids) k.parent = null; this.kids = [];
                              this.append(...kids); }
   setAttribute(k, v) { this.attrs[k] = v; }
@@ -110,6 +111,9 @@ function nowCard() { return new FakeEl("article"); }
 function groupCard() { return new FakeEl("article"); }
 function taskCard() { return new FakeEl("article"); }
 function bulkCloseBox() { return new FakeEl("section"); }
+function liveCard() { return new FakeEl("article"); }
+function suggestionCard() { return new FakeEl("article"); }
+function closedCard() { return new FakeEl("article"); }
 const U = "/v1/review/unverified";
 const F = "/v1/review/tasks?flagged=only&held=exclude&limit=200";
 const responses = {};
@@ -128,12 +132,13 @@ function api(path) {
 
 def refresh_harness() -> str:
     return FAKE_DOM + REFRESH_STUBS + page_code(
-        "el", "LEVELS", "HELP", "LABEL_MS", "CLICK_GUARD_MS", "POLL_STUCK_MS", "tab", "data",
+        "el", "LEVELS", "HELP", "CLOSED_PATH", "LABEL_MS", "CLICK_GUARD_MS", "POLL_STUCK_MS",
+        "tab", "data", "mapList", "mapLabel", "view", "EMPTY", "mapCard",
         "drawn", "changedAt", "refreshSeq", "polling", "pollStarted", "formOpen", "shownKey",
         "render", "refresh", "guardClick", "logout",
         # categories (1 Dec 2026): render draws the topic filter (no list loaded here = hidden)
         "CAT_LEVELS", "catInfo", "topicFilter", "catTopic", "itemCategories", "itemTopics",
-        "matchesTopic", "topicCounts", "renderTopics")
+        "matchesTopic", "topicCounts", "topicOptions", "renderTopics")
 
 
 def run_js(code: str, tmp_path: Path) -> str:
@@ -256,7 +261,7 @@ def test_a_list_without_changes_is_not_drawn_again(tmp_path):
     """Review 30 Nov (Important): drawing every 5 s dropped keyboard focus, text selection and
     hint tooltips, and moved cards under the pointer."""
     js = refresh_harness() + """
-tab = "alerts";
+tab = "map";
 responses[U] = [group("g1", 3)];
 (async () => {
   await refresh();
@@ -278,7 +283,7 @@ responses[U] = [group("g1", 3)];
 
 def test_a_paused_list_still_counts_new_items(tmp_path):
     js = refresh_harness() + """
-tab = "alerts";
+tab = "map";
 responses[U] = [group("g1")];
 (async () => {
   await refresh();
@@ -286,7 +291,7 @@ responses[U] = [group("g1")];
   list.append(new FakeEl("form"));                 // the moderator is filling in a form
   responses[U].push(group("g2")); clock += 5000; await refresh();
   check(draws === before, "an open form is never wiped by a regular refresh");
-  check($("c-alerts").textContent === "2", "the tab count still shows the new alert");
+  check($("c-map").textContent === "2", "the tab count still shows the new alert");
   check($("updated").textContent.includes("paused"), "the status line says the list waits");
   await refresh(true);
   check(draws === before + 1, "Refresh draws the newest list at once");
@@ -301,7 +306,7 @@ def test_a_click_just_after_the_list_changed_is_stopped(tmp_path):
     """Review 30 Nov: a one-tap button (Release, Show text, Acknowledge) must not act on the
     card that just slid under the pointer."""
     js = refresh_harness() + """
-tab = "alerts";
+tab = "map";
 responses[U] = [group("g1")];
 (async () => {
   await refresh();                                 // the list changed (first draw)
@@ -329,7 +334,7 @@ def test_an_older_answer_never_replaces_a_newer_list(tmp_path):
     """Review 30 Nov: polls could overlap; a poll started before a decision could finish after
     it and show the decided card again for a few seconds."""
     js = refresh_harness() + """
-tab = "alerts";
+tab = "map";
 responses[U] = [group("old")];
 (async () => {
   let open; gate = new Promise((r) => { open = r; });
@@ -392,7 +397,7 @@ def test_a_hung_refresh_never_freezes_the_list(tmp_path):
     """2nd review 30 Nov (Important): one request that never answers (e.g. the Wi-Fi dropped)
     blocked every later tick: the list froze until Refresh was pressed."""
     js = refresh_harness() + """
-tab = "alerts";
+tab = "map";
 responses[U] = [group("old")];
 (async () => {
   gate = new Promise(() => {});                    // this answer never comes
@@ -414,7 +419,7 @@ responses[U] = [group("old")];
 
 def test_logging_in_again_is_never_blocked_by_an_old_refresh(tmp_path):
     js = refresh_harness() + """
-tab = "alerts";
+tab = "map";
 responses[U] = [group("g1")];
 (async () => {
   await refresh();
@@ -436,7 +441,7 @@ def test_flagged_details_that_no_card_shows_do_not_redraw(tmp_path):
     """2nd review 30 Nov: group cards show only the flagged reports' reasons; their waiting
     colour or hints changing must not redraw the Alerts tab (and stop clicks)."""
     js = refresh_harness() + """
-tab = "alerts";
+tab = "map";
 responses[U] = [group("g1")];
 responses[F] = [{ id: "t9", event_id: "e9", reasons: ["flag_chain"], waiting_level: "ok",
                   hints: [] }];

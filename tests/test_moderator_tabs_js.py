@@ -1,0 +1,126 @@
+"""Moderator page in 3 tabs (Omar 15 Dec 2026): To check | On the map | Closed, and one topic
+menu instead of 7 tabs and 9 topic chips. Same buttons and actions as before; only the grouping
+of the lists changes. Runs the page's own JavaScript like tests/test_moderator_page_js.py."""
+
+from test_moderator_page_js import FAKE_DOM, cats_code, page_code, refresh_harness, run_js
+
+DATA = """
+const g = (id, status) => ({ id, status, severity: "high", hazard: "landslide",
+  categories: ["landslide"], reports: [], pushed: false, people_count: 1, report_count: 1 });
+const s = (id, shown) => ({ event_id: id, shown, title: id, categories: ["earthquake"],
+  source_kind: "earthquake", source: { name: "USGS" } });
+const live = (id) => ({ incident_id: id, title: id, categories: ["flood"] });
+data = { now: [{ kind: "task", task: { id: "t1" } }], alerts: [g("g1", "active"),
+         g("g2", "confirmed"), g("g3", "cancelled")], flagged: [],
+         suggestions: [s("hidden", false), s("shown", true)], confirmed: [live("i1")],
+         closed: [] };
+"""
+
+
+def test_on_the_map_lists_what_the_public_sees_with_labels(tmp_path):
+    js = FAKE_DOM + "let data = {}, tab = \"map\";\n" + page_code(
+        "el", "mapList", "mapLabel", "view") + DATA + """
+const items = mapList();
+const order = items.map((x) => x.kind + ":" + (x.group || x.item).id
+  + (x.item && x.item.event_id ? x.item.event_id : "") + (x.item && x.item.incident_id || ""));
+check(JSON.stringify(items.map((x) => x.kind)) ===
+      JSON.stringify(["group", "suggestion", "live", "suggestion"]), JSON.stringify(order));
+check(items[0].group.id === "g1", "only ACTIVE UNVERIFIED alerts are on the map");
+check(items[1].item.event_id === "shown" && items[3].item.event_id === "hidden",
+      "API items on the map first; those not on the map last");
+check(mapLabel(items[0]).textContent === "UNVERIFIED on the map", mapLabel(items[0]).textContent);
+check(mapLabel(items[1]).textContent === "API item", "api");
+check(mapLabel(items[2]).textContent === "Confirmed", "confirmed");
+check(mapLabel(items[3]).textContent === "API item - not on the map", "hidden api");
+check(view("map").length === 4 && view("check") === data.now && view("closed") === data.closed,
+      "the three tabs");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_topic_menu_lists_only_topics_with_items(tmp_path):
+    js = cats_code("topicOptions") + """
+const items = [{ categories: ["landslide"] }, { categories: ["landslide", "road_blockage"] },
+               { kind: "task", task: { categories: ["fire"] } }];
+let opts = topicOptions(items);
+check(opts[0][0] === "" && opts[0][1] === "All topics (3)", JSON.stringify(opts[0]));
+const ids = opts.slice(1).map((o) => o[0]);
+check(ids.includes("land") && ids.includes("traffic") && ids.includes("fire"), ids.join());
+check(!ids.includes("health") && !ids.includes("weather"), "no empty topics");
+check(opts.find((o) => o[0] === "land")[1].endsWith("(2)"), "counts");
+topicFilter = "health";                       // chosen before its items went away: still listed
+opts = topicOptions(items);
+check(opts.some((o) => o[0] === "health" && o[1].endsWith("(0)")), "the chosen topic stays");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_held_and_flagged_reports_get_a_badge_on_top(tmp_path):
+    js = FAKE_DOM + page_code("el", "statusBadge") + """
+const held = statusBadge(["community_report_requires_review", "held_abuse:x"]);
+check(held && held.className === "chip crit" && held.textContent.startsWith("Held"), "held");
+const flag = statusBadge(["flag_chain"]);
+check(flag && flag.className === "chip warn" && flag.textContent.startsWith("Please check"),
+      "flagged");
+check(statusBadge(["fast_alert_held_back"]) === null, "not a filter hold");
+check(statusBadge([]) === null, "plain report");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+CLOSED = FAKE_DOM + """
+let sent = [];
+function act(path, json, done) { sent.push(path); }
+function ago() { return "2 h ago"; }
+function eventOf() { return Promise.resolve({ raw_item: { original_text: "words" } }); }
+function openEvent() {}
+function categoryChips() { return null; }
+"""
+
+
+def test_closed_card_says_who_closed_it_and_can_reopen(tmp_path):
+    js = CLOSED + page_code("el", "DECISION_WORDS", "closedWhy", "closedCard") + """
+const sys = closedCard({ id: "t1", event_id: "e1", decision: "acknowledge", decided_by: "system",
+  decision_notes: "auto-closed: waiting longer than 48 h", decided_at: "2026-12-15T07:00:00Z" });
+check(sys.textContent.includes("Closed by the system") &&
+      sys.textContent.includes("waiting longer than 48 h"), sys.textContent);
+const reopen = sys.find((n) => n.tag === "button" && n.textContent === "Reopen");
+check(reopen !== null, "Reopen button");
+reopen.on.click({});
+check(sent[0] === "/v1/review/tasks/t1/reopen", sent.join());
+const rej = closedCard({ id: "t2", event_id: "e2", decision: "reject", decided_by: "omar",
+  decision_notes: "reject", decided_at: "2026-12-15T07:00:00Z" });
+check(rej.textContent.includes("Rejected by omar") && !rej.textContent.includes(": reject"),
+      "a note that only repeats the decision is not shown: " + rej.textContent);
+const inc = closedCard({ id: "t3", event_id: "e3", decision: "create_incident",
+  decided_by: "omar", decided_at: "2026-12-15T07:00:00Z" });
+check(inc.find((n) => n.tag === "button" && n.textContent === "Reopen") === null,
+      "part of an incident: change the incident instead (the backend refuses a reopen)");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_counts_and_closed_list_fetched_only_while_open(tmp_path):
+    js = refresh_harness() + """
+const C = "/v1/review/tasks?status=done&order=newest_decided&limit=50";
+const fetched = [];
+const realApi = api;
+api = (path) => { fetched.push(path); return realApi(path); };
+responses[U] = [group("g1")];
+responses["/v1/review/now"] = [{ kind: "group", group: group("g1"), score: 50, reasons: [] }];
+(async () => {
+  await refresh();
+  check($("c-check").textContent === "1" && $("c-map").textContent === "1",
+        $("c-check").textContent + "/" + $("c-map").textContent);
+  check(!fetched.includes(C), "Closed is fetched only while its tab is open");
+  tab = "closed"; fetched.length = 0; await refresh(true);
+  check(fetched.includes(C) && !fetched.includes("/v1/review/now"), fetched.join());
+  say("PASS");
+})().catch((e) => say(String(e)));
+"""
+    out = run_js(js, tmp_path)
+    assert "PASS" in out, out

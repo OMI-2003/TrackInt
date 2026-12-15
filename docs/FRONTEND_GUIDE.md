@@ -579,7 +579,9 @@ needs confirming or cancelling), then `high`, `normal`, `low`; then oldest.
   still waiting after 48 h (`"auto-closed: waiting longer than 48 h"`; never held reports, never
   a warning before its own end time; duplicates close together once the newest is 48 h old;
   15 Dec 2026). `POST /v1/review/tasks/{task_id}/reopen`
-  puts one back in the queue.
+  puts one back in the queue. `order=newest_decided` (15 Dec 2026, with `status=done`) lists the
+  latest decisions first (the moderator page's "Closed" tab); the default `order=queue` is the
+  usual queue order.
 - `mock=only` / `mock=exclude` (default `include`) on the queue and on `GET /v1/events`: show only
   demo (MOCK) items or only real ones. MOCK items never appear when the backend's MOCK_MODE is off.
 ```json
@@ -707,7 +709,7 @@ If the event's timing is `UNCLEAR`, `create_incident` answers `409 "Set timing_o
 (PRE/LIVE/POST) before creating an incident."`: ask the moderator whether it is expected,
 happening now or over, and send `timing_override`.
 
-**API suggestions (2 Dec 2026, the moderator page's "API suggestions" tab uses this):**
+**API suggestions (2 Dec 2026, the moderator page's "On the map" tab uses this):**
 `GET /v1/review/suggestions` lists API items of the last 24 h (official warnings while in
 force) inside Uttarakhand that no moderator decided yet: `event_id`, `task_id`, `source_kind`,
 `source`, `title`, `summary`, `place_name`, `categories`, `model_pick`, `severity`, `timing`,
@@ -718,7 +720,7 @@ confirm; `timing` needed when UNCLEAR) → a Verified incident replaces the pin;
 `.../update` `{"title"?, "summary"?, "severity"?, "categories"?}` → the pin changes, stays a
 suggestion. `404` unknown item, `409` outside Uttarakhand, not an API item, or already decided.
 
-**Live alerts and ending them (1 Dec 2026, the moderator page's Confirmed tab uses this):**
+**Live alerts and ending them (1 Dec 2026, the moderator page's "On the map" tab uses this):**
 `GET /v1/review/live` lists every alert live on the public map (also those without a report
 group): `incident_id`, `title`, `place_name`, `severity`, `state`, `published_at`,
 `last_activity_at`, `ends_at` (it ends by itself then unless something happens), `group_id`

@@ -174,7 +174,10 @@ async def list_tasks(engine: DB, settings: SettingsDep, rules: Rules, registry: 
                          "please check): include | only | exclude"),
                      background: Literal["include", "only", "exclude"] = Query(
                          "include", description="News and satellite items (config "
-                         "review_queue.background_sources): include | only | exclude")):
+                         "review_queue.background_sources): include | only | exclude"),
+                     order: Literal["queue", "newest_decided"] = Query(
+                         "queue", description="queue (urgent, flagged, priority, oldest) | "
+                         "newest_decided (latest decision first: the Closed tab, 15 Dec 2026)")):
     rt = t.review_tasks
     is_flagged = queue_tools.starts_with_reason(rt.c.reasons, "flag_")
     # Urgent first, then flagged reports (shown but please check), then by priority.
@@ -196,7 +199,8 @@ async def list_tasks(engine: DB, settings: SettingsDep, rules: Rules, registry: 
     if background != "include":
         in_background = queue_tools.background_clause(rules)
         q = q.where(in_background if background == "only" else ~in_background)
-    q = q.order_by(priority_order, rt.c.created_at)
+    q = q.order_by(rt.c.decided_at.desc().nulls_last(), rt.c.created_at.desc()) \
+        if order == "newest_decided" else q.order_by(priority_order, rt.c.created_at)
     # Every card carries `hints` (help only, never decides; feed items get none).
     async with engine.connect() as conn:
         if not grouped:

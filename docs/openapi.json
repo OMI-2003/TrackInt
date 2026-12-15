@@ -1486,6 +1486,22 @@
               "title": "Background"
             },
             "description": "News and satellite items (config review_queue.background_sources): include | only | exclude"
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "queue",
+                "newest_decided"
+              ],
+              "type": "string",
+              "description": "queue (urgent, flagged, priority, oldest) | newest_decided (latest decision first: the Closed tab, 15 Dec 2026)",
+              "default": "queue",
+              "title": "Order"
+            },
+            "description": "queue (urgent, flagged, priority, oldest) | newest_decided (latest decision first: the Closed tab, 15 Dec 2026)"
           }
         ],
         "responses": {

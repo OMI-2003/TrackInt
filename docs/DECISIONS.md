@@ -640,6 +640,16 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
 - **Not changed** (Omar): public UNVERIFIED lifetime (6 h) and confirmed alert lifetime (24 h
   without activity).
 
+## Moderator page in 3 tabs (Omar 15 Dec 2026)
+- **Problem** (Omar): 7 tabs and 9 topic chips; Now repeated Alerts + Other, IMD items were in
+  Other and API suggestions, Held / Flagged were almost always 0.
+- **Decision** (Omar: "yes go ahead"): tabs **To check** (the ranked "Needs me now" list; red
+  **Held** / amber **Please check** badge on the card), **On the map** (what the public sees:
+  UNVERIFIED alerts, API items, Confirmed alerts, each labelled; API items not on the map last;
+  "Close old items" here), **Closed** (newest decisions first, **Reopen**; not for items that
+  became part of an alert). One **Topic** menu listing only topics with items. Same buttons and
+  actions; nothing removed from the backend. API: `GET /v1/review/tasks?order=newest_decided`.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD
