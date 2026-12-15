@@ -296,6 +296,33 @@ api_suggestions:
 # "expired", by system, no push) after this many hours without activity (a change by the
 # moderator, a public update or a new report in its group). 24 h for now; the team may change
 # it later (restart after editing). The moderator can also end one: Mark as over / Take down.
+# The area an alert affects (Omar 15 Dec 2026; alerts/areas.py): official district warnings
+# cover their district; every other alert gets a circle = radius_km of its leading hazard (or
+# default_km) x severity_factor. A rough "take care here" area for the map, not a measurement.
+affected_area:
+  default_km: 3
+  radius_km:
+    landslide: 2
+    road_blockage: 1
+    accident: 1
+    infrastructure_outage: 3
+    flood: 10
+    cloudburst: 10
+    dam_break: 25
+    heavy_rain: 10
+    thunderstorm_lightning: 10
+    hailstorm: 5
+    strong_wind: 10
+    heavy_snow: 10
+    snow_avalanche: 5
+    fire: 5
+    earthquake: 30
+    cold_wave: 20
+    frost: 20
+    heat_wave: 20
+    fog: 15
+  severity_factor: {critical: 2.0, high: 1.5, moderate: 1.0, low: 0.7}
+
 # The photo's own GPS and time (Omar 15 Dec 2026; extraction/photo_meta.py). Help only:
 # a photo taken farther than far_km from the reported place, or more than old_days before the
 # report (an old forwarded photo), gets a hint on the card; a photo-only report with an old photo

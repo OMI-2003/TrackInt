@@ -251,3 +251,10 @@ def test_official_warning_hindi_label(ug):
     body = alert_page(ug, eid, lang="hi").json()
     assert "सरकारी चेतावनी" in body["label"]
     assert "सरकारी चेतावनी" in by_kind(items(ug, lang="hi"), "official_warning")[0]["label"]
+
+
+def test_every_alert_with_a_place_has_an_affected_area(ug):
+    """Omar 15 Dec 2026: the area an alert affects, for the map (circle or districts)."""
+    report(ug, "Landslide near the village, road blocked")
+    [u] = by_kind(get(ug).json()["alerts"], "unverified_report")
+    assert u["affected_area"]["type"] == "circle" and u["affected_area"]["radius_m"] > 0

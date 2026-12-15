@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy import and_, case, exists, false, func, literal, or_, select
 
+from cheqworld.alerts.areas import affected_area
 from cheqworld.alerts.categories import topics_of
 from cheqworld.alerts.items import add_distance, incident_item, suggestion_item
 from cheqworld.alerts.severity import LEVELS
@@ -251,6 +252,8 @@ async def current_alerts(
                   if a["topic"]["id"] == topic or topic in topics_of(taxonomy, a["categories"])]
     for a in alerts:
         add_distance(a, lat, lon)
+        if a.get("affected_area") is None:      # the area it affects (15 Dec 2026)
+            a["affected_area"] = affected_area(a, rules)
     if lat is not None:
         alerts.sort(key=lambda a: (a["distance_m"] is None, a["distance_m"] or 0.0))
 

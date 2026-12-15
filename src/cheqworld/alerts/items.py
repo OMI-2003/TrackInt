@@ -7,6 +7,7 @@ Every builder keeps the keys the feed had before Part A, and adds `severity`, `r
 
 from typing import Any
 
+from cheqworld.alerts.areas import district_area
 from cheqworld.alerts.categories import order_categories
 from cheqworld.alerts.i18n import pick
 from cheqworld.alerts.risk_score import risk
@@ -195,6 +196,9 @@ def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None)
         "categories": cats,
         "location": loc.point,
         "area_description": loc.area_description,
+        # An official warning for a district covers the whole district (15 Dec 2026).
+        **({"affected_area": district_area(loc.district)}
+           if kind == "official_warning" and loc.district else {}),
         "place_name": place,
         "source": {"id": ev.source.id, "name": ev.source.name,
                    "attribution": ev.source.attribution, "url": ev.source.url},

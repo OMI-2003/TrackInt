@@ -232,6 +232,12 @@ see section 7).
 - `topic`: one of the **8 Uttarakhand topics** (replace the design's 5 Delhi groups):
   `weather`, `land`, `fire`, `traffic`, `infrastructure`, `health`, `security`, `other`.
 - `distance_m`: only when you pass `lat` and `lon`.
+- `affected_area` (15 Dec 2026): the area the alert affects, for the map, or null:
+  `{"type": "districts", "districts": ["Almora"]}` for an official district warning (fill the
+  district from `GET /v1/map/coverage`), else `{"type": "circle", "radius_m": 15000}` around
+  `location` (sized by the leading hazard and the severity; config `affected_area`). Draw it
+  under the pins in the severity colour (light fill; UNVERIFIED dashed and lighter). A rough
+  "take care here" area, not a measured footprint; it leaves the map with the alert.
 
 Query parameters: `lat` + `lon` (nearest first; items without a point last), `min_severity`
 (`high` = the design's "Alerts" tab), `topic`, `lang` (`en` or `hi`: labels, titles of system

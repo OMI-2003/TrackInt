@@ -276,7 +276,9 @@ def test_demo_map_dots_are_small(settings):
     """Omar 1 Dec 2026: the map filled up; dots smaller, the 'around here' circle lighter."""
     text = page(settings, "/demo").text
     assert 'radius: a.kind === "moderated_incident" ? 6 : 5' in text
-    assert "weight: 1.5" in text and "fillOpacity: .03" in text
+    # 15 Dec 2026 (Omar: affected areas must be visible): UNVERIFIED areas stay lighter and
+    # dashed (8 %), confirmed / official areas 15 %; the dots stay small
+    assert "weight: 1.5" in text and 'a.kind === "unverified_report" ? .08 : .15' in text
 
 
 def test_demo_map_highlights_uttarakhand(settings):
@@ -536,3 +538,13 @@ def test_severity_uses_three_colours_only(settings):
         assert ".sev.critical, .sev.high { color: var(--sev-red); }" in text
         assert ".sev.moderate { color: var(--sev-orange); }" in text
         assert ".sev.low { color: var(--sev-green); }" in text
+
+
+def test_demo_map_draws_affected_areas_and_district_risk(settings):
+    """Omar 15 Dec 2026: the affected area of an alert (district or circle) is visible, under
+    the pins, and districts can be coloured by their risk level (switch, off by default)."""
+    demo = page(settings, "/demo").text
+    assert "a.affected_area" in demo and 'area.type === "districts"' in demo
+    assert 'area.type === "circle"' in demo
+    assert 'id="riskFill"' in demo and "function drawRiskFill(" in demo
+    assert "riskFill" in demo and 'type="checkbox"' in demo

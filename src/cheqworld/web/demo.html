@@ -171,6 +171,7 @@ details.riskrow > summary { cursor: pointer; list-style-position: outside; }
           <select id="topic"></select></label>
         <span class="muted" id="count"></span>
       </div>
+      <label class="row" style="gap:6px"><input type="checkbox" id="riskFill" style="width:auto"> <span id="t-riskfill">Colour districts by risk</span></label>
       <div class="muted" id="t-coverage">Green line = Uttarakhand. Reports from inside the line are shown on the map; within about 1 km of the border a moderator decides first; from outside they are not shown.</div>
       <div class="notice" id="notice"></div>
     </section>
@@ -309,6 +310,7 @@ const UI = {
         "t-file": "Photo, voice note or document (optional)", "t-gps": "Use my location", "t-when": "When?", "t-sendbtn": "Send report",
         "t-reporter": "You send as reporter", "t-newrep": "Act as a new reporter", newrep: "New reporter: points start at 0",
         "t-remembered": "remembered in this browser",
+        "t-riskfill": "Colour districts by risk",
         "t-coverage": "Green line = Uttarakhand. Reports from inside the line are shown on the map; within about 1 km of the border a moderator decides first; from outside they are not shown.",
         "t-behind": "Behind the scenes", "t-behind-help": "What the backend did with the report you just sent. Needs a moderator login (it shows internal details).",
         "t-risk": "District risk", all: "All topics", none: "No known alerts. This does NOT mean the area is safe.", items: " alerts",
@@ -336,6 +338,7 @@ const UI = {
         "t-file": "फोटो, वॉयस नोट या दस्तावेज़ (वैकल्पिक)", "t-gps": "मेरी जगह इस्तेमाल करें", "t-when": "कब?", "t-sendbtn": "सूचना भेजें",
         "t-reporter": "आप इस रिपोर्टर के रूप में भेज रहे हैं", "t-newrep": "नए रिपोर्टर के रूप में भेजें", newrep: "नया रिपोर्टर: अंक 0 से शुरू",
         "t-remembered": "इस ब्राउज़र में याद रखा गया",
+        "t-riskfill": "ज़िलों को जोखिम के रंग में दिखाएँ",
         "t-coverage": "हरी रेखा = उत्तराखंड। रेखा के अंदर की सूचनाएँ नक्शे पर दिखती हैं; सीमा के लगभग 1 किमी पास पहले मॉडरेटर फ़ैसला करता है; बाहर की सूचनाएँ नहीं दिखतीं।",
         "t-behind": "पर्दे के पीछे", "t-behind-help": "आपकी भेजी सूचना के साथ बैकएंड ने क्या किया। इसके लिए मॉडरेटर लॉगिन चाहिए।",
         "t-risk": "ज़िले का जोखिम", all: "सभी विषय", none: "कोई ज्ञात अलर्ट नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।", items: " अलर्ट",
@@ -395,10 +398,10 @@ let map = null, layer = null, pick = null, pickMarker = null, openId = null;
 // Map legend (fix K, browser check 14 Dec 2026): what each mark means, EN + HI; starts folded
 // ("Map key") so it never hides pins; a tap on it never sets the report place.
 const LEGEND = {
-  en: { title: "Map key", rows: ["Confirmed (checked by a moderator)", "UNVERIFIED report", "Approximate area of a report",
+  en: { title: "Map key", rows: ["Confirmed (checked by a moderator)", "UNVERIFIED report", "Affected area (circle, or the whole district for an official warning)",
         "Official warning / API item (not checked)", "Forecast (watch / warning)", "Where your report will be sent from"],
         colour: "Colour = level: green low, orange moderate, red high or critical" },
-  hi: { title: "नक्शे की कुंजी", rows: ["पुष्टि हुई (मॉडरेटर ने जाँची)", "असत्यापित सूचना", "सूचना का लगभग इलाका",
+  hi: { title: "नक्शे की कुंजी", rows: ["पुष्टि हुई (मॉडरेटर ने जाँची)", "असत्यापित सूचना", "प्रभावित इलाका (घेरा, या सरकारी चेतावनी में पूरा ज़िला)",
         "सरकारी चेतावनी / API आइटम (जाँच नहीं हुई)", "पूर्वानुमान (सावधान / चेतावनी)", "आपकी सूचना यहाँ से भेजी जाएगी"],
         colour: "रंग = स्तर: हरा कम, नारंगी मध्यम, लाल गंभीर या अति गंभीर" } };
 function legendRows(l) {
@@ -524,12 +527,28 @@ async function loadAlerts() {
   $("list").replaceChildren(...(list.length ? list : [el("div", { class: "muted" }, UI[lang].none)]));
   if (!layer) return;
   layer.clearLayers();
+  // Affected areas first, under every pin (Omar 15 Dec 2026): a district warning fills its
+  // district, every other alert a circle sized by hazard and severity (API `affected_area`).
+  for (const a of d.alerts) {
+    const area = a.affected_area, color = SEV_COLOR[(a.severity && a.severity.level) || "low"];
+    if (!area) continue;
+    const dashed = a.kind === "unverified_report" ? "6 6" : null;
+    if (area.type === "districts" && coverage && coverage.districts) {
+      for (const n of area.districts) {
+        const dist = coverage.districts.find((x) => x.name === n);
+        if (dist) L.geoJSON(dist.geometry, { interactive: false, style: { color, weight: 1.5, dashArray: dashed, fillColor: color, fillOpacity: .12 } }).addTo(layer);
+      }
+    } else if (area.type === "circle" && a.location && a.location.type === "Point") {
+      const [lon, lat] = a.location.coordinates;
+      L.circle([lat, lon], { radius: area.radius_m, interactive: false, color, weight: 1.5, opacity: .8, dashArray: dashed,
+        fillColor: color, fillOpacity: a.kind === "unverified_report" ? .08 : .15 }).addTo(layer);
+    }
+  }
   for (const a of d.alerts) {
     const g = a.location || a.geometry;
     if (!g || g.type !== "Point") continue;
     const [lon, lat] = g.coordinates;
     const color = SEV_COLOR[(a.severity && a.severity.level) || "low"];
-    if (a.kind === "unverified_report" && a.radius_m) L.circle([lat, lon], { radius: a.radius_m, color, weight: 1, opacity: .5, dashArray: "4 6", fillOpacity: .03 }).addTo(layer);
     if (a.kind === "api_suggestion") {   // API suggestion (2 Dec 2026): a hollow square, not a dot
       L.marker([lat, lon], { icon: L.divIcon({ className: "sq sev-" + ((a.severity && a.severity.level) || "low"), iconSize: [12, 12] }) })
         .on("click", () => openAlert(a.id)).bindTooltip(el("span", null, a.title)).addTo(layer);
@@ -574,9 +593,26 @@ function groupRisk(districts) {
   }
   return [...groups.values()].sort((a, b) => order[a.level] - order[b.level] || b.names.length - a.names.length);
 }
+// Districts coloured by their risk level (Omar 15 Dec 2026), switched on under the map; off by
+// default so it never hides the alerts. Red = high, orange = moderate, green = low.
+let riskData = null, riskLayer = null;
+const RISK_FILL = { high: "#C8262D", medium: "#E07A10", low: "#0C7A4F" };
+function drawRiskFill() {
+  if (!map) return;
+  if (riskLayer) { riskLayer.remove(); riskLayer = null; }
+  if (!$("riskFill").checked || !riskData || !coverage || !coverage.districts) return;
+  riskLayer = L.layerGroup().addTo(map);
+  for (const r of riskData.districts) {
+    const dist = coverage.districts.find((x) => x.name === r.district);
+    if (dist) L.geoJSON(dist.geometry, { interactive: false, style: { color: RISK_FILL[r.level] || RISK_FILL.low, weight: 1, fillColor: RISK_FILL[r.level] || RISK_FILL.low, fillOpacity: .22 } }).addTo(riskLayer);
+  }
+}
+$("riskFill").addEventListener("change", drawRiskFill);
 async function loadRisk() {
   let d;
   try { d = await getJSON("/v1/risk/districts?lang=" + lang); } catch (e) { return; }
+  riskData = d;
+  drawRiskFill();
   const t = UI[lang], word = { high: "high", medium: "moderate", low: "low" };
   $("risk").replaceChildren(...groupRisk(d.districts).map((g) => {
     const text = g.level === "low" ? t.riskLow : g.text.replace(/^[^:]+:\s*/, "");

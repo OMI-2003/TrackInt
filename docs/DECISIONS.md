@@ -696,6 +696,15 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
   `photo_checks` in alert_rules.yaml); a photo-only report with an old photo is held
   (`held_picture_old`). Help only; the photo's exact GPS stays private.
 
+## Affected areas on the map (Omar 15 Dec 2026)
+- **Problem** (Omar): a big calamity looked like one dot; IMD district warnings were a small
+  square; confirmed alerts had no area.
+- **Decision** ("yes go ahead"): every alert with a place carries `affected_area`: official
+  district warnings = the whole district; others = a circle of `affected_area.radius_km[hazard]`
+  (default 3 km) x `severity_factor` (critical 2, high 1.5, moderate 1, low 0.7). The demo map
+  fills these under the pins in the 3 colours (UNVERIFIED dashed, lighter) and has a switch
+  "Colour districts by risk" (off by default). SACHET's own warning shapes: later (feed down).
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD
