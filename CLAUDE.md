@@ -46,6 +46,8 @@ Setting up a copy: [docs/TEAMMATE_SETUP.md](docs/TEAMMATE_SETUP.md).
 ```bash
 export UV_PROJECT_ENVIRONMENT="$(pwd)/../Local-Tools/venv"
 uv run cheqworld setup            # first time on a new computer
+uv sync --group ml                # AI packages (Pillow, pillow-heif, torch, transformers, faster-whisper)
+uv run cheqworld download-models  # models incl. SigLIP 2 (1.5 GB), SHA-256 checked
 uv run cheqworld demo start       # database, API, worker, health check
 uv run cheqworld demo check
 uv run cheqworld demo stop
@@ -55,11 +57,18 @@ Pages: `/docs` (Swagger), `/moderator`, `/demo`, `/monitor`; health `/health`, `
 ## Map of the code
 - `src/cheqworld/api/` – HTTP routes (public, moderation, auth, admin, push).
 - `src/cheqworld/ingestion/` – the report pipeline (save original → text → language → timing →
-  category → place → duplicates → review).
-- `src/cheqworld/connectors/` – external feeds (SACHET, FIRMS, USGS, GDELT).
+  category → place → duplicates → review); `report_job.py` reads files, the picture and photo GPS/time first.
+- `src/cheqworld/extraction/` – text from files: OCR (`ocr.py`, also iPhone .heic), PDF/Word, speech
+  (`speech.py`, Whisper + `config/speech_words.yaml`); `pictures.py` = picture model (SigLIP 2, scene in photos
+  and video frames, `config/picture_model.yaml`); `photo_meta.py` = the photo's own GPS and time (EXIF).
+- `src/cheqworld/connectors/` – external feeds (SACHET, FIRMS, USGS, EMSC, GDACS, GDELT, IMD, Open-Meteo, GloFAS).
 - `src/cheqworld/review/` – review queue, decisions, incidents, one-step confirm.
-- `src/cheqworld/alerts/` – public feed, alert page, labels; `risk/` – severity, risk, districts.
+- `src/cheqworld/alerts/` – public feed, alert page, labels, `areas.py` (affected area of each alert:
+  district or circle, config `affected_area`); `risk/` – severity, risk, districts. Severity colours: only Red
+  (critical, high), Orange (moderate), Green (low).
 - `src/cheqworld/screening/` – report filter (hold / flag); `fast_alerts/` – UNVERIFIED groups.
-- `src/cheqworld/web/` – the built-in moderator and demo pages (plain JS, no HTML from data).
-- `config/` – taxonomy, alert rules (EN + HI texts), screening words, sources, models.
+- `src/cheqworld/web/` – the built-in moderator and demo pages (plain JS, no HTML from data). Moderator page:
+  3 tabs (To check | On the map | Closed), Topic menu, Search box. JS tests: `tests/test_moderator_*_js.py`.
+- `config/` – taxonomy, alert rules (EN + HI texts; also `affected_area`, `photo_checks`, review_queue
+  `close_waiting_after_hours`), screening words, sources, models, `picture_model.yaml`, `speech_words.yaml`.
 - `migrations/` – Alembic; `tests/` – pytest (needs the Docker database).
