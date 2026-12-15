@@ -69,6 +69,21 @@ def check_required_fields(raw: RawItem) -> list[str]:
 
 
 
+def add_picture_category(categories: list[CategorySuggestion], picture: dict,
+                         taxonomy) -> list[CategorySuggestion]:
+    """The picture model's sure label joins the categories (15 Dec 2026), like the text model's
+    suggestion: once, never a label the taxonomy does not know, and it replaces "other"."""
+    label = picture["label"]
+    group = next((c.group for c in taxonomy.categories if c.id == label), None)
+    if group is None or label in {c.label for c in categories}:
+        return categories
+    from cheqworld.extraction.pictures import METHOD, MODEL_NAME
+
+    real = [c for c in categories if c.label != taxonomy.fallback]
+    return [*real, CategorySuggestion(label=label, group=group, score=picture["score"],
+                                      method=METHOD, model_version=MODEL_NAME)]
+
+
 def source_categories(raw, taxonomy) -> list[CategorySuggestion] | None:
     """Categories a source states itself (IMD warning codes, bug B 14 Dec 2026): used as they
     are, never guessed from the text and never by the AI model. None = the source gives none."""
@@ -94,7 +109,9 @@ async def ingest(ctx: PipelineContext, raw: RawItem) -> Event:
         return event
 
 
-async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Event:
+async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem,
+                           picture: dict | None = None) -> Event:
+    """`picture`: the picture model's result for the report's photo / video (report_job.py)."""
     s, now = ctx.settings, utcnow()
 
     cleaned = normalize_text(raw.original_text or "")
@@ -131,6 +148,12 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         # The model's own opinion on every label shown (the fast-alert gate checks agreement).
         model_scores = {c.label: round(float(scores[c.label]), 3)
                         for c in categories if c.label in scores}
+    if picture is not None:
+        model_versions["picture"] = picture["model"]
+        if coded is None and picture.get("sure"):
+            # What the photo / video shows counts like the text model's suggestion (15 Dec 2026):
+            # the report is no longer "no hazard"; review rules keep using keyword categories.
+            categories = add_picture_category(categories, picture, ctx.taxonomy)
     location = await resolve_location(conn, raw, analysis_text, s.mock_mode,
                                       load_place_rules(s.config_dir))
     satellite = raw.source.type == SourceType.SATELLITE
@@ -259,7 +282,8 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem) -> Ev
         extra={**{k: v for k, v in raw.extra.items() if k != "raw_xml"},
                **({"possible_same_events": same_events} if same_events else {}),
                **({"category_model_scores": model_scores} if model_scores else {}),
-               **({"category_model_top": model_top} if model_top else {})},
+               **({"category_model_top": model_top} if model_top else {}),
+               **({"picture_model": picture} if picture is not None else {})},
     )
 
     task: ReviewTask | None = None

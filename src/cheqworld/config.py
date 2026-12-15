@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     category_model_enabled: bool = False
     category_model_threshold: float = 0.9   # best on the held-out test set (docs/MODELS.md)
     category_model_dir: Path | None = None   # default Local-Tools/models/mdeberta-v3-base-mnli-xnli
+    # Picture model (Omar 15 Dec 2026): SigLIP 2 recognises the scene in photos and video frames.
+    # Help only; off until switched on (config/picture_model.yaml holds the descriptions).
+    picture_model_enabled: bool = False
+    picture_model_dir: Path | None = None    # default Local-Tools/models/siglip2-base-patch16-224
     intake_hash_secret: str = ""           # key for the sender hash; generated into .env
     trust_proxy_headers: bool = False      # read X-Forwarded-For (only behind your own proxy)
     # Web frontends allowed to call the API from a browser (CORS), comma separated, e.g.
@@ -161,6 +165,10 @@ class Settings(BaseSettings):
     @property
     def category_model_path(self) -> Path:
         return self.category_model_dir or (self.models_dir / "mdeberta-v3-base-mnli-xnli")
+
+    @property
+    def picture_model_path(self) -> Path:
+        return self.picture_model_dir or (self.models_dir / "siglip2-base-patch16-224")
 
     @property
     def tessdata_path(self) -> Path:

@@ -106,7 +106,8 @@ def test_wrong_file_is_deleted_and_reported(tmp_path, monkeypatch):
 def test_manifest_matches_the_model_folders_the_backend_reads(settings):
     s = settings
     tops = {f.path.split("/")[0] for f in teammate.MODEL_FILES}
-    assert tops == {s.stt_model_path.name, s.category_model_path.name, s.tessdata_path.name}
+    assert tops == {s.stt_model_path.name, s.category_model_path.name, s.tessdata_path.name,
+                    s.picture_model_path.name}           # picture model: 15 Dec 2026
     for f in teammate.MODEL_FILES:
         assert len(f.sha256) == 64 and f.size > 0 and f.url.startswith("https://")
         assert "/resolve/main/" not in f.url                  # pinned revisions only

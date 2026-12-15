@@ -366,6 +366,14 @@ function modelPickChip(p) {
   return el("span", { class: "chip" + (p.sure ? "" : " warn"), title: "The AI model's own first pick, before you decide (help only)" },
     "AI model: " + catName(p.label) + " " + Math.round(p.score * 100) + "%" + (p.sure ? "" : (p.ticked ? " (unsure)" : " (unsure, not ticked)")));
 }
+// What the picture model saw in the photo / video (15 Dec 2026). Help only, never a decision.
+function pictureChip(p) {
+  if (!p) return null;
+  if (p.label === "normal") return el("span", { class: "chip", title: "The picture AI looked at the photo / video (help only)" }, "Picture AI: no hazard seen");
+  const frames = p.frames > 1 ? " (" + p.frames + " video frames)" : "";
+  return el("span", { class: "chip" + (p.sure ? "" : " warn"), title: "The picture AI looked at the photo / video (help only)" },
+    (p.sure ? "Picture AI: " : "Picture AI unsure: ") + catName(p.label) + " " + Math.round(p.score * 100) + "%" + (p.sure ? frames : "?"));
+}
 function categoryChips(item) {
   const cats = itemCategories(item);
   if (!cats.length) return null;
@@ -373,7 +381,7 @@ function categoryChips(item) {
   return el("div", { class: "row" },
     cats.map((c, i) => el("span", { class: i === 0 ? "chip cat lead" : "chip cat" }, catName(c))),
     el("span", { class: "muted" }, topicName(catTopic(cats[0]))),
-    modelPickChip(x.model_pick));
+    modelPickChip(x.model_pick), pictureChip(x.picture_pick));
 }
 function leadOf(ids) {   // the most serious; ties keep the order given (= the backend's rule)
   const real = ids.filter((i) => !catInfo || i !== catInfo.fallback);

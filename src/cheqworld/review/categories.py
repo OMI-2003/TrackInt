@@ -23,6 +23,25 @@ def pick_of(extra: dict | None, categories: list[str], threshold: float) -> dict
             "sure": best["score"] >= threshold, "ticked": best["label"] in categories}
 
 
+def picture_pick_of(extra: dict | None) -> dict | None:
+    """What the picture model saw in the report's photo / video (15 Dec 2026): label, score,
+    sure, frames; None when it did not look. Help only, shown as a chip."""
+    p = (extra or {}).get("picture_model")
+    if not p:
+        return None
+    return {"label": p["label"], "score": p["score"], "sure": bool(p["sure"]),
+            "frames": p.get("frames", 1)}
+
+
+async def picture_picks(conn: Conn, event_ids: list[str]) -> dict[str, dict | None]:
+    ids = [i for i in dict.fromkeys(event_ids) if i]
+    if not ids:
+        return {}
+    e = t.events
+    rows = await conn.execute(select(e.c.id, e.c.extra).where(e.c.id.in_(ids)))
+    return {i: picture_pick_of(extra) for i, extra in rows}
+
+
 async def model_picks(conn: Conn, event_ids: list[str], categories: dict[str, list[str]],
                       threshold: float) -> dict[str, dict | None]:
     ids = [i for i in dict.fromkeys(event_ids) if i]
@@ -36,7 +55,7 @@ async def model_picks(conn: Conn, event_ids: list[str], categories: dict[str, li
 async def category_facts(conn: Conn, rules: AlertRules, taxonomy: Taxonomy,
                          event_ids: list[str], threshold: float = 0.9
                          ) -> dict[str, dict[str, Any]]:
-    """{event_id: {"categories": [...], "model_pick": ...}} for the given reports."""
+    """{event_id: {"categories": [...], "model_pick": ..., "picture_pick": ...}}."""
     ids = [i for i in dict.fromkeys(event_ids) if i]
     if not ids:
         return {}
@@ -49,4 +68,6 @@ async def category_facts(conn: Conn, rules: AlertRules, taxonomy: Taxonomy,
     cats = {i: order_categories(rules, taxonomy, labels.get(i, [])) or [taxonomy.fallback]
             for i in ids}
     picks = await model_picks(conn, ids, cats, threshold)
-    return {i: {"categories": cats[i], "model_pick": picks.get(i)} for i in ids}
+    pictures = await picture_picks(conn, ids)
+    return {i: {"categories": cats[i], "model_pick": picks.get(i),
+                "picture_pick": pictures.get(i)} for i in ids}

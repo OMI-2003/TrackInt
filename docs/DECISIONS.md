@@ -655,6 +655,18 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
   back); a flagged report inside an UNVERIFIED alert keeps its own Acknowledge / Reject (alert
   -> Open). The topic menu sits on its own row (phones).
 
+## Picture understanding for photos and videos (Omar 15 Dec 2026)
+- **Problem** (Omar): photos / videos of just the scene (landslide, heavy rain) had no category
+  and were held as "no hazard"; "this level is to be managed".
+- **Decision**: free SigLIP 2 base (Omar: "only if its free go ahead and download it"; 1.5 GB,
+  Apache 2.0), zero-shot against descriptions in `config/picture_model.yaml`; video = up to 8
+  frames. A label that wins with >= 0.7 (`sure_threshold`, measured: docs/MODELS.md) joins the
+  categories (method `picture_model`) like the text model's suggestion, so the report shows as
+  UNVERIFIED; unsure = chip only. Moderator cards carry `picture_pick`; chip "Picture AI: …".
+  Never verifies, publishes or pushes by itself. Switch `PICTURE_MODEL_ENABLED` (off by default).
+- Test set: both (Claude's Wikimedia Commons photos, never in Git; Omar's real photos later).
+  Next: sound model (rain / thunder) is a separate question; then the 4 small media fixes.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

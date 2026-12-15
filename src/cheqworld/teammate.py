@@ -112,6 +112,8 @@ _MDEBERTA = ("https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-mnli-xnli/res
 _WHISPER = ("https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2/resolve/"
             "4df90f75321148c3a29a9e2351b7ddf8f5b115a8/")
 _TESS = "https://github.com/tesseract-ocr/tessdata_best/raw/4.1.0/"
+_SIGLIP = ("https://huggingface.co/google/siglip2-base-patch16-224/resolve/"
+           "75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2/")
 
 # Sizes and SHA-256 of the files on Omar's Mac (checked 26 Nov 2026; docs/MODELS.md).
 MODEL_FILES: tuple[ModelFile, ...] = tuple(ModelFile(f"{folder}/{name}", base + name, size, sha)
@@ -144,6 +146,21 @@ MODEL_FILES: tuple[ModelFile, ...] = tuple(ModelFile(f"{folder}/{name}", base + 
      "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba"),
     ("tessdata", _TESS, "hin.traineddata", 11895564,
      "bd2e65a2184af08a167b0be2439e91fa5edbc4394399ca2f692b843ae26e78d6"),
+    # Picture understanding (15 Dec 2026), Apache 2.0, checked on Omar's Mac 15 Dec 2026.
+    ("siglip2-base-patch16-224", _SIGLIP, "config.json", 253,
+     "fe8b5fe6d5734360678fd71c11c21e1ea3364bd8598d34295d9206335973ffd7"),
+    ("siglip2-base-patch16-224", _SIGLIP, "model.safetensors", 1500800904,
+     "612923381c76ec5a9bed335d1c48827e3f2e506ac31b044b63b2031fadee6a0b"),
+    ("siglip2-base-patch16-224", _SIGLIP, "preprocessor_config.json", 394,
+     "9b36b57ebaf20f09bf4c22100ccc21877ea6bfe5aead0c00c59f8af8ccefacfc"),
+    ("siglip2-base-patch16-224", _SIGLIP, "special_tokens_map.json", 636,
+     "baec30ea10906f16adb8c18af7a34023002c1746542612b8b41c9f09e1351351"),
+    ("siglip2-base-patch16-224", _SIGLIP, "tokenizer.json", 34363039,
+     "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322"),
+    ("siglip2-base-patch16-224", _SIGLIP, "tokenizer.model", 4241003,
+     "61a7b147390c64585d6c3543dd6fc636906c9af3865a5548f27f31aee1d4c8e2"),
+    ("siglip2-base-patch16-224", _SIGLIP, "tokenizer_config.json", 47164,
+     "14afe629fe4959b9e0d51e1852b8d9f7ad074f90a1a7125a4fcdd17f06e78fc8"),
 ))
 
 

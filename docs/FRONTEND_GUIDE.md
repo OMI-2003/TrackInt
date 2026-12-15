@@ -744,7 +744,9 @@ CONFIRMED push if one went out. `basis`: `saw_myself`, `called_officials`, `offi
 **Categories for moderators (1 Dec 2026, the moderator page uses this):** every card of
 `/v1/review/tasks`, `/v1/review/unverified`, `/v1/review/now` and `/v1/review/live` carries
 `categories` (ordered, the leading one first); task and group cards (and each report in a
-group's `reports[]`) also carry `model_pick` `{label, score, sure, ticked}` or null: the AI
+group's `reports[]`) also carry `picture_pick` `{label, score, sure, frames}` or null (15 Dec 2026:
+what the picture AI saw in the photo / video; `label` "normal" = no hazard seen; help only) and
+`model_pick` `{label, score, sure, ticked}` or null: the AI
 model's own first pick for the
 report, kept at intake before anyone decides (`sure` = at least 90%; `ticked` = among the
 suggested categories). Groups also have `categories_by_moderator`. `categories` in a confirm

@@ -10,6 +10,7 @@ from typing import Any
 
 from cheqworld.db import repo
 from cheqworld.extraction.extractors import extract_text
+from cheqworld.extraction.pictures import analyse_pictures
 from cheqworld.ingestion.pipeline import PipelineContext, process_raw_item
 from cheqworld.jobs.worker import PermanentJobError
 
@@ -33,8 +34,12 @@ async def process_report_job(ctx: PipelineContext, job: dict[str, Any]) -> None:
             media.extraction = await asyncio.to_thread(extract_text, media,
                                                        ctx.settings.media_dir, ctx.settings)
 
+    # Picture model (15 Dec 2026): what the photo / video shows; None when off or no picture.
+    picture = await asyncio.to_thread(analyse_pictures, raw.media, ctx.settings.media_dir,
+                                      ctx.settings)
+
     async with ctx.engine.begin() as conn:
         if await repo.event_id_for_raw_item(conn, raw_id) is not None:
             return  # another run finished first
         await repo.save_media_extraction(conn, raw)
-        await process_raw_item(conn, ctx, raw)
+        await process_raw_item(conn, ctx, raw, picture=picture)

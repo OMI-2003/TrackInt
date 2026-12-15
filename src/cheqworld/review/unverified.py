@@ -75,15 +75,20 @@ async def list_groups(conn: Conn, status: str = "active",
                         for m in await _members(conn, g["id"])],
         })
     # The AI model's own pick per report, before the moderator decides (1 Dec 2026).
-    from cheqworld.review.categories import model_picks
+    from cheqworld.review.categories import model_picks, picture_picks
 
     picks = await model_picks(
         conn, [r["event_id"] for g in out for r in g["reports"]],
         {r["event_id"]: g["categories"] for g in out for r in g["reports"]}, threshold)
+    # What the picture model saw (15 Dec 2026): per report, and the group's first one.
+    pictures = await picture_picks(conn, [r["event_id"] for g in out for r in g["reports"]])
     for g in out:
         for r in g["reports"]:
             r["model_pick"] = picks.get(r["event_id"])
+            r["picture_pick"] = pictures.get(r["event_id"])
         g["model_pick"] = g["reports"][0]["model_pick"] if g["reports"] else None
+        g["picture_pick"] = next((r["picture_pick"] for r in g["reports"] if r["picture_pick"]),
+                                 None)
     return out
 
 

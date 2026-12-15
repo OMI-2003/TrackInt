@@ -206,6 +206,35 @@ keywords + model top-1 >= 0.9: P 0.867 / R 0.684 / F1 0.765 (was 0.93 / 0.66 / 0
 alarms. Bare "snow" and "stuck" were tried and removed: they linked different events ("tourists
 enjoy fresh snow", "pilgrims stuck in the darshan queue").
 
+## Picture understanding (SigLIP 2) - 15 Dec 2026 (approved by Omar)
+
+- **Why** (Omar): a photo or short video of just the scene (landslide, heavy rain) has no words,
+  so before this it had no category and was held as `held_no_hazard`.
+- **Model**: `google/siglip2-base-patch16-224` (Apache 2.0, rev 75de2d55, 1.5 GB, CPU),
+  `Local-Tools/models/siglip2-base-patch16-224`; `cheqworld download-models` fetches it (SHA-256
+  checked). Zero-shot: the picture is compared with English descriptions per label in
+  `config/picture_model.yaml` (softmax over all descriptions, added up per label), plus 13
+  "normal scene" descriptions. Video: up to 8 frames spread through the clip; most frames win.
+- **Speed**: model loads in about 0.6 s; about 0.05 s per picture (8 frames about 0.4 s).
+- **Test set**: 100 freely licensed Wikimedia Commons photos (author + licence in
+  `Local-Tools/eval/pictures-commons/manifest.json`, never in Git), checked by eye: 68 used
+  (normal 23, landslide 11, flood 10, heavy snow 10, heavy rain 8, fire 4, avalanche 2).
+  `cheqworld eval-pictures` re-runs it (any folder with a `labels.json`).
+
+| Sure level | Flagged | Right | Precision | Hazards found (of 45) | Normal photos flagged (of 23) |
+|---|---|---|---|---|---|
+| 0.5 | 45 | 40 | 0.89 | 40 | 2 |
+| 0.6 | 42 | 39 | 0.93 | 39 | 1 |
+| **0.7 (chosen)** | 39 | 37 | **0.95** | **37** | **0** |
+| 0.8 | 37 | 35 | 0.95 | 35 | 0 |
+| 0.9 | 33 | 32 | 0.97 | 32 | 0 |
+
+Top-1 overall 61 / 68. Misses are mostly between near hazards (rain read as flood, snow as
+avalanche). **Caveat**: the "normal" descriptions were added after a first run on this same set,
+so these numbers are optimistic; Omar's real Uttarakhand photos and videos are the honest test
+(re-run `cheqworld eval-pictures --dir <folder>` and adjust `sure_threshold`). A short video made
+from 3 landslide photos: landslide 0.98 over 8 frames.
+
 ## Part F - fine-tuning (planned, late December 2026)
 
 Omar's decision (19 Nov): fine-tune mDeBERTa for both jobs (report type + filter) before the MVP

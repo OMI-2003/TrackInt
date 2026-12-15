@@ -200,6 +200,11 @@ def main() -> None:
     p.add_argument("--file", type=Path,
                    default=PROJECT_ROOT / "tests" / "fixtures" / "screening_examples.yaml")
     p.add_argument("--no-model", action="store_true", help="Word rules only (no AI questions)")
+    p = sub.add_parser("eval-pictures",
+                       help="Measure the picture model on labelled photos / videos (labels.json)")
+    p.add_argument("--dir", type=Path, help="Folder with labels.json (default: "
+                   "Local-Tools/eval/pictures-commons)")
+    p.add_argument("--thresholds", default="0.5,0.6,0.7,0.8,0.9")
     sub.add_parser("export-openapi",
                    help="Write docs/openapi.json (the API reference for the frontend team)")
     sub.add_parser("eval-same-event",
@@ -283,6 +288,32 @@ def main() -> None:
         thresholds = [float(t) for t in args.thresholds.split(",")]
         print(json.dumps(evaluate(rows, load_taxonomy(settings.config_dir), scores, thresholds),
                          indent=2, ensure_ascii=False))
+        return
+    if args.command == "eval-pictures":
+        from cheqworld.core.enums import ReportType
+        from cheqworld.extraction import pictures as pic
+        from cheqworld.schemas.records import MediaRef
+
+        folder = args.dir or settings.local_tools_dir / "eval" / "pictures-commons"
+        labels = {k: v for k, v in json.loads((folder / "labels.json").read_text()).items()
+                  if not k.startswith("_")}
+        on = settings.model_copy(update={"picture_model_enabled": True})
+        model, cfg = pic.get_picture_model(on), pic.load_picture_config(settings.config_dir)
+        if model is None:
+            raise SystemExit(f"Picture model not found in {on.picture_model_path}")
+        rows, misses = [], []
+        for name, gold in labels.items():
+            kind = ReportType.VIDEO if Path(name).suffix.lower() in pic.VIDEO_SUFFIXES \
+                else ReportType.PHOTO
+            media = MediaRef(kind=kind, stored_path=name, sha256="-", size_bytes=0)
+            result = pic.decide(model.scores(pic.images_for(media, folder, cfg)), cfg)
+            rows.append((gold, result["label"], result["score"]))
+            if gold != result["label"]:
+                misses.append(f"{name}: {gold} -> {result['label']} {result['score']}")
+        thresholds = [float(t) for t in args.thresholds.split(",")]
+        print(json.dumps({**pic.evaluate(rows, thresholds, cfg.normal_label),
+                          "sure_threshold": cfg.sure_threshold, "model": pic.MODEL_NAME,
+                          "descriptions": cfg.version, "misses": misses}, indent=2))
         return
     if args.command == "eval-screening":
         import yaml

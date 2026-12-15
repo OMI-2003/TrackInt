@@ -484,8 +484,8 @@ def live_code() -> str:
     return LIVE + page_code("el", "ago", "endsAround", "liveCard", "overForm", "takeDownForm",
                             # categories on the live card (1 Dec 2026)
                             "CAT_LEVELS", "catInfo", "topicFilter", "catName", "catTopic",
-                            "topicName", "itemCategories", "modelPickChip", "categoryChips",
-                            "leadOf", "categoryPicker", "changeCategoryForm")
+                            "topicName", "itemCategories", "modelPickChip", "pictureChip",
+                            "categoryChips", "leadOf", "categoryPicker", "changeCategoryForm")
 
 
 def test_live_card_shows_end_time_and_three_buttons(tmp_path):
@@ -567,8 +567,8 @@ def cats_code(*extra: str) -> str:
     return (CATS + page_code("el", "LEVELS", "BASIS", "CAT_LEVELS") + "\nlet catInfo = "
             + _cat_info() + ";\nlet topicFilter = \"\";\n"
             + page_code("catName", "catTopic", "topicName", "itemCategories", "itemTopics",
-                        "matchesTopic", "topicCounts", "modelPickChip", "categoryChips", "leadOf",
-                        "categoryPicker", *extra))
+                        "matchesTopic", "topicCounts", "modelPickChip", "pictureChip",
+                        "categoryChips", "leadOf", "categoryPicker", *extra))
 
 
 def test_chips_put_the_leading_category_first(tmp_path):

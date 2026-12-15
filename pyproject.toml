@@ -29,6 +29,7 @@ dev = [
 ]
 ml = [
     "faster-whisper>=1.2.1",
+    "pillow>=11",
     "torch>=2.14.1",
     "transformers>=5.20.2",
 ]

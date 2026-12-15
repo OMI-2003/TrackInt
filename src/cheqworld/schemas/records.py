@@ -97,8 +97,9 @@ class CategorySuggestion(Model):
     label: str
     group: str | None = None
     score: float
-    # source_code: the source's own hazard code (IMD warnings, 14 Dec 2026), never guessed
-    method: Literal["keyword_rules", "model", "source_code"] = "keyword_rules"
+    # source_code: the source's own hazard code (IMD warnings, 14 Dec 2026), never guessed;
+    # picture_model: recognised in the photo / video by the picture model (15 Dec 2026)
+    method: Literal["keyword_rules", "model", "source_code", "picture_model"] = "keyword_rules"
     model_version: str | None = None
     matched_terms: list[str] = Field(default_factory=list)
 

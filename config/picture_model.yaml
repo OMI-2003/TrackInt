@@ -1,0 +1,57 @@
+# Picture understanding for photos and videos (Omar 15 Dec 2026; design:
+# docs/superpowers/specs/2026-12-15-picture-model-design.md). The free SigLIP 2 model compares a
+# picture with the descriptions below (English works best); each label's descriptions are added
+# up, and the label with the highest total wins. A hazard counts only when it wins with at least
+# `sure_threshold`; "normal" descriptions catch ordinary photos so they are not flagged.
+#
+# Labels are taxonomy category ids (config/taxonomy.yaml) plus `normal`. A new hazard = a new
+# label with a few descriptions here (restart to apply). Measured on 68 checked Wikimedia Commons
+# photos (docs/MODELS.md): at 0.7, 95% of flagged photos right, 37 of 45 hazards found, no normal
+# photo flagged. Help only: never verifies, publishes or pushes anything by itself.
+version: picture-r1
+sure_threshold: 0.7
+max_frames: 8          # a video: at most this many frames, spread evenly through the clip
+normal_label: normal
+prompts:
+  landslide:
+    - a landslide with rocks and mud on a mountain road
+    - a collapsed hillside after a landslide
+    - mud and debris from a landslide covering houses
+    - a road broken by a landslide
+  flood:
+    - a flooded street with people wading through water
+    - a village flooded by a river
+    - flood water covering houses and fields
+    - a swollen muddy river in flood
+  heavy_rain:
+    - heavy rain falling on a street
+    - a downpour seen through a car windscreen
+    - people walking in heavy monsoon rain
+    - a dark storm cloud with rain falling
+  fire:
+    - a forest fire with flames and smoke
+    - smoke rising from a burning hillside
+    - flames burning trees at night
+    - burnt trees after a forest fire
+  heavy_snow:
+    - deep snow covering houses and trees
+    - a road covered with heavy snow
+    - snowfall in a mountain village
+    - people standing in deep snow
+  snow_avalanche:
+    - an avalanche of snow falling down a mountain
+    - avalanche debris of snow in a valley
+  normal:
+    - a normal road on a sunny day
+    - a quiet street with shops and traffic
+    - a mountain landscape on a clear day
+    - people inside a room
+    - a selfie of a person
+    - a photo of a document or a screen
+    - snow-capped mountain peaks far away
+    - a green forest on a sunny day
+    - a construction site with piles of stones and bricks
+    - a narrow path along a rocky cliff
+    - a river flowing through a green valley
+    - a small mountain town with houses and a road
+    - a sunset over hills and trees

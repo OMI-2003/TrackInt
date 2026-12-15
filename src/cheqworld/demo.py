@@ -500,6 +500,9 @@ def model_checks(settings: Settings) -> list[Check]:
                            ("config.json", "model.safetensors")),
         _model_files_check("Voice to text (Whisper)", settings.stt_enabled, "STT_ENABLED",
                            settings.stt_model_path, ("config.json", "model.bin")),
+        _model_files_check("Picture understanding (SigLIP 2)", settings.picture_model_enabled,
+                           "PICTURE_MODEL_ENABLED", settings.picture_model_path,
+                           ("config.json", "model.safetensors")),
     ]
 
 

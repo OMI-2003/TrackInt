@@ -167,3 +167,21 @@ check(page.find((n) => n.tag === "form" && n.task && n.task.id === "t9"), "rejec
 say("OK");
 """
     assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_picture_chip_says_sure_or_unsure(tmp_path):
+    js = cats_code("pictureChip") + """
+check(pictureChip(null) === null, "no picture");
+const sure = pictureChip({ label: "landslide", score: 0.86, sure: true, frames: 1 });
+check(sure.textContent === "Picture AI: Landslide 86%" && sure.className === "chip",
+      sure.textContent);
+const video = pictureChip({ label: "heavy_rain", score: 0.9, sure: true, frames: 8 });
+check(video.textContent === "Picture AI: Heavy rain 90% (8 video frames)", video.textContent);
+const unsure = pictureChip({ label: "flood", score: 0.55, sure: false, frames: 1 });
+check(unsure.textContent === "Picture AI unsure: Flood 55%?" && unsure.className === "chip warn",
+      unsure.textContent);
+check(pictureChip({ label: "normal", score: 0.9, sure: false, frames: 1 }).textContent
+      === "Picture AI: no hazard seen", "normal");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
