@@ -17,6 +17,7 @@
   --fg: #0E1116; --muted: #5B6573; --line: rgba(11,14,19,.10); --field: rgba(255,255,255,.85);
   --accent: #1D5FD1; --on-accent: #FFFFFF; --crit: #C8262D; --high: #D2691E; --mod: #B8860B;
   --low: #5B6573; --ok: #0C7A4F; --unv: #7A4FD1;
+  --sev-red: #C8262D; --sev-orange: #E07A10; --sev-green: #0C7A4F;   /* 3 colours, 15 Dec 2026 */
   --f-body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --f-head: "Inter Tight", Inter, system-ui, sans-serif; color-scheme: light;
 }
@@ -24,7 +25,8 @@
   --bg: #0A0C10; --card: rgba(24,28,34,.74); --card2: rgba(255,255,255,.06); --fg: #E9EDF2;
   --muted: #9AA4B2; --line: rgba(255,255,255,.11); --field: rgba(0,0,0,.28); --accent: #6EA8FF;
   --on-accent: #0A0C10; --crit: #FF6B70; --high: #F29A4A; --mod: #E6C14A; --low: #9AA4B2;
-  --ok: #46D392; --unv: #B79BFF; color-scheme: dark; } }
+  --ok: #46D392; --unv: #B79BFF; --sev-red: #FF6B70; --sev-orange: #F29A4A; --sev-green: #46D392;
+  color-scheme: dark; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--f-body); }
@@ -102,7 +104,10 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .sq.sev-moderate { border-color: #B8860B; }
 .sev { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .sev::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
-.sev.critical { color: var(--crit); } .sev.high { color: var(--high); } .sev.moderate { color: var(--mod); } .sev.low { color: var(--low); }
+/* Severity in 3 colours (Omar 15 Dec 2026): Red = Critical and High, Orange = Moderate, Green = Low. */
+.sev.critical, .sev.high { color: var(--sev-red); }
+.sev.moderate { color: var(--sev-orange); }
+.sev.low { color: var(--sev-green); }
 .bar { height: 8px; border-radius: 999px; background: var(--card2); border: 1px solid var(--line); overflow: hidden; }
 .bar span { display: block; height: 100%; }
 .reasons { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
@@ -380,8 +385,9 @@ $("lang-hi").addEventListener("click", () => setLang("hi"));
 $("topic").addEventListener("change", () => loadAlerts());
 
 // ------------------------------------------------------------------------------ map + list
-const SEV_COLOR = { critical: "#C8262D", high: "#D2691E", moderate: "#B8860B", low: "#5B6573" };
-const BAND_COLOR = { green: "#0C7A4F", yellow: "#C9A400", orange: "#D2691E", red: "#C8262D" };
+// 3 colours only (Omar 15 Dec 2026): Red = Critical and High, Orange = Moderate, Green = Low.
+const SEV_COLOR = { critical: "#C8262D", high: "#C8262D", moderate: "#E07A10", low: "#0C7A4F" };
+const BAND_COLOR = { green: "#0C7A4F", orange: "#E07A10", red: "#C8262D" };
 let fcLayer = null;
 let map = null, layer = null, pick = null, pickMarker = null, openId = null;
 // Map legend (fix K, browser check 14 Dec 2026): what each mark means, EN + HI; starts folded
@@ -389,10 +395,10 @@ let map = null, layer = null, pick = null, pickMarker = null, openId = null;
 const LEGEND = {
   en: { title: "Map key", rows: ["Confirmed (checked by a moderator)", "UNVERIFIED report", "Approximate area of a report",
         "Official warning / API item (not checked)", "Forecast (watch / warning)", "Where your report will be sent from"],
-        colour: "Colour = level: low, moderate, high, critical" },
+        colour: "Colour = level: green low, orange moderate, red high or critical" },
   hi: { title: "नक्शे की कुंजी", rows: ["पुष्टि हुई (मॉडरेटर ने जाँची)", "असत्यापित सूचना", "सूचना का लगभग इलाका",
         "सरकारी चेतावनी / API आइटम (जाँच नहीं हुई)", "पूर्वानुमान (सावधान / चेतावनी)", "आपकी सूचना यहाँ से भेजी जाएगी"],
-        colour: "रंग = स्तर: कम, मध्यम, गंभीर, अति गंभीर" } };
+        colour: "रंग = स्तर: हरा कम, नारंगी मध्यम, लाल गंभीर या अति गंभीर" } };
 function legendRows(l) {
   const t = LEGEND[l] || LEGEND.en;
   return ["lg-dot", "lg-dot pale", "lg-ring", "lg-sq", "lg-dia", "lg-blue"].map((cls, i) => [cls, t.rows[i]]);

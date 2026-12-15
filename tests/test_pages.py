@@ -513,3 +513,21 @@ def test_demo_lower_cards_stack_in_two_columns(settings):
     assert ".lower .col { display: contents; }" in css                 # phone: one list
     for n, card in enumerate(("feedsCard", "journey", "behindCard", "riskCard", "forecast"), 1):
         assert f"#{card} {{ order: {n}; }}" in css
+
+
+def test_severity_uses_three_colours_only(settings):
+    """Omar 15 Dec 2026: severity in 3 colours - Red (Critical and High), Orange (Moderate),
+    Green (Low). The level words stay; only the colours fold."""
+    import re
+    demo = page(settings, "/demo").text
+    sev = dict(re.findall(r'(critical|high|moderate|low): "(#[0-9A-Fa-f]{6})"',
+                          demo[demo.index("const SEV_COLOR"):demo.index("\n", demo.index(
+                              "const SEV_COLOR"))]))
+    assert sev["critical"] == sev["high"] == "#C8262D"
+    assert sev["moderate"] == "#E07A10" and sev["low"] == "#0C7A4F"
+    band = demo[demo.index("const BAND_COLOR"):demo.index("\n", demo.index("const BAND_COLOR"))]
+    assert "yellow" not in band and "#C9A400" not in band
+    for text in (demo, page(settings, "/moderator").text):
+        assert ".sev.critical, .sev.high { color: var(--sev-red); }" in text
+        assert ".sev.moderate { color: var(--sev-orange); }" in text
+        assert ".sev.low { color: var(--sev-green); }" in text

@@ -240,10 +240,10 @@ def test_one_word_per_level_everywhere(rules):
     levels = rules.raw["risk"]["levels"]
     for lang in ("en", "hi"):
         risk = " जोखिम" if lang == "hi" else " risk"
+        # 3 colours (Omar 15 Dec 2026): red covers High and Critical
         assert bands["green"][lang] == names["low"][lang] + risk
-        assert bands["yellow"][lang] == names["moderate"][lang] + risk
-        assert bands["orange"][lang] == names["high"][lang] + risk
-        assert bands["red"][lang] == names["critical"][lang] + risk
+        assert bands["orange"][lang] == names["moderate"][lang] + risk
+        assert bands["red"][lang] == names["high"][lang] + risk
         assert levels["medium"][lang] == names["moderate"][lang]
         assert levels["high"][lang] == names["high"][lang]
     assert names["moderate"] == {"en": "Moderate", "hi": "मध्यम"}

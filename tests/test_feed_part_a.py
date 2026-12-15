@@ -171,7 +171,8 @@ def test_lang_hi_one_language(ug):
     body = get(ug, lang="hi").json()
     [u] = by_kind(body["alerts"], "unverified_report")
     assert u["title"].startswith("असत्यापित") and " / " not in u["title"]
-    assert u["severity"]["level"] == "high" and u["risk"]["band_name"] == "गंभीर जोखिम"  # fix G
+    # fix G (same words); one person = score 50 = orange "Moderate" since 3 colours (15 Dec 2026)
+    assert u["severity"]["level"] == "high" and u["risk"]["band_name"] == "मध्यम जोखिम"
     assert u["topic"]["name"] == "भूस्खलन और भूकंप"
     en = by_kind(items(ug, lang="en"), "unverified_report")[0]
     assert en["title"].startswith("UNVERIFIED: Landslide") and " / " not in en["title"]

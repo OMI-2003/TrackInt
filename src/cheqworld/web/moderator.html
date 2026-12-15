@@ -17,6 +17,7 @@
   --accent: #1D5FD1; --on-accent: #FFFFFF;
   --crit: #C8262D; --crit-bg: rgba(200,38,45,.10); --high: #D2691E; --mod: #B8860B;
   --low: #5B6573; --ok: #0C7A4F; --ok-bg: rgba(12,122,79,.10); --warn-bg: rgba(210,105,30,.12);
+  --sev-red: #C8262D; --sev-orange: #E07A10; --sev-green: #0C7A4F;   /* 3 colours, 15 Dec 2026 */
   --f-body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --f-head: "Inter Tight", Inter, system-ui, sans-serif;
   color-scheme: light;
@@ -26,7 +27,8 @@
   --fg: #E9EDF2; --muted: #9AA4B2; --line: rgba(255,255,255,.11); --field: rgba(0,0,0,.28);
   --accent: #6EA8FF; --on-accent: #0A0C10; --crit: #FF6B70; --crit-bg: rgba(255,107,112,.16);
   --high: #F29A4A; --mod: #E6C14A; --low: #9AA4B2; --ok: #46D392; --ok-bg: rgba(70,211,146,.14);
-  --warn-bg: rgba(242,154,74,.16); color-scheme: dark; } }
+  --warn-bg: rgba(242,154,74,.16); --sev-red: #FF6B70; --sev-orange: #F29A4A; --sev-green: #46D392;
+  color-scheme: dark; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--f-body); }
@@ -62,8 +64,10 @@ a { color: var(--accent); }
 .count { font-variant-numeric: tabular-nums; opacity: .75; margin-left: 4px; }
 .sev { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .sev::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
-.sev.critical { color: var(--crit); } .sev.high { color: var(--high); }
-.sev.moderate { color: var(--mod); } .sev.low { color: var(--low); }
+/* Severity in 3 colours (Omar 15 Dec 2026): Red = Critical and High, Orange = Moderate, Green = Low. */
+.sev.critical, .sev.high { color: var(--sev-red); }
+.sev.moderate { color: var(--sev-orange); }
+.sev.low { color: var(--sev-green); }
 .chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card2); }
 .chip.crit { color: var(--crit); border-color: var(--crit); background: var(--crit-bg); }
 .chip.warn { color: var(--high); border-color: var(--high); background: var(--warn-bg); }

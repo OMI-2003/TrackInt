@@ -59,7 +59,8 @@ def _points(r):
 def test_risk_high_unverified_one_person(rules):
     r = risk_score.risk(rules, severity="high", verified=False, official=False, people=1,
                         unconfirmed_hours=0, timing="LIVE")
-    assert (r["score"], r["band"], r["band_name"]) == (50, "orange", "High risk")
+    # 3 colours (Omar 15 Dec 2026): green 0-24, orange 25-59, red 60-100
+    assert (r["score"], r["band"], r["band_name"]) == (50, "orange", "Moderate risk")
     assert _points(r) == [60, -10]
     assert r["reasons"][0]["text"] == "High severity"
 
@@ -67,7 +68,8 @@ def test_risk_high_unverified_one_person(rules):
 def test_risk_high_verified(rules):
     r = risk_score.risk(rules, severity="high", verified=True, official=False, people=1,
                         unconfirmed_hours=0, timing="LIVE")
-    assert (r["score"], r["band"]) == (70, "orange") and _points(r) == [60, 10]
+    assert (r["score"], r["band"], r["band_name"]) == (70, "red", "High risk")
+    assert _points(r) == [60, 10]
 
 
 def test_risk_clamped_at_100(rules):
@@ -87,7 +89,7 @@ def test_risk_more_people_and_unconfirmed(rules):
 def test_risk_two_people_no_single_person_penalty(rules):
     r = risk_score.risk(rules, severity="moderate", verified=False, official=False, people=2,
                         unconfirmed_hours=0, timing="LIVE")
-    assert r["score"] == 39 and _points(r) == [35, 4] and r["band"] == "yellow"
+    assert r["score"] == 39 and _points(r) == [35, 4] and r["band"] == "orange"
 
 
 def test_risk_low_post_clamped_at_0(rules):
@@ -103,7 +105,8 @@ def test_risk_in_hindi(rules):
     hi = risk_score.risk(rules, severity="high", verified=False, official=False, people=2,
                          unconfirmed_hours=5, timing="LIVE", lang="hi")
     assert hi["score"] == en["score"]
-    assert hi["band_name"] == "गंभीर जोखिम"   # fix G (14 Dec 2026): same words as severity
+    # fix G (14 Dec 2026): same words as severity; score 59 = orange since the 3 colours (15 Dec)
+    assert hi["band_name"] == "मध्यम जोखिम"
     assert hi["reasons"][0]["text"] == "गंभीरता: गंभीर"
     for a, b in zip(en["reasons"], hi["reasons"], strict=True):
         assert a["text"] != b["text"] and b["text"].strip()

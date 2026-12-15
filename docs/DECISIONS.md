@@ -673,6 +673,12 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
 - Test set: both (Claude's Wikimedia Commons photos, never in Git; Omar's real photos later).
   Next: sound model (rain / thunder) is a separate question; then the 4 small media fixes.
 
+## Severity in 3 colours (Omar 15 Dec 2026)
+- **Decision** (Omar: "Critical+High = Red"): every severity colour uses only Red (Critical and
+  High), Orange (Moderate) and Green (Low; was grey). The level words stay in the API and pages.
+  Risk score bands 4 -> 3: green 0-24 "Low risk", orange 25-59 "Moderate risk", red 60-100 "High
+  risk" (EN + HI, same words as severity: fix G). Map key says which colour is which.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

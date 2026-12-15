@@ -206,10 +206,10 @@ risk_score:
   timing_post: -20        # already over
   bands:
     # One word per level everywhere (fix G, 14 Dec 2026): same as severity.names.
+    # 3 colours only (Omar 15 Dec 2026): Green, Orange, Red (Red covers High and Critical).
     - {id: green, max: 24, names: {en: "Low risk", hi: "कम जोखिम"}}
-    - {id: yellow, max: 49, names: {en: "Moderate risk", hi: "मध्यम जोखिम"}}
-    - {id: orange, max: 74, names: {en: "High risk", hi: "गंभीर जोखिम"}}
-    - {id: red, max: 100, names: {en: "Critical risk", hi: "अति गंभीर जोखिम"}}
+    - {id: orange, max: 59, names: {en: "Moderate risk", hi: "मध्यम जोखिम"}}
+    - {id: red, max: 100, names: {en: "High risk", hi: "गंभीर जोखिम"}}
   reason_texts:
     base: {en: "{level} severity", hi: "गंभीरता: {level}"}
     verified: {en: "Confirmed by a CheqWorld moderator", hi: "CheqWorld मॉडरेटर ने पुष्टि की"}

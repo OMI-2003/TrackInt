@@ -61,8 +61,9 @@ def test_every_text_has_en_and_hi(rules, taxonomy):
 
 def test_bands_cover_0_to_100(rules):
     bands = rules.risk_score["bands"]
-    assert [b["id"] for b in bands] == ["green", "yellow", "orange", "red"]
-    assert [b["max"] for b in bands] == [24, 49, 74, 100]
+    # 3 colours only (Omar 15 Dec 2026): Red, Orange, Green
+    assert [b["id"] for b in bands] == ["green", "orange", "red"]
+    assert [b["max"] for b in bands] == [24, 59, 100]
 
 
 def test_hide_after_six_hours(rules):
