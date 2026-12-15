@@ -53,8 +53,8 @@ for a while. The demo still works.
 
 ## Pages (Part E, 23 Nov 2026)
 
-- Moderator page: http://127.0.0.1:8000/moderator (log in; alerts first; held, flagged, other and
-  background tabs; detail screen).
+- Moderator page: http://127.0.0.1:8000/moderator (log in; tabs To check, On the map,
+  Closed and one Topic menu since 15 Dec 2026; detail screen).
 - Demo page: http://127.0.0.1:8000/demo (public map and list, send a report, alert page, Hindi /
   English, "Behind the scenes" after a moderator login).
 - The step-by-step walk-through for the team: [DEMO_SCRIPT.md](DEMO_SCRIPT.md).

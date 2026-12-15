@@ -458,13 +458,16 @@ async def background_close(body: BulkCloseIn, engine: DB, settings: SettingsDep,
 
 @router.get("/review/now", summary="Needs me now: one list, most urgent first, with reasons")
 async def review_now(engine: DB, settings: SettingsDep, rules: Rules, registry: Registry,
+                     limit: int | None = Query(None, ge=1, le=500, description=(
+                         "At most this many items (default: needs_me_now.max_items). The "
+                         "moderator page's To check tab asks for 200 (15 Dec 2026).")),
                      actor: Actor = ModeratorActor):
     """Active UNVERIFIED groups and pending tasks (not Background), each with `score`, `reasons`
     (text, text_hi, points; they add up to the score), `waiting_minutes` and the usual card
     (`group` or `task`, with hints). Help only: it orders and explains, never decides. Held
     reports are included, ranked lower. Points: config/alert_rules.yaml `needs_me_now`."""
     async with engine.connect() as conn:
-        return await needs_me_now(conn, settings, rules, registry)
+        return await needs_me_now(conn, settings, rules, registry, max_items=limit)
 
 
 @router.get("/review/live", summary="Alerts live on the public map, with their end time")

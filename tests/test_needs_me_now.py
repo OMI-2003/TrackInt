@@ -183,3 +183,16 @@ def test_group_takes_the_filter_state_of_its_reports(both, reason, sign, word):
     sql(both, f"UPDATE review_tasks SET reasons = reasons || ARRAY['{reason}']")
     [group] = [i for i in now_list(both) if i["kind"] == "group"]
     assert any(r["points"] * sign > 0 and word in r["text"].lower() for r in group["reasons"])
+
+
+def test_page_can_ask_for_more_than_the_default_cap(s):
+    """Review I1 (15 Dec 2026, 3 tabs): the old Held / Flagged / Other tabs showed up to 200 each;
+    To check is this list, so the page asks for up to 200 (default stays `max_items`)."""
+    for i, place in enumerate(("village", "bridge", "market")):
+        report(s, f"Landslide near the {place}, road blocked", ip=f"10.0.1.{i}")
+    assert len(now_list(s)) == 3
+    with TestClient(create_app(s)) as client:
+        two = client.get("/v1/review/now?limit=2", headers=MOD)
+        bad = client.get("/v1/review/now?limit=0", headers=MOD)
+    assert two.status_code == 200 and len(two.json()) == 2
+    assert bad.status_code == 422

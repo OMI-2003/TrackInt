@@ -227,14 +227,16 @@ def test_moderator_page_has_three_tabs_and_one_topic_menu(settings):
     assert tabs.count('role="tab"') == 3
     for old in ("now", "alerts", "held", "flagged", "other", "suggestions", "confirmed"):
         assert f'data-tab="{old}"' not in text, old
-    assert '<select id="topic"' in tabs and "To check" in tabs and "On the map" in tabs
+    assert '<select id="topic"' not in tabs and '<select id="topic"' in text   # not a tab
+    assert "To check" in tabs and "On the map" in tabs
 
 
 def test_now_list_is_fetched_only_while_its_tab_is_open(settings):
     """Review 26 Nov: the regular refresh (every 5 s since 30 Nov) skips the ranked list when
     another tab is open."""
     text = page(settings, "/moderator").text
-    assert 'tab === "check" ? api("/v1/review/now") : Promise.resolve(data.now)' in text
+    assert 'tab === "check" || performance.now() - nowAt >= NOW_EVERY_MS ? api(NOW_PATH)' in text
+    assert 'NOW_PATH = "/v1/review/now?limit=200"' in text
     assert 'tab === "closed" ? api(CLOSED_PATH) : Promise.resolve(data.closed)' in text
 
 

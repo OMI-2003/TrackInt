@@ -99,6 +99,10 @@ const inc = closedCard({ id: "t3", event_id: "e3", decision: "create_incident",
   decided_by: "omar", decided_at: "2026-12-15T07:00:00Z" });
 check(inc.find((n) => n.tag === "button" && n.textContent === "Reopen") === null,
       "part of an incident: change the incident instead (the backend refuses a reopen)");
+const script = closedCard({ id: "t4", event_id: "e4", decision: "reject",
+  decided_by: "caae2b0570ca4f0e9d1c2b3a4f5e6d7c", decided_at: "2026-12-15T07:00:00Z" });
+check(script.textContent.includes("Rejected by a script") && !script.textContent.includes("caae"),
+      "an API-key actor is not shown as a raw id: " + script.textContent);
 say("OK");
 """
     assert run_js(js, tmp_path).strip().endswith("OK")
@@ -106,21 +110,60 @@ say("OK");
 
 def test_counts_and_closed_list_fetched_only_while_open(tmp_path):
     js = refresh_harness() + """
-const C = "/v1/review/tasks?status=done&order=newest_decided&limit=50";
+const C = "/v1/review/tasks?status=done&order=newest_decided&background=exclude&limit=50";
+const N = "/v1/review/now?limit=200";
 const fetched = [];
 const realApi = api;
 api = (path) => { fetched.push(path); return realApi(path); };
 responses[U] = [group("g1")];
-responses["/v1/review/now"] = [{ kind: "group", group: group("g1"), score: 50, reasons: [] }];
+responses[N] = [{ kind: "group", group: group("g1"), score: 50, reasons: [] }];
 (async () => {
   await refresh();
   check($("c-check").textContent === "1" && $("c-map").textContent === "1",
         $("c-check").textContent + "/" + $("c-map").textContent);
   check(!fetched.includes(C), "Closed is fetched only while its tab is open");
   tab = "closed"; fetched.length = 0; await refresh(true);
-  check(fetched.includes(C) && !fetched.includes("/v1/review/now"), fetched.join());
+  check(fetched.includes(C) && !fetched.includes(N), fetched.join());
+  // Review I6: on the other tabs the To check count still follows, every 30 s.
+  tab = "map"; fetched.length = 0; clock += 5000; await refresh();
+  check(!fetched.includes(N), "not every 5 s");
+  clock += 30000; await refresh();
+  check(fetched.includes(N), "every 30 s: " + fetched.join());
   say("PASS");
 })().catch((e) => say(String(e)));
 """
     out = run_js(js, tmp_path)
     assert "PASS" in out, out
+
+
+def test_flagged_report_inside_an_alert_keeps_its_own_buttons(tmp_path):
+    """Review I3 (15 Dec 2026): the old Flagged tab gave every flagged report Acknowledge / Reject
+    of its own, also inside an UNVERIFIED alert; the alert's detail screen keeps them."""
+    js = FAKE_DOM + """
+let data = { flagged: [{ id: "t9", event_id: "e9", reasons: ["flag_chain"] }] };
+let shown = null, sent = [];
+function showDetail(...nodes) { shown = nodes; }
+function openEvent() {}
+function categoryChips() { return null; }
+function modelPickChip() { return null; }
+function decide(t, body) { sent.push([t.id, body.decision]); }
+function rejectTaskForm(t) { const f = new FakeEl("form"); f.task = t; return f; }
+""" + page_code("el", "REASONS", "FILTER", "reasonChip", "openGroup") + """
+openGroup({ categories: ["landslide"], reports: [
+  { event_id: "e8", original_text: "plain report" },
+  { event_id: "e9", original_text: "please share this" }] });
+const page = new FakeEl("div"); page.append(...shown);
+const acks = [], rejects = [];
+page.find((n) => {
+  if (n.tag === "button" && n.textContent === "Acknowledge") acks.push(n);
+  if (n.tag === "button" && n.textContent === "Reject this report") rejects.push(n);
+  return false;
+});
+check(acks.length === 1 && rejects.length === 1, "only the flagged report: " + acks.length);
+acks[0].on.click({});
+check(sent[0][0] === "t9" && sent[0][1] === "acknowledge", JSON.stringify(sent));
+rejects[0].on.click({});
+check(page.find((n) => n.tag === "form" && n.task && n.task.id === "t9"), "reject form for t9");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")

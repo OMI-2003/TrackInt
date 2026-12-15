@@ -580,8 +580,9 @@ needs confirming or cancelling), then `high`, `normal`, `low`; then oldest.
   a warning before its own end time; duplicates close together once the newest is 48 h old;
   15 Dec 2026). `POST /v1/review/tasks/{task_id}/reopen`
   puts one back in the queue. `order=newest_decided` (15 Dec 2026, with `status=done`) lists the
-  latest decisions first (the moderator page's "Closed" tab); the default `order=queue` is the
-  usual queue order.
+  latest decisions first (the moderator page's "Closed" tab, with `background=exclude`); the
+  default `order=queue` is the usual queue order. `GET /v1/review/now?limit=` (1-500; default
+  `needs_me_now.max_items`, 50): the page's "To check" tab asks for 200.
 - `mock=only` / `mock=exclude` (default `include`) on the queue and on `GET /v1/events`: show only
   demo (MOCK) items or only real ones. MOCK items never appear when the backend's MOCK_MODE is off.
 ```json

@@ -232,8 +232,8 @@ async def confirm_task(conn: Conn, rules: AlertRules, task_id: str, actor: Actor
         fe.c.event_id == event.id, fa.c.status.not_in(("confirmed", "cancelled"))).limit(1))
     ).first()
     if in_group is not None:
-        raise Conflict("This report is part of an UNVERIFIED alert: confirm it from the Alerts "
-                       "tab, so all its reports are confirmed together.")
+        raise Conflict("This report is part of an UNVERIFIED alert: confirm the alert (On "
+                       "the map tab), so all its reports are confirmed together.")
     result = await service.decide(
         conn, rules, task_id, actor, decision=ReviewDecision.CREATE_INCIDENT, notes=note,
         incident_id=None, stance="supports", title=title, timing_override=timing,

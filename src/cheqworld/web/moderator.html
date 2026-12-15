@@ -96,9 +96,8 @@ dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; overflow-wrap: anywhere;
 /* Categories (Omar 1 Dec 2026): the leading one bold; topic filter; one picker for every form */
 .chip.cat.lead { font-weight: 600; border-color: var(--fg); }
 /* One topic menu at the end of the tab row (Omar 15 Dec 2026). */
-.topicbox { display: flex; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; font-size: 14px; }
-.topicbox select { width: auto; min-width: 170px; }
-.tabs { align-items: center; }
+.topicbox { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.topicbox select { width: auto; max-width: 100%; min-width: 0; }
 .maplabel { justify-self: start; align-self: flex-start; width: fit-content; }
 .picker { display: grid; gap: 6px; }
 .picker .chips > .muted { min-width: 150px; align-self: center; }
@@ -132,8 +131,8 @@ dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; overflow-wrap: anywhere;
       <button role="tab" data-tab="check" aria-selected="true">To check<span class="count" id="c-check"></span></button>
       <button role="tab" data-tab="map" aria-selected="false">On the map<span class="count" id="c-map"></span></button>
       <button role="tab" data-tab="closed" aria-selected="false">Closed</button>
-      <label class="topicbox" id="topicBox" hidden>Topic <select id="topic" aria-label="Filter by topic"></select></label>
     </nav>
+    <label class="topicbox" id="topicBox" hidden>Topic <select id="topic"></select></label>
     <div class="row between"><span class="muted" id="tabHelp"></span><span class="muted" id="updated"></span></div>
     <div id="list" class="wrap" style="padding:0"></div>
   </section>
@@ -560,7 +559,14 @@ const HELP = {
   map: "Everything the public sees now: UNVERIFIED reports, API items (fires, quakes, official warnings, news) and Confirmed alerts. API items that are not on the map are listed last.",
   closed: "Closed by you or by the system (e.g. waiting longer than 48 h), newest first. Reopen puts an item back in To check.",
 };
-const CLOSED_PATH = "/v1/review/tasks?status=done&order=newest_decided&limit=50";
+// Closed: decisions on reports and official items (review I2: news / satellite items are tidied
+// after 48 h by the system and a reopen would not bring them back anywhere useful).
+const CLOSED_PATH = "/v1/review/tasks?status=done&order=newest_decided&background=exclude&limit=50";
+// To check asks for up to 200 items, like the old Held / Flagged / Other tabs (review I1); on the
+// other tabs it is fetched every 30 s for its count (review M6).
+const NOW_PATH = "/v1/review/now?limit=200";
+const NOW_EVERY_MS = 30000;
+let nowAt = -Infinity;
 // The three tabs (Omar 15 Dec 2026). To check = the ranked "Needs me now" list; On the map =
 // what the public sees: active UNVERIFIED alerts, API items on the map, Confirmed alerts, then
 // API items that are not on the map; Closed = the newest decisions.
@@ -618,7 +624,7 @@ async function refresh(force) {
   polling = true; pollStarted = performance.now();
   try {
     const [now, groups, flagged, suggestions, confirmed, closed] = await Promise.all([
-      tab === "check" ? api("/v1/review/now") : Promise.resolve(data.now),   // only while open
+      tab === "check" || performance.now() - nowAt >= NOW_EVERY_MS ? api(NOW_PATH) : Promise.resolve(data.now),
       api("/v1/review/unverified"),
       api("/v1/review/tasks?flagged=only&held=exclude&limit=200"),   // "Please check" on alert cards
       api("/v1/review/suggestions"),   // API suggestions (2 Dec 2026)
@@ -626,6 +632,7 @@ async function refresh(force) {
       tab === "closed" ? api(CLOSED_PATH) : Promise.resolve(data.closed),   // only while open
     ]);
     if (seq !== refreshSeq) return;   // a newer refresh started meanwhile: its answer wins
+    if (now !== data.now) nowAt = performance.now();
     const sev = (g) => LEVELS.indexOf(g.severity || "low");
     groups.sort((a, b) => (b.pushed - a.pushed) || (sev(a) - sev(b)) ||
       (new Date(b.last_report_at || b.created_at) - new Date(a.last_report_at || a.created_at)));
@@ -808,7 +815,7 @@ function updateForm(incidentId) {
 }
 
 // ------------------------------------------------- live alerts end (Omar 1 Dec 2026)
-// The Confirmed tab lists every alert live on the public map. Each ends by itself after 24 h
+// The "On the map" tab lists every alert live on the public map (labelled Confirmed). Each ends by itself after 24 h
 // without activity (setting confirmed_alerts in alert_rules.yaml), or the moderator ends it:
 // Mark as over (state resolved) or Take down (a mistake: state retracted, reason required).
 function endsAround(iso) {
@@ -906,7 +913,10 @@ function closedWhy(t) {
   const what = DECISION_WORDS[t.decision] || String(t.decision || "Closed").replaceAll("_", " ");
   const note = (t.decision_notes || "").replace(/^auto-closed: /, "").trim();
   const repeats = !note || note.toLowerCase() === String(t.decision || "").toLowerCase();   // e.g. "reject"
-  return what + (t.decided_by === "system" ? " by the system" : t.decided_by ? " by " + t.decided_by : "")
+  // An API-key actor has a hex id, not a name (review M8).
+  const who = t.decided_by === "system" ? " by the system" : /^[0-9a-f]{16,}$/.test(t.decided_by || "")
+    ? " by a script" : t.decided_by ? " by " + t.decided_by : "";
+  return what + who
     + (repeats ? "" : ": " + note);
 }
 function closedCard(t) {
@@ -995,10 +1005,19 @@ function openGroup(g) {
     el("h2", null, "Reports in this alert"),
     el("div", { class: "muted" }, g.categories_by_moderator ? "Categories set by you:" : "Categories suggested from the reports:"),
     categoryChips({ categories: g.categories || [g.hazard] }),
-    g.reports.map((r) => el("div", { class: "card" },
-      el("div", { class: "quote" }, r.original_text || "(file only)"),
-      el("div", { class: "row" }, r.decision ? el("span", { class: "chip" }, r.decision) : null, modelPickChip(r.model_pick),
-        el("button", { class: "small", onclick: () => openEvent(r.event_id) }, "Open report"))))));
+    g.reports.map((r) => {
+      // A flagged report keeps its own Acknowledge / Reject (it had them in the old Flagged tab;
+      // review I3, 15 Dec 2026): one doubtful report can go without rejecting the whole alert.
+      const ft = (data.flagged || []).find((t) => t.event_id === r.event_id);
+      const slot = el("div");
+      return el("div", { class: "card" },
+        ft ? el("div", { class: "row" }, ft.reasons.filter((x) => x.startsWith("flag_")).map(reasonChip)) : null,
+        el("div", { class: "quote" }, r.original_text || "(file only)"),
+        el("div", { class: "row" }, r.decision ? el("span", { class: "chip" }, r.decision) : null, modelPickChip(r.model_pick),
+          ft ? el("button", { class: "small", onclick: () => decide(ft, { decision: "acknowledge", notes: "Reviewed, no incident needed" }, "Closed") }, "Acknowledge") : null,
+          ft ? el("button", { class: "danger small", onclick: () => slot.replaceChildren(rejectTaskForm(ft)) }, "Reject this report") : null,
+          el("button", { class: "small", onclick: () => openEvent(r.event_id) }, "Open report")), slot);
+    })));
 }
 
 async function openEvent(eventId) {

@@ -516,7 +516,7 @@ async def end_quiet_incidents(conn: Conn, settings, rules: AlertRules, now) -> l
 
 async def list_live(conn: Conn, settings, rules: AlertRules) -> list[dict[str, Any]]:
     """Every alert live on the public map, newest activity first, with the time it ends by
-    itself unless something happens (moderator page, Confirmed tab)."""
+    itself unless something happens (moderator page, On the map tab)."""
     from datetime import timedelta
 
     from sqlalchemy import func, select

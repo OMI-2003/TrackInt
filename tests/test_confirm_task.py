@@ -161,7 +161,7 @@ def test_report_in_an_alert_group_is_confirmed_from_the_group(ug):
     report(s, "Landslide near the village, road blocked")
     [task] = pending(s)
     res = confirm(s, task["id"], {"basis": "saw_myself"})
-    assert res.status_code == 409 and "Alerts tab" in res.json()["detail"]
+    assert res.status_code == 409 and "On the map tab" in res.json()["detail"]
     assert rows(s, t.incidents) == []
 
 

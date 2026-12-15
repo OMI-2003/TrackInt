@@ -649,6 +649,11 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
   "Close old items" here), **Closed** (newest decisions first, **Reopen**; not for items that
   became part of an alert). One **Topic** menu listing only topics with items. Same buttons and
   actions; nothing removed from the backend. API: `GET /v1/review/tasks?order=newest_decided`.
+- Review (15 Dec): To check asks for up to 200 items (`GET /v1/review/now?limit=`; the old Held /
+  Flagged / Other tabs showed 200 each) and its count follows every 30 s on the other tabs;
+  Closed leaves out news / satellite items (tidied by the system; a reopen would not bring them
+  back); a flagged report inside an UNVERIFIED alert keeps its own Acknowledge / Reject (alert
+  -> Open). The topic menu sits on its own row (phones).
 
 ## Open items (need a decision or approval)
 

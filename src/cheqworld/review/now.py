@@ -25,7 +25,8 @@ from cheqworld.screening.rules import held_reasons
 
 async def needs_me_now(conn: Conn, settings: Settings, rules: AlertRules,
                        registry: dict[str, SourceConfig],
-                       now: datetime | None = None) -> list[dict[str, Any]]:
+                       now: datetime | None = None,
+                       max_items: int | None = None) -> list[dict[str, Any]]:
     now = now or utcnow()
     cfg = rules.needs_me_now
     groups = [g for g in await unverified.list_groups(conn, "active",
@@ -89,7 +90,7 @@ async def needs_me_now(conn: Conn, settings: Settings, rules: AlertRules,
         item = _item(c["kind"], {**c["card"], "hints": found}, score(c, found), c["waiting"])
         items.append({**item, "waiting_level": waiting_level(c["waiting"], cfg)})
     items.sort(key=lambda i: (-i["score"], -i["waiting_minutes"]))
-    return items[:cfg.get("max_items", 50)]
+    return items[:max_items or cfg.get("max_items", 50)]
 
 
 async def open_members(conn: Conn, group_ids: list[str]) -> dict[str, list[dict]]:

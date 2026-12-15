@@ -132,7 +132,8 @@ function api(path) {
 
 def refresh_harness() -> str:
     return FAKE_DOM + REFRESH_STUBS + page_code(
-        "el", "LEVELS", "HELP", "CLOSED_PATH", "LABEL_MS", "CLICK_GUARD_MS", "POLL_STUCK_MS",
+        "el", "LEVELS", "HELP", "CLOSED_PATH", "NOW_PATH", "NOW_EVERY_MS", "nowAt", "LABEL_MS",
+        "CLICK_GUARD_MS", "POLL_STUCK_MS",
         "tab", "data", "mapList", "mapLabel", "view", "EMPTY", "mapCard",
         "drawn", "changedAt", "refreshSeq", "polling", "pollStarted", "formOpen", "shownKey",
         "render", "refresh", "guardClick", "logout",
@@ -398,6 +399,7 @@ def test_a_hung_refresh_never_freezes_the_list(tmp_path):
     blocked every later tick: the list froze until Refresh was pressed."""
     js = refresh_harness() + """
 tab = "map";
+nowAt = Infinity;              // the 30 s To check count fetch is not what this test counts
 responses[U] = [group("old")];
 (async () => {
   gate = new Promise(() => {});                    // this answer never comes
