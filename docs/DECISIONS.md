@@ -682,11 +682,17 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
 ## Media fixes (Omar 15 Dec 2026: "fix everything u feels should be fixed")
 - Voice notes and video sound: up to **10 minutes** transcribed (`STT_MAX_SECONDS` 600; was 2).
 - Whisper gets a **word list** (`config/speech_words.yaml`, Hindi / English): "बादल फता" ->
-  "बादल फटा". No fuzzy Hindi keyword matching (wrong matches).
+  "बादल फटा". No header and no place names; a transcript repeating 4 list items in a row is
+  treated as copied (low confidence: shown, not used by the rules). No fuzzy Hindi matching.
+- Severity colours also on the API squares, the map key and the forecast / route lines (one
+  orange #E07A10 on the demo page).
 - iPhone **.heic** photos: read for text (OCR on a PNG copy) and by the picture model
-  (pillow-heif, free BSD, `ml` packages).
-- The photo's own **GPS and time** (EXIF): no location sent -> the photo's GPS is used (signal
-  `location_from_photo`); hints `photo_taken_far` (> 5 km) and `photo_old` (> 2 days,
+  (pillow-heif, BSD; its wheel bundles libheif/libde265 (LGPL) and x265 (GPL-2): fine on our
+  own server, check before shipping binaries to others; `ml` packages).
+- The photo's own **GPS and time** (EXIF): no location sent -> a FRESH photo's GPS (taken within
+  2 days, not in the future) is used (signal `location_from_photo`, flag `flag_photo_location`:
+  shown, never a witness or a push); an old or undated photo's GPS is never the place (review);
+  hints `photo_taken_far` (> 5 km) and `photo_old` (> 2 days,
   `photo_checks` in alert_rules.yaml); a photo-only report with an old photo is held
   (`held_picture_old`). Help only; the photo's exact GPS stays private.
 

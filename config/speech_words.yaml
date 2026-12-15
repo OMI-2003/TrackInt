@@ -1,12 +1,12 @@
-# Words given to Whisper before it listens (Omar 15 Dec 2026): it then spells these hazard and
-# place words correctly more often. Measured on a Hindi voice note: "बादल फता" -> "बादल फटा",
-# "बंध" -> "बंद" (matches the cloudburst / road-closed keywords). Chosen by the detected language.
-# Keep it short (Whisper reads at most ~200 words of it). Restart to apply.
+# Words given to Whisper before it listens (Omar 15 Dec 2026): it then spells these hazard words
+# correctly more often. Measured on a Hindi voice note: "बादल फता" -> "बादल फटा", "बंध" -> "बंद"
+# (matches the cloudburst / road-closed keywords). Chosen by the detected language.
+# Review 15 Dec: no header sentence and no place names (Whisper can copy a list back on silent
+# audio, and place names pull similar names); a transcript that repeats 4 list items in a row is
+# treated as copied (shown to the moderator, not used by the rules). Restart to apply.
 hi: >-
-  उत्तराखंड आपदा सूचना: बादल फटा, भूस्खलन, सड़क बंद, रास्ता बंद, बाढ़, नदी का पानी, मलबा,
-  पुल टूटा, आग, जंगल में आग, बर्फबारी, हिमस्खलन, भूकंप, तेज़ बारिश, ओले, देहरादून, जोशीमठ,
-  ऋषिकेश, हरिद्वार, उत्तरकाशी, चमोली, रुद्रप्रयाग, केदारनाथ, बद्रीनाथ
+  बादल फटा, भूस्खलन, सड़क बंद, रास्ता बंद, बाढ़, नदी का पानी, मलबा, पुल टूटा, आग, जंगल में आग,
+  बर्फबारी, हिमस्खलन, भूकंप, तेज़ बारिश, ओले
 en: >-
-  Uttarakhand disaster report: cloudburst, landslide, road blocked, flood, river, debris,
-  bridge collapsed, forest fire, snowfall, avalanche, earthquake, heavy rain, hailstorm,
-  Dehradun, Joshimath, Rishikesh, Haridwar, Uttarkashi, Chamoli, Rudraprayag, Kedarnath, Badrinath
+  cloudburst, landslide, road blocked, flood, river water, debris, bridge collapsed,
+  forest fire, snowfall, avalanche, earthquake, heavy rain, hailstorm

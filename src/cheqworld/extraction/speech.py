@@ -80,6 +80,21 @@ def word_list(settings: Settings, language: str) -> str | None:
         return None
 
 
+def copied_word_list(text: str, words: str | None, run: int = 4) -> bool:
+    """True when the transcript repeats `run` items of the word list in a row (Whisper copying
+    its prompt on silent or noisy audio; review 15 Dec 2026)."""
+    import re
+
+    if not words:
+        return False
+    items = [w.strip().lower() for w in words.split(",") if w.strip()]
+    low = text.lower()
+    for k in range(len(items) - run + 1):
+        if re.search(r"[\s,.;।-]*".join(map(re.escape, items[k:k + run])), low):
+            return True
+    return False
+
+
 def transcribe(path: Path, settings: Settings) -> ExtractionResult:
     try:
         audio, cut = decode_audio(path, settings.stt_max_seconds)
@@ -94,9 +109,9 @@ def transcribe(path: Path, settings: Settings) -> ExtractionResult:
             p = dict(probs)
             language = "hi" if p.get("hi", 0) + p.get("ur", 0) >= p.get("en", 0) else "en"
             # Hazard and place words first (config/speech_words.yaml, 15 Dec 2026).
+            prompt_words = word_list(settings, language)
             segments, _ = model.transcribe(audio, language=language, beam_size=5,
-                                           vad_filter=True,
-                                           initial_prompt=word_list(settings, language))
+                                           vad_filter=True, initial_prompt=prompt_words)
             segments = list(segments)
     except Exception as exc:  # noqa: BLE001 - a broken model must not stop the worker
         log.exception("Speech-to-text failed")
@@ -111,6 +126,13 @@ def transcribe(path: Path, settings: Settings) -> ExtractionResult:
                                 / words), 3)
     lang_name = {"hi": "Hindi", "en": "English"}[language]
     note = f" Only the first {settings.stt_max_seconds:.0f} s were transcribed." if cut else ""
+    if copied_word_list(text, prompt_words):
+        return ExtractionResult(status="low_confidence", method=METHOD, text=text,
+                                confidence=confidence,
+                                message="The transcript repeats the hazard word list Whisper "
+                                        "was given (often on silent or noisy audio): shown to "
+                                        "moderators, not used by the rules. Listen to the "
+                                        f"original.{note}")
     if confidence < settings.stt_min_confidence:
         return ExtractionResult(status="low_confidence", method=METHOD, text=text,
                                 confidence=confidence,

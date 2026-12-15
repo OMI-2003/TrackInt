@@ -8,9 +8,10 @@ has an event is left alone.
 import asyncio
 from typing import Any
 
+from cheqworld.config_files import load_alert_rules
 from cheqworld.db import repo
 from cheqworld.extraction.extractors import extract_text
-from cheqworld.extraction.photo_meta import photo_meta_for
+from cheqworld.extraction.photo_meta import fresh, photo_meta_for, photo_settings
 from cheqworld.extraction.pictures import analyse_pictures
 from cheqworld.ingestion.pipeline import PipelineContext, process_raw_item
 from cheqworld.jobs.worker import PermanentJobError
@@ -42,7 +43,9 @@ async def process_report_job(ctx: PipelineContext, job: dict[str, Any]) -> None:
     # The photo's own GPS and time (15 Dec 2026). No location sent: the photo's GPS is used for
     # processing (the stored original is never changed).
     photo = await asyncio.to_thread(photo_meta_for, raw.media, ctx.settings.media_dir)
-    if photo and raw.submitted_location is None and photo.get("lat") is not None:
+    old_days = photo_settings(load_alert_rules(ctx.settings.config_dir))["old_days"]
+    if (photo and raw.submitted_location is None and photo.get("lat") is not None
+            and fresh(photo, raw.timestamps.received_at, old_days)):
         raw = raw.model_copy(update={
             "submitted_location": GeoPoint.from_latlon(photo["lat"], photo["lon"]),
             "location_accuracy_m": None})

@@ -13,7 +13,6 @@ from types import SimpleNamespace
 import pytest
 
 pytest.importorskip("PIL")
-pytest.importorskip("pillow_heif")
 from apiutil import MOD, drain_worker, event_id_for  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image  # noqa: E402
@@ -54,7 +53,7 @@ def test_whisper_gets_the_hazard_word_list(monkeypatch, lang, word):
 
 # ------------------------------------------------------------------ 3: .heic photos
 def _heic(path, colour=(120, 90, 60)):
-    import pillow_heif
+    pillow_heif = pytest.importorskip("pillow_heif")
     pillow_heif.register_heif_opener()
     Image.new("RGB", (40, 30), colour).save(path, format="HEIF")
 
@@ -139,6 +138,19 @@ def test_location_comes_from_the_photo_when_none_was_sent(settings, monkeypatch)
     assert (lat, lon) == pytest.approx((30.555, 79.5643), abs=1e-3)
     assert event["extra"]["photo_meta"]["location_used"] is True
     assert "location_from_photo" in {s["code"] for s in event["quality"]["signals"]}
+    # review I1: shown, but never a witness, never in "N people", never a push on its own
+    assert "flag_photo_location" in event["review"]["reasons"]
+
+
+@pytest.mark.parametrize("taken", [None, "old", "future"])
+def test_only_a_fresh_photo_gives_the_location(settings, monkeypatch, taken):
+    """Review I1: an old or undated photo's GPS (a forwarded photo, someone else's place) is never
+    used as the report's place; it stays a hint for the moderator."""
+    when = {None: None, "old": datetime.now(UTC) - timedelta(days=5),
+            "future": datetime.now(UTC) + timedelta(days=1)}[taken]
+    event = _send(settings, _jpeg(30.555, 79.5643, when), monkeypatch)
+    assert event["location"]["point"] is None
+    assert not event["extra"]["photo_meta"].get("location_used")
 
 
 def test_photo_taken_far_away_is_a_hint(settings, monkeypatch):
@@ -166,3 +178,44 @@ def test_new_photo_photo_only_report_is_shown_flagged(settings, monkeypatch):
     reasons = event["review"]["reasons"]
     assert "flag_picture_only" in reasons and "photo_old" not in reasons
     assert "photo_taken_far" not in reasons
+
+
+class EchoModel:
+    """Whisper copying its word list back on near-silent or noisy audio (known behaviour)."""
+
+    def detect_language(self, audio):
+        return "en", 0.9, [("en", 0.9)]
+
+    def transcribe(self, audio, **kw):
+        return iter([SimpleNamespace(text=" " + kw["initial_prompt"], avg_logprob=-0.05)]), None
+
+
+def test_a_copied_word_list_is_never_used_by_the_rules(monkeypatch):
+    """Review I2: an echoed word list ("cloudburst, landslide, road blocked, flood...") must not
+    turn silence into a hazard report: shown to the moderator, not used by the rules."""
+    monkeypatch.setattr(speech, "_model", lambda s: EchoModel())
+    result = speech.transcribe(VOICE / "english_landslide.m4a",
+                               Settings(_env_file=None, stt_enabled=True))
+    assert result.status == "low_confidence" and "word list" in result.message
+
+
+def test_word_list_has_no_header_and_no_place_names():
+    """Review I2 + minor 5: no sentence to copy back; no place names to pull similar names."""
+    import yaml
+    words = yaml.safe_load((Settings(_env_file=None).config_dir / "speech_words.yaml")
+                           .read_text("utf-8"))
+    for lang in ("hi", "en"):
+        assert ":" not in words[lang]
+        for place in ("Dehradun", "Joshimath", "देहरादून", "जोशीमठ"):
+            assert place not in words[lang]
+
+
+def test_partial_photo_settings_never_break_a_report():
+    """Review minor 2: a photo_checks block without a key uses the defaults."""
+    from cheqworld.ingestion.pipeline import photo_check_reasons
+    rules = SimpleNamespace(raw={"photo_checks": {"far_km": 5}})
+    raw = SimpleNamespace(submitted_location=None, timestamps=SimpleNamespace(
+        received_at=datetime.now(UTC)))
+    old = (datetime.now(UTC) - timedelta(days=5)).isoformat()
+    assert photo_check_reasons({"lat": None, "lon": None, "taken_at": old}, raw, rules) == [
+        "photo_old"]

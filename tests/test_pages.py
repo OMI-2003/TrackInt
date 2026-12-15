@@ -527,6 +527,11 @@ def test_severity_uses_three_colours_only(settings):
     assert sev["moderate"] == "#E07A10" and sev["low"] == "#0C7A4F"
     band = demo[demo.index("const BAND_COLOR"):demo.index("\n", demo.index("const BAND_COLOR"))]
     assert "yellow" not in band and "#C9A400" not in band
+    # review I3: API squares and the map key samples use the same 3 colours
+    assert ".sq.sev-critical, .sq.sev-high { border-color: var(--sev-red); }" in demo
+    assert ".sq.sev-moderate { border-color: var(--sev-orange); }" in demo
+    assert ".sq.sev-low { border-color: var(--sev-green); }" in demo
+    assert "#D2691E" not in demo and "#B8860B" not in demo
     for text in (demo, page(settings, "/moderator").text):
         assert ".sev.critical, .sev.high { color: var(--sev-red); }" in text
         assert ".sev.moderate { color: var(--sev-orange); }" in text

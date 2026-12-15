@@ -77,6 +77,31 @@ def read_photo_meta(path: Path) -> dict[str, Any] | None:
     return {"lat": lat, "lon": lon, "taken_at": taken.isoformat() if taken else None}
 
 
+PHOTO_DEFAULTS = {"far_km": 5.0, "old_days": 2.0}
+FUTURE_SLACK = timedelta(hours=1)   # a phone clock a little ahead is fine
+
+
+def photo_settings(rules) -> dict[str, float]:
+    """config/alert_rules.yaml `photo_checks`, each missing key = its default (review)."""
+    cfg = (getattr(rules, "raw", None) or {}).get("photo_checks") or {}
+    return {k: float(cfg.get(k, v)) for k, v in PHOTO_DEFAULTS.items()}
+
+
+def taken_when(meta: dict[str, Any] | None, received_at: datetime) -> datetime | None:
+    """The photo's time, or None when missing or in the future (a wrong phone clock)."""
+    if not meta or not meta.get("taken_at"):
+        return None
+    taken = datetime.fromisoformat(meta["taken_at"])
+    return None if taken > received_at + FUTURE_SLACK else taken
+
+
+def fresh(meta: dict[str, Any] | None, received_at: datetime, old_days: float) -> bool:
+    """Taken within `old_days` before the report (review I1: only then may its GPS be the
+    report's place; an old or undated photo's GPS may be someone else's place, long ago)."""
+    taken = taken_when(meta, received_at)
+    return taken is not None and taken >= received_at - timedelta(days=old_days)
+
+
 def photo_meta_for(media: list[MediaRef], media_root: Path) -> dict[str, Any] | None:
     """GPS and time of the report's first photo that has any."""
     for m in media:

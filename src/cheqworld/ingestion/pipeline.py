@@ -5,7 +5,7 @@ categories -> duplicate & location matching -> common quality checks -> review /
 import asyncio
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from cheqworld import PIPELINE_VERSION
 from cheqworld.auth import SYSTEM_ACTOR
@@ -76,6 +76,7 @@ PICTURE_ONLY_FLAG = "flag_picture_only"
 PICTURE_TIME_HOLD = "held_picture_time"
 PICTURE_OLD_HOLD = "held_picture_old"
 PHOTO_FAR = "photo_taken_far"
+PHOTO_LOCATION_FLAG = "flag_photo_location"
 PHOTO_OLD = "photo_old"
 
 
@@ -98,17 +99,18 @@ def photo_check_reasons(photo: dict | None, raw: RawItem, rules) -> list[str]:
     """Hints from the photo's own GPS and time (15 Dec 2026; config `photo_checks`)."""
     if not photo:
         return []
-    cfg = rules.raw.get("photo_checks") or {"far_km": 5, "old_days": 2}
+    from cheqworld.extraction.photo_meta import photo_settings, taken_when
+
+    cfg = photo_settings(rules)
     out = []
     point = raw.submitted_location
     if photo.get("lat") is not None and point and not photo.get("location_used"):
         lon, lat = point.coordinates
-        if haversine_m(lat, lon, photo["lat"], photo["lon"]) > float(cfg["far_km"]) * 1000:
+        if haversine_m(lat, lon, photo["lat"], photo["lon"]) > cfg["far_km"] * 1000:
             out.append(PHOTO_FAR)
-    if photo.get("taken_at"):
-        taken = datetime.fromisoformat(photo["taken_at"])
-        if taken < raw.timestamps.received_at - timedelta(days=float(cfg["old_days"])):
-            out.append(PHOTO_OLD)
+    taken = taken_when(photo, raw.timestamps.received_at)
+    if taken is not None and taken < raw.timestamps.received_at - timedelta(days=cfg["old_days"]):
+        out.append(PHOTO_OLD)
     return out
 
 
@@ -287,6 +289,8 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem,
             held = [FILTER_ERROR]
         photo_reasons = photo_check_reasons(photo, raw, load_alert_rules(s.config_dir))
         if photo and photo.get("location_used"):
+            # Review I1: shown, but never a witness, never in "N people", never a push alone.
+            held.append(PHOTO_LOCATION_FLAG)
             quality.signals.append(Signal(
                 code="location_from_photo", severity="info",
                 message="No location was sent: the place comes from the photo's own GPS. "

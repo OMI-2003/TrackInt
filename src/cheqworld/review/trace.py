@@ -139,9 +139,12 @@ async def build_trace(conn: Conn, settings: Settings, rules: AlertRules,
               "near_border": "near the border"}.get(loc.border_check, "not checked")
     names = [c.name for c in loc.candidates[:1]]
     where = ", ".join(names + ([loc.district] if loc.district else [])) or "no place"
+    # Review 15 Dec 2026: a place taken from the photo's own GPS says so (not "phone GPS").
+    from_photo = (ev.extra.get("photo_meta") or {}).get("location_used")
+    method_word = "the photo's own GPS" if from_photo else PLACE_METHODS.get(loc.method, loc.method)
     steps.append(_step("place", {"inside": True, "outside": False}.get(loc.border_check),
                        "Place and border check",
-                       f"{PLACE_METHODS.get(loc.method, loc.method)}: {where}, {border}"
+                       f"{method_word}: {where}, {border}"
                        + (f", {'position' if is_feed else 'GPS'} accuracy {loc.accuracy_m:g} m"
                           if loc.accuracy_m else "")))
 
