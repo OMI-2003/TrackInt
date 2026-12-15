@@ -187,3 +187,38 @@ check(pictureChip({ label: "normal", score: 0.9, sure: false, frames: 1 }).textC
 say("OK");
 """
     assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+SEARCH = """
+const textCache = new Map();
+"""
+
+
+def test_search_finds_cards_by_place_words_category_and_id(tmp_path):
+    """Omar 15 Dec 2026: a card was hard to find. One search box: every word typed must appear
+    in the card's place, district, title, words (also a report's text once loaded), category
+    names, source or id; any case, Hindi too."""
+    js = cats_code("REASON_WORDS", "itemText", "matchesSearch") + SEARCH + """
+const group = { kind: "group", group: { id: "g7a1", place_name: "Joshimath", district: "Chamoli",
+  hazard: "landslide", categories: ["landslide"], public_text: "Road blocked near the temple",
+  reports: [{ event_id: "e1", original_text: "भूस्खलन हुआ" }] } };
+const task = { kind: "task", task: { id: "t9", event_id: "e2", categories: ["flood"],
+  reasons: ["community_report_requires_review"] } };
+const sug = { kind: "suggestion", item: { event_id: "e3",
+  title: "IMD Yellow warning: Cold Wave - Almora", place_name: "Almora",
+  source: { name: "IMD district warnings" }, categories: ["cold_wave"] } };
+check(matchesSearch(group, ""), "empty search shows everything");
+check(matchesSearch(group, "joshimath"), "place, any case");
+check(matchesSearch(group, "chamoli temple"), "every word, any field");
+check(!matchesSearch(group, "chamoli almora"), "all words must match");
+check(matchesSearch(group, "भूस्खलन"), "Hindi report words");
+check(matchesSearch(group, "Landslide"), "category name");
+check(matchesSearch(group, "g7a1"), "id");
+check(matchesSearch(sug, "imd almora"), "source and title");
+check(!matchesSearch(task, "dehradun"), "task words not loaded yet");
+textCache.set("e2", "Pani bhar gaya Dehradun market");
+check(matchesSearch(task, "dehradun"), "task words once loaded");
+check(matchesSearch(task, "flood"), "task category");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")

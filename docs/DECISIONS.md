@@ -705,6 +705,11 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
   fills these under the pins in the 3 colours (UNVERIFIED dashed, lighter) and has a switch
   "Colour districts by risk" (off by default). SACHET's own warning shapes: later (feed down).
 
+## Search on the moderator page (Omar 15 Dec 2026)
+- One **Search** box next to Topic filters the open tab as you type: every word must appear in
+  the card's place, district, title, words (a report's own text too, loaded once), category
+  names, source, reasons or id; any case, Hindi as typed. Page only, no API change.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

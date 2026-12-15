@@ -136,7 +136,10 @@ dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; overflow-wrap: anywhere;
       <button role="tab" data-tab="map" aria-selected="false">On the map<span class="count" id="c-map"></span></button>
       <button role="tab" data-tab="closed" aria-selected="false">Closed</button>
     </nav>
-    <label class="topicbox" id="topicBox" hidden>Topic <select id="topic"></select></label>
+    <div class="row" style="gap:10px;flex-wrap:wrap">
+      <label class="topicbox" style="flex:1 1 220px">Search <input id="search" type="search" placeholder="Place, district, words, hazard or ID" autocomplete="off"></label>
+      <label class="topicbox" id="topicBox" hidden>Topic <select id="topic"></select></label>
+    </div>
     <div class="row between"><span class="muted" id="tabHelp"></span><span class="muted" id="updated"></span></div>
     <div id="list" class="wrap" style="padding:0"></div>
   </section>
@@ -366,6 +369,32 @@ function itemTopics(it) {   // its own topic (a vague report keeps its reporter'
 function matchesTopic(it, topic) {
   return !topic || itemTopics(it).has(topic);
 }
+// Search (Omar 15 Dec 2026: cards were hard to find). Every word typed must appear somewhere in
+// the card: place, district, title, words (a report's own text once loaded), category names,
+// source, reasons or id. Any case; Hindi works as typed.
+// event id -> the report's words, filled when a card loads them
+const textCache = new Map();
+function itemText(it) {
+  const x = it.group || it.task || it.item || it;
+  const parts = [x.id, x.event_id, x.incident_id, x.title, x.place_name, x.district, x.summary,
+    x.public_text, x.text, x.area_description, x.hazard, x.source_kind, x.decision, x.decision_notes,
+    x.source && x.source.name, textCache.get(x.event_id)];
+  for (const c of itemCategories(x)) parts.push(c, catName(c));
+  for (const r of x.reasons || []) parts.push(r.split(":")[0].replaceAll("_", " "), REASON_WORDS(r));
+  for (const r of x.reports || []) parts.push(r.event_id, r.original_text, textCache.get(r.event_id));
+  return parts.filter(Boolean).join(" \n ").toLowerCase();
+}
+function REASON_WORDS(r) {
+  const code = r.split(":")[0];
+  return (typeof FILTER !== "undefined" && FILTER[code]) || (typeof REASONS !== "undefined" && REASONS[code]) || "";
+}
+function matchesSearch(it, q) {
+  const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = itemText(it);
+  return words.every((w) => hay.includes(w));
+}
+let searchText = "";
 function topicCounts(items) {
   const n = {};
   for (const it of items) for (const t of itemTopics(it)) n[t] = (n[t] || 0) + 1;
@@ -553,6 +582,18 @@ function renderTopics(all) {
   sel.value = topicFilter;
 }
 $("topic").addEventListener("change", (ev) => { topicFilter = ev.target.value; render(); });
+$("search").addEventListener("input", (ev) => { searchText = ev.target.value.trim(); render(); });
+// While searching, load the words of reports whose card does not carry them (task cards), then
+// draw again once: a report's text is searchable too. Cached: each report is fetched once.
+let textLoad = null;
+function loadTextsFor(items) {
+  const ids = items.map((it) => (it.task || it).event_id)
+    .filter((id) => id && !textCache.has(id) && !eventCache.has(id));
+  if (!ids.length || textLoad) return;
+  textLoad = Promise.all(ids.slice(0, 200).map((id) => eventOf(id).then((d) => {
+    textCache.set(id, (d.raw_item && d.raw_item.original_text) || (d.event && d.event.text && d.event.text.analysis_text) || "");
+  }).catch(() => textCache.set(id, "")))).then(() => { textLoad = null; if (searchText && !formOpen()) render(); });
+}
 
 // --------------------------------------------------------------------------------- the data
 let tab = "check";
@@ -624,7 +665,7 @@ function cancelButton() {
 function shownKey() {
   const flags = data.flagged.map((t) => [t.event_id, t.reasons]);
   const shown = tab === "closed" ? [view(tab)] : [view(tab), flags];
-  return tab + "|" + topicFilter + JSON.stringify(shown, (k, v) => (k === "waiting_minutes" ? undefined : v));
+  return tab + "|" + topicFilter + "|" + searchText + JSON.stringify(shown, (k, v) => (k === "waiting_minutes" ? undefined : v));
 }
 function guardClick(ev) {
   if (performance.now() - changedAt >= CLICK_GUARD_MS || !ev.target.closest("button")) return;
@@ -689,10 +730,12 @@ function render() {
   const list = $("list");
   const all = view(tab);
   renderTopics(all);
-  const items = all.filter((it) => matchesTopic(it, topicFilter));   // any of its categories
+  const items = all.filter((it) => matchesTopic(it, topicFilter) && matchesSearch(it, searchText));
+  if (searchText) loadTextsFor(all);   // a report's own words count too, once loaded
   const top = tab === "map" ? [bulkCloseBox()] : [];
   if (!items.length) {
-    list.replaceChildren(...top, el("div", { class: "card empty muted" }, topicFilter && all.length ? "Nothing here for this topic." : EMPTY[tab]));
+    list.replaceChildren(...top, el("div", { class: "card empty muted" }, searchText && all.length
+      ? "Nothing here matches \u201c" + searchText + "\u201d." : topicFilter && all.length ? "Nothing here for this topic." : EMPTY[tab]));
     return;
   }
   list.replaceChildren(...top, ...items.map((it) => tab === "check" ? nowCard(it)
@@ -910,6 +953,7 @@ function taskCard(t) {
   card.append(textSlot);
   eventOf(t.event_id).then((d) => {
     const words = (d.raw_item && d.raw_item.original_text) || (d.event && d.event.text && d.event.text.cleaned) || "(no words: file only)";
+    textCache.set(t.event_id, (d.raw_item && d.raw_item.original_text) || (d.event && d.event.text && d.event.text.analysis_text) || "");
     textSlot.className = "quote"; textSlot.textContent = words;
   }).catch(() => { textSlot.textContent = "(could not load)"; });
   const slot = el("div");
@@ -947,6 +991,7 @@ function closedCard(t) {
   card.append(textSlot);
   eventOf(t.event_id).then((d) => {
     const words = (d.raw_item && d.raw_item.original_text) || (d.event && d.event.text && d.event.text.cleaned) || "(no words: file only)";
+    textCache.set(t.event_id, (d.raw_item && d.raw_item.original_text) || (d.event && d.event.text && d.event.text.analysis_text) || "");
     textSlot.className = "quote"; textSlot.textContent = words;
   }).catch(() => { textSlot.textContent = "(could not load)"; });
   // Part of an alert: the backend refuses a reopen (change the alert on On the map instead).

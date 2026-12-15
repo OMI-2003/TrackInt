@@ -139,7 +139,9 @@ def refresh_harness() -> str:
         "render", "refresh", "guardClick", "logout",
         # categories (1 Dec 2026): render draws the topic filter (no list loaded here = hidden)
         "CAT_LEVELS", "catInfo", "topicFilter", "catTopic", "itemCategories", "itemTopics",
-        "matchesTopic", "topicCounts", "topicOptions", "renderTopics")
+        "matchesTopic", "topicCounts", "topicOptions", "renderTopics",
+        # search (15 Dec 2026)
+        "textCache", "itemText", "REASON_WORDS", "matchesSearch", "searchText")
 
 
 def run_js(code: str, tmp_path: Path) -> str:

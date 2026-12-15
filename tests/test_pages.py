@@ -548,3 +548,9 @@ def test_demo_map_draws_affected_areas_and_district_risk(settings):
     assert 'area.type === "circle"' in demo
     assert 'id="riskFill"' in demo and "function drawRiskFill(" in demo
     assert "riskFill" in demo and 'type="checkbox"' in demo
+
+
+def test_moderator_page_has_a_search_box(settings):
+    """Omar 15 Dec 2026: cards were hard to find; one search box filters the open tab."""
+    text = page(settings, "/moderator").text
+    assert '<input id="search" type="search"' in text and "matchesSearch(it, searchText)" in text
