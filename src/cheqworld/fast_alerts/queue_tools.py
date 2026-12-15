@@ -221,6 +221,7 @@ async def close_waiting(conn: Conn, settings: Settings, rules: AlertRules,
     from cheqworld.fast_alerts.followup import on_event_closed
 
     rt, e, r, fe, fa = t.review_tasks, t.events, t.raw_items, t.fast_alert_events, t.fast_alerts
+    al = t.audit_log
     hours = float(rules.review_queue["close_waiting_after_hours"])
     note = WAITING_NOTE.format(hours=hours)
     ids = list((await conn.execute(
@@ -229,7 +230,12 @@ async def close_waiting(conn: Conn, settings: Settings, rules: AlertRules,
                or_(r.c.expires_at.is_(None), r.c.expires_at <= now),
                ~starts_with_reason(rt.c.reasons, "held_"),
                not_(exists().where(fe.c.event_id == e.c.id, fe.c.fast_alert_id == fa.c.id,
-                                   fa.c.pushed.is_(True)))))).scalars())
+                                   fa.c.pushed.is_(True))),
+               # Reopened by a moderator: another full wait before the system closes it again
+               # (review I1, 15 Dec 2026).
+               not_(exists().where(al.c.target_id == rt.c.id,
+                                   al.c.action == "review.reopened",
+                                   al.c.at > now - timedelta(hours=hours)))))).scalars())
     closed = 0
     for task_id in ids:
         event_id = (await conn.execute(update(rt).where(

@@ -26,7 +26,9 @@ forever: on 15 Dec, 3 earthquake items (EMSC) had waited up to 69 h.
 - `fast_alerts/queue_tools.py` -> `close_waiting(conn, settings, rules, now) -> int`, same steps as
   `tidy_background`, plus `on_event_closed` so an UNVERIFIED group whose reports are all closed ends
   (as `auto_close_noise` does).
-- `jobs/worker.py` -> run it in the existing 15-minute housekeeping, after `tidy_background`.
+- `jobs/worker.py` -> run it in the existing hourly housekeeping, after `tidy_background` (so an
+  item closes between 48 and 49 h).
+- Review I1: an item a moderator reopened gets another full 48 h (audit `review.reopened`).
 
 ## Tests (first)
 Closes a 49 h earthquake item; keeps a 47 h one; keeps a 49 h item with `expires_at` in the future

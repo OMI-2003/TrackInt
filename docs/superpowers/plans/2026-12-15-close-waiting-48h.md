@@ -9,7 +9,7 @@ Design: `docs/superpowers/specs/2026-12-15-close-waiting-48h-design.md`. Branch
    reopen works; reporter gets 0 points. Run -> fail (no `close_waiting`).
 2. **Config** - `review_queue.close_waiting_after_hours: 48` with an English comment.
 3. **Code** - `close_waiting` in `src/cheqworld/fast_alerts/queue_tools.py`.
-4. **Worker** - call it in the 15-minute housekeeping (`src/cheqworld/jobs/worker.py`).
+4. **Worker** - call it in the hourly housekeeping (`src/cheqworld/jobs/worker.py`).
 5. **Docs** - `docs/DECISIONS.md` line (Omar 15 Dec 2026), `docs/PROJECT_STATUS.md` if it lists
    the auto-close rules.
 6. **Checks** - `uv run ruff check .`, full `CHEQWORLD_REQUIRE_DB=1 uv run pytest -q` (0 failed,

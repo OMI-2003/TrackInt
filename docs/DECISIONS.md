@@ -630,6 +630,10 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
   reward points. Kept waiting (Omar's answers): an item whose own end time is still ahead (a valid
   IMD warning stays on the map until it ends), and held reports (a person always looks at them).
   Reports of a pushed UNVERIFIED alert are never closed by the system (17 Nov rule).
+  Flagged and sensitive items (crime, protest, accident, unclear place/time) are included; only
+  `pending` items count (`in_review` / `needs_info` were taken by a person). Runs in the hourly
+  housekeeping (closes between 48 and 49 h). An item the moderator reopens gets another full
+  48 h (review 15 Dec).
 - **Not changed** (Omar): public UNVERIFIED lifetime (6 h) and confirmed alert lifetime (24 h
   without activity).
 

@@ -95,6 +95,11 @@ def test_item_waiting_over_48h_is_closed_and_can_be_reopened(fa):
     with TestClient(create_app(fa)) as client:
         assert client.post(f"/v1/review/tasks/{done.id}/reopen", headers=MOD).status_code == 200
     assert status(fa, external_id="old").status == "pending"
+    # Review I1: a reopened item gets another 48 h before the system may close it again.
+    assert close(fa) == 0
+    assert status(fa, external_id="old").status == "pending"
+    close(fa, now=utcnow() + timedelta(hours=49))      # 48 h after the reopen: closed again
+    assert status(fa, external_id="old").decision == "acknowledge"
 
 
 def test_warning_still_in_force_waits_until_its_end_time(fa):
