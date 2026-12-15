@@ -222,3 +222,22 @@ check(matchesSearch(task, "flood"), "task category");
 say("OK");
 """
     assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_typing_a_search_never_wipes_an_open_form(tmp_path):
+    """Review M1 (15 Dec 2026): half-typed reject reason must survive a search; the search waits
+    and applies when the form closes."""
+    js = FAKE_DOM + """
+let searchText = "", drawn = 0;
+function render() { drawn += 1; }
+""" + page_code("formOpen", "searchTyped") + """
+list.append(new FakeEl("form"));
+searchTyped("almora");
+check(searchText === "almora" && drawn === 0, "kept, not drawn while a form is open");
+check($("updated").textContent.includes("Search waits"), "says so");
+list.kids = [];
+searchTyped("almora chamoli");
+check(drawn === 1, "drawn when no form is open");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")

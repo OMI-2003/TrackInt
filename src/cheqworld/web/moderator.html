@@ -582,17 +582,36 @@ function renderTopics(all) {
   sel.value = topicFilter;
 }
 $("topic").addEventListener("change", (ev) => { topicFilter = ev.target.value; render(); });
-$("search").addEventListener("input", (ev) => { searchText = ev.target.value.trim(); render(); });
+// Typing never wipes an open form (review): the search is kept and applies when it closes.
+function searchTyped(value) {
+  searchText = String(value || "").trim();
+  if (formOpen()) { $("updated").textContent = "Search waits for the open form (Cancel or finish it)."; return; }
+  render();
+}
+$("search").addEventListener("input", (ev) => searchTyped(ev.target.value));
 // While searching, load the words of reports whose card does not carry them (task cards), then
 // draw again once: a report's text is searchable too. Cached: each report is fetched once.
+// Quiet: a failed load shows no message (review: no 200 red messages when the Wi-Fi drops) and
+// at most 20 at a time; the next draw loads the next 20.
 let textLoad = null;
+function wordsOf(d) {
+  return (d.raw_item && d.raw_item.original_text) || (d.event && d.event.text && d.event.text.analysis_text) || "";
+}
 function loadTextsFor(items) {
-  const ids = items.map((it) => (it.task || it).event_id)
+  const ids = items.map((it) => (it.task || it.item || it).event_id)
     .filter((id) => id && !textCache.has(id) && !eventCache.has(id));
-  if (!ids.length || textLoad) return;
-  textLoad = Promise.all(ids.slice(0, 200).map((id) => eventOf(id).then((d) => {
-    textCache.set(id, (d.raw_item && d.raw_item.original_text) || (d.event && d.event.text && d.event.text.analysis_text) || "");
-  }).catch(() => textCache.set(id, "")))).then(() => { textLoad = null; if (searchText && !formOpen()) render(); });
+  if (!ids.length || textLoad || !token) return;
+  textLoad = Promise.all(ids.slice(0, 20).map((id) =>
+    fetch("/v1/events/" + id, { headers: { Authorization: "Bearer " + token } })
+      .then((r) => (r.ok ? r.json() : {})).then((d) => textCache.set(id, wordsOf(d)))
+      .catch(() => textCache.set(id, ""))))
+    .then(() => { textLoad = null; if (searchText && !formOpen()) render(); });
+}
+// A card that loads its words during a search draws the list again (once, shortly after).
+let searchRedraw = null;
+function searchRedrawSoon() {
+  if (!searchText || searchRedraw) return;
+  searchRedraw = setTimeout(() => { searchRedraw = null; if (searchText && !formOpen()) render(); }, 300);
 }
 
 // --------------------------------------------------------------------------------- the data
@@ -953,7 +972,7 @@ function taskCard(t) {
   card.append(textSlot);
   eventOf(t.event_id).then((d) => {
     const words = (d.raw_item && d.raw_item.original_text) || (d.event && d.event.text && d.event.text.cleaned) || "(no words: file only)";
-    textCache.set(t.event_id, (d.raw_item && d.raw_item.original_text) || (d.event && d.event.text && d.event.text.analysis_text) || "");
+    textCache.set(t.event_id, wordsOf(d)); searchRedrawSoon();
     textSlot.className = "quote"; textSlot.textContent = words;
   }).catch(() => { textSlot.textContent = "(could not load)"; });
   const slot = el("div");
@@ -991,7 +1010,7 @@ function closedCard(t) {
   card.append(textSlot);
   eventOf(t.event_id).then((d) => {
     const words = (d.raw_item && d.raw_item.original_text) || (d.event && d.event.text && d.event.text.cleaned) || "(no words: file only)";
-    textCache.set(t.event_id, (d.raw_item && d.raw_item.original_text) || (d.event && d.event.text && d.event.text.analysis_text) || "");
+    textCache.set(t.event_id, wordsOf(d)); searchRedrawSoon();
     textSlot.className = "quote"; textSlot.textContent = words;
   }).catch(() => { textSlot.textContent = "(could not load)"; });
   // Part of an alert: the backend refuses a reopen (change the alert on On the map instead).
