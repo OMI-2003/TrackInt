@@ -312,6 +312,11 @@ review_queue:
     news: {source_types: [publisher], label: {en: "News", hi: "समाचार"}}
     satellite: {source_types: [satellite], label: {en: "Satellite fires", hi: "उपग्रह से आग"}}
   bulk_close_hours: [24, 48]   # 2 Dec 2026: only items already off the map (API suggestions end after 24 h)
+  # Omar 15 Dec 2026: ANY item still waiting this long is closed by the system (decision
+  # "acknowledge", kept, reopenable, never verified, no points). Kept waiting: an item whose own
+  # end time is still ahead (a valid IMD warning stays on the map until it ends), held reports
+  # (a person always looks at them) and reports of a pushed UNVERIFIED alert. Restart to apply.
+  close_waiting_after_hours: 48
 
 # Hindi versions of the older fixed texts above (Part A, `lang=hi`). Omar checks the Hindi.
 hindi:

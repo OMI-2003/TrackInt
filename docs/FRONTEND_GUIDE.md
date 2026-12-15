@@ -575,7 +575,9 @@ needs confirming or cancelling), then `high`, `normal`, `low`; then oldest.
 - `grouped=true`: one card per bundle of reports about possibly the same event, with
   `related_task_ids` and `report_count` (bigger bundles first within a priority).
 - `decided_by=system` (with `status=done`): tasks closed automatically as low-priority noise
-  (`decision_notes: "auto-closed: low priority"`). `POST /v1/review/tasks/{task_id}/reopen`
+  (`decision_notes: "auto-closed: low priority"`), news / satellite items after 48 h, or any item
+  still waiting after 48 h (`"auto-closed: waiting longer than 48 h"`; never held reports, never
+  a warning before its own end time; 15 Dec 2026). `POST /v1/review/tasks/{task_id}/reopen`
   puts one back in the queue.
 - `mock=only` / `mock=exclude` (default `include`) on the queue and on `GET /v1/events`: show only
   demo (MOCK) items or only real ones. MOCK items never appear when the backend's MOCK_MODE is off.

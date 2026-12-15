@@ -65,7 +65,7 @@ shown at once (`UNVERIFIED_DISPLAY_ENABLED=true`), all AI helpers on.
 | Feature | Status | Where |
 |---|---|---|
 | Staff logins (admin / moderator), lockout, password change | done | `/v1/auth/*`, `/v1/staff` |
-| Review queue: urgent, flagged, held, bundles, background (news + satellite, closed after 48 h), reopen | done | `/v1/review/tasks`, moderator page |
+| Review queue: urgent, flagged, held, bundles, background (news + satellite, closed after 48 h), anything waiting > 48 h closed (not held, not a warning still in force; 15 Dec), reopen | done | `/v1/review/tasks`, moderator page |
 | Event detail, original files, "Behind the scenes" trace, sender history | done | `/v1/events/*`, `/v1/reports/{id}/trace` |
 | Reports shown at once as UNVERIFIED, grouped per event | built, off (`UNVERIFIED_DISPLAY_ENABLED`; on in the demo; legal check before public use) | `/v1/alerts` (`unverified_report`) |
 | One-tap **Confirm** (group) / **Confirm and publish** (one task incl. fires, quakes, news) with reason chip | done (26 Nov) | moderator page; `…/confirm` |

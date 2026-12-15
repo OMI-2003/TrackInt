@@ -229,6 +229,7 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
                     from cheqworld.fast_alerts.groups import expire_stale
                     from cheqworld.fast_alerts.queue_tools import (
                         auto_close_noise,
+                        close_waiting,
                         tidy_background,
                     )
                     from cheqworld.intake import cleanup
@@ -240,6 +241,7 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
                         rules = load_alert_rules(ctx.settings.config_dir)
                         closed = await auto_close_noise(conn, ctx.settings, rules, utcnow())
                         closed += await tidy_background(conn, ctx.settings, rules, utcnow())
+                        closed += await close_waiting(conn, ctx.settings, rules, utcnow())
                         await escalate_unconfirmed(conn, ctx.settings, rules, utcnow())
                         hidden = await expire_stale(conn, ctx.settings, rules, utcnow())
                         ended = await end_quiet_incidents(conn, ctx.settings, rules, utcnow())
@@ -249,8 +251,9 @@ async def _lane(ctx: PipelineContext, worker_id: str, handlers: dict[str, Handle
                     if any(removed.values()):
                         log.info("Intake cleanup: %s", removed)
                     if closed:
-                        log.info("Closed %s task(s) automatically (low-priority noise, or news / "
-                             "satellite items older than 48 h)", closed)
+                        log.info("Closed %s task(s) automatically (low-priority noise, news / "
+                                 "satellite items, or anything waiting longer than %s h)", closed,
+                                 rules.review_queue["close_waiting_after_hours"])
                     if hidden:
                         log.info("Hid %s unverified group(s) after 6 h without a decision", hidden)
                     if ended:

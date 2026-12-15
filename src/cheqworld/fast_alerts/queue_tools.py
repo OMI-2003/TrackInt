@@ -28,6 +28,7 @@ def starts_with_reason(column, prefix: str):
         "%," + prefix.replace("_", "\\_") + "%")
 AUTO_CLOSE_NOTE = "auto-closed: low priority"
 BACKGROUND_NOTE = "auto-closed: background item older than {hours:g} h"
+WAITING_NOTE = "auto-closed: waiting longer than {hours:g} h"
 # Always to a person (design): unclear place or time, and sensitive types - unless it is spam.
 UNCLEAR_REASONS = ("timing_unclear", "location_ambiguous", "location_missing")
 SENSITIVE_LABELS = ("crime", "protest", "medical_emergency", "accident")
@@ -208,3 +209,41 @@ async def tidy_background(conn: Conn, settings: Settings, rules: AlertRules,
         await audit.record(conn, SYSTEM_ACTOR, "review.auto_closed", "review_task", task_id,
                            rule=note)
     return len(ids)
+
+
+async def close_waiting(conn: Conn, settings: Settings, rules: AlertRules,
+                        now: datetime) -> int:
+    """Close ANY item still waiting longer than `close_waiting_after_hours` (Omar 15 Dec 2026):
+    decision "acknowledge" by the system, audited, kept and reopenable; never a verification and
+    never reward points (those come only from confirm and reject). Kept waiting: an item whose
+    own end time is still ahead (closing would take a valid official warning off the map), held
+    reports (a person always looks at them) and reports of a pushed UNVERIFIED alert."""
+    from cheqworld.fast_alerts.followup import on_event_closed
+
+    rt, e, r, fe, fa = t.review_tasks, t.events, t.raw_items, t.fast_alert_events, t.fast_alerts
+    hours = float(rules.review_queue["close_waiting_after_hours"])
+    note = WAITING_NOTE.format(hours=hours)
+    ids = list((await conn.execute(
+        select(rt.c.id).join(e, e.c.id == rt.c.event_id).join(r, r.c.id == e.c.raw_item_id)
+        .where(rt.c.status == "pending", rt.c.created_at <= now - timedelta(hours=hours),
+               or_(r.c.expires_at.is_(None), r.c.expires_at <= now),
+               ~starts_with_reason(rt.c.reasons, "held_"),
+               not_(exists().where(fe.c.event_id == e.c.id, fe.c.fast_alert_id == fa.c.id,
+                                   fa.c.pushed.is_(True)))))).scalars())
+    closed = 0
+    for task_id in ids:
+        event_id = (await conn.execute(update(rt).where(
+            rt.c.id == task_id, rt.c.status == "pending").values(   # decided meanwhile: skip
+            status="done", decision="acknowledge", decision_notes=note,
+            decided_by=SYSTEM_ACTOR.id, decided_at=now).returning(rt.c.event_id))
+        ).scalar_one_or_none()
+        if event_id is None:
+            continue
+        await conn.execute(update(e).where(e.c.id == event_id).values(
+            review_decision="acknowledge", review_decided_by=SYSTEM_ACTOR.id,
+            review_decided_at=now))
+        await audit.record(conn, SYSTEM_ACTOR, "review.auto_closed", "review_task", task_id,
+                           rule=note)
+        await on_event_closed(conn, rules, event_id, SYSTEM_ACTOR)  # group may end (no push)
+        closed += 1
+    return closed

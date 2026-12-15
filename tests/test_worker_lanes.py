@@ -263,6 +263,28 @@ async def test_housekeeping_ends_quiet_confirmed_alerts(ctx, monkeypatch):
     assert calls == [24]
 
 
+async def test_housekeeping_closes_items_waiting_over_48h(ctx, monkeypatch):
+    """Omar 15 Dec 2026: the housekeeping closes any item still waiting after 48 h."""
+    stop, calls = asyncio.Event(), []
+
+    async def closer(conn, settings, rules, now):
+        calls.append(rules.review_queue["close_waiting_after_hours"])
+        return 0
+
+    async def idle(_ctx, _wid, _handlers=None, **_kw):
+        stop.set()
+        return None
+
+    async def pause(_stop, seconds):
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr("cheqworld.fast_alerts.queue_tools.close_waiting", closer)
+    monkeypatch.setattr(worker, "run_once", idle)
+    monkeypatch.setattr(worker, "_pause", pause)
+    await asyncio.wait_for(run_forever(ctx, handlers={}, stop=stop), timeout=10)
+    assert calls == [48]
+
+
 async def test_housekeeping_deletes_old_finished_jobs(ctx, monkeypatch, caplog):
     """Housekeeping (2 Dec 2026): the hourly run deletes finished jobs older than
     WORK_QUEUE_KEEP_DAYS (14) and logs how many."""

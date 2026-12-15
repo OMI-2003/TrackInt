@@ -621,6 +621,18 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
   own ("heavy snowfall", "hailstorm"), so community reports are labelled as before
   (eval-categories: no change in any of 111 numbers).
 
+## Moderator items waiting longer than 48 h are closed (Omar 15 Dec 2026)
+- **Problem**: only news and satellite items were closed after 48 h; everything else waited
+  forever (15 Dec: earthquake items waiting up to 69 h).
+- **Decision** (Omar: "only fix this part"): ANY item still waiting after
+  `review_queue.close_waiting_after_hours` (48) is closed by the system: decision `acknowledge`,
+  note "auto-closed: waiting longer than 48 h", audited, reopenable; never a verification, no
+  reward points. Kept waiting (Omar's answers): an item whose own end time is still ahead (a valid
+  IMD warning stays on the map until it ends), and held reports (a person always looks at them).
+  Reports of a pushed UNVERIFIED alert are never closed by the system (17 Nov rule).
+- **Not changed** (Omar): public UNVERIFIED lifetime (6 h) and confirmed alert lifetime (24 h
+  without activity).
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD
