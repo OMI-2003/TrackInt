@@ -478,6 +478,7 @@ async function loadCoverage() {
   const [w, s, e, n] = coverage.state.bbox;
   map.fitBounds([[s, w], [n, e]], { padding: [8, 8] });
   drawCoverage();
+  drawRiskFill();   // the district colours need the district shapes (review)
 }
 function setPlace(lat, lon, acc, msg, name) {
   pick = { lat, lon, acc, name: name || null };

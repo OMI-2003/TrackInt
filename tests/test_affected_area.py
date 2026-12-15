@@ -39,3 +39,20 @@ def test_unknown_hazard_uses_the_default_and_no_point_no_circle(rules):
 def test_a_district_warning_covers_the_district():
     assert district_area("Almora") == {"type": "districts", "districts": ["Almora"]}
     assert district_area(None) is None
+
+
+def test_a_warning_for_several_districts_covers_all_of_them():
+    """Review I1: a SACHET warning for 8 districts must fill 8, not the one at its centre."""
+    assert district_area("Chamoli", ["Chamoli", "Pithoragarh"]) == {
+        "type": "districts", "districts": ["Chamoli", "Pithoragarh"]}
+    assert district_area("Almora", []) == {"type": "districts", "districts": ["Almora"]}
+
+
+def test_satellite_fire_is_small_and_every_circle_is_capped(rules):
+    """Review I2/M3: a satellite fire spot is ~375 m (not a 5 km circle); no circle covers half
+    the state (a critical earthquake would be 60 km)."""
+    cfg = rules.raw["affected_area"]
+    fire = item(["fire"], "moderate") | {"source_kind": "satellite_fire"}
+    assert affected_area(fire, rules)["radius_m"] == cfg["by_source_kind"]["satellite_fire"] * 1000
+    quake = affected_area(item(["earthquake"], "critical"), rules)
+    assert quake["radius_m"] == cfg["max_km"] * 1000

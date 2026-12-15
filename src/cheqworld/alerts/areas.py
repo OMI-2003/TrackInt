@@ -12,8 +12,11 @@ from typing import Any
 from cheqworld.config_files import AlertRules
 
 
-def district_area(district: str | None) -> dict[str, Any] | None:
-    return {"type": "districts", "districts": [district]} if district else None
+def district_area(district: str | None,
+                  districts: list[str] | None = None) -> dict[str, Any] | None:
+    """Every district the warning names (review: a SACHET warning may name 8), else its own."""
+    names = [d for d in (districts or []) if d] or ([district] if district else [])
+    return {"type": "districts", "districts": names} if names else None
 
 
 def affected_area(item: dict[str, Any], rules: AlertRules) -> dict[str, Any] | None:
@@ -25,7 +28,11 @@ def affected_area(item: dict[str, Any], rules: AlertRules) -> dict[str, Any] | N
         return None
     cfg = rules.raw.get("affected_area") or {}
     cats = item.get("categories") or []
+    by_kind = (cfg.get("by_source_kind") or {}).get(item.get("source_kind") or "")
+    if by_kind is not None:   # e.g. a satellite fire spot is ~375 m: a fixed small circle
+        return {"type": "circle", "radius_m": round(float(by_kind) * 1000)}
     km = float((cfg.get("radius_km") or {}).get(cats[0] if cats else "", cfg.get("default_km", 3)))
     level = ((item.get("severity") or {}).get("level")) or "moderate"
     factor = float((cfg.get("severity_factor") or {}).get(level, 1.0))
-    return {"type": "circle", "radius_m": round(km * factor * 1000)}
+    km = min(km * factor, float(cfg.get("max_km", 30)))   # never half the state
+    return {"type": "circle", "radius_m": round(km * 1000)}

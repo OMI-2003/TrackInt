@@ -197,8 +197,10 @@ def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None)
         "location": loc.point,
         "area_description": loc.area_description,
         # An official warning for a district covers the whole district (15 Dec 2026).
-        **({"affected_area": district_area(loc.district)}
-           if kind == "official_warning" and loc.district else {}),
+        **({"affected_area": district_area(loc.district,
+                                           (ev.extra or {}).get("affected_districts"))}
+           if kind == "official_warning" and (loc.district or (ev.extra or {}).get(
+               "affected_districts")) else {}),
         "place_name": place,
         "source": {"id": ev.source.id, "name": ev.source.name,
                    "attribution": ev.source.attribution, "url": ev.source.url},
