@@ -131,3 +131,13 @@ def test_walking_path_not_found():
     with pytest.raises(NoRouteFound):
         asyncio.run(valhalla_walk(settings(), (30.3, 78.0), (30.1, 78.2), client=client(
             status=400, body={"error_code": 442, "error": "No path could be found"})))
+
+
+def test_walking_path_allows_mountain_paths():
+    from cheqworld.journeys.valhalla import valhalla_walk
+
+    seen = []
+    asyncio.run(valhalla_walk(settings(), (31.08, 78.18), (31.02, 78.17), max_hiking_difficulty=3,
+                              client=client(seen=seen, body=trip(ROAD, 9.3, 6700.0))))
+    body = json.loads(seen[0].content)
+    assert body["costing_options"] == {"pedestrian": {"max_hiking_difficulty": 3}}

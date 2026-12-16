@@ -40,6 +40,10 @@ walk:
   min_gap_m: 1000
   max_km: 40
   speed_kmh: [2.0, 3.0]   # slow, fast
+  # Hardest OSM path the walk may use (sac_scale): 1 hiking, 2 mountain hiking, 3 demanding
+  # mountain hiking. 4-6 are alpine routes (glaciers, climbing): never offered. Valhalla's own
+  # default 1 skips real Himalayan trek paths (Sankri -> Kedarkantha: 19 km detour vs 9.3 km).
+  max_hiking_difficulty: 3
 
 texts:
   notice:

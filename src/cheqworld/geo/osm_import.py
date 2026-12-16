@@ -48,12 +48,14 @@ _INSIDE_STATE_SQL = text("""
 _DROP_OUTLINE_FACILITIES_SQL = text("""
     DELETE FROM facilities w USING facilities a
     WHERE w.source_id = 'osm_geofabrik' AND w.facility_key ~ '^osm:w[0-9]+$'
-      AND a.facility_key = 'osm:a' || (2 * substring(w.facility_key from 6)::bigint)
+      AND a.facility_key = 'osm:a' || (2 * CAST(CASE WHEN w.facility_key ~ '^osm:w[0-9]+$'
+                                             THEN substring(w.facility_key from 6) END AS bigint))
 """)
 _DROP_OUTLINE_PLACES_SQL = text("""
     DELETE FROM places w USING places a
     WHERE w.source_id = 'osm_geofabrik' AND w.place_key ~ '^osm:w[0-9]+$'
-      AND a.place_key = 'osm:a' || (2 * substring(w.place_key from 6)::bigint)
+      AND a.place_key = 'osm:a' || (2 * CAST(CASE WHEN w.place_key ~ '^osm:w[0-9]+$'
+                                          THEN substring(w.place_key from 6) END AS bigint))
       AND NOT EXISTS (SELECT 1 FROM event_place_candidates c WHERE c.place_id = w.id)
 """)
 _FILL_DISTRICT_SQL = text("""
@@ -171,7 +173,10 @@ def parse_features(data: dict[str, Any], retrieved_at: datetime,
         landmark = None if settlement or rules is None else landmark_kind(tags, rules)
         if landmark and nfc(name).casefold().strip() in rules.landmark_skip_names:
             landmark = None             # "Glacier", "Helipad": a label, not a name
-        if (settlement and (near or rules is not None)) or landmark:
+        kind_name = tags["place"] if settlement else landmark
+        if not near and (rules is None or kind_name not in rules.outside_kinds):
+            continue                    # outside Uttarakhand: only towns, stations, airports
+        if settlement or landmark:
             alts = [n for n in (tags.get("name:hi"), tags.get("name:en"), tags.get("alt_name"),
                                 tags.get("old_name")) if n and n != name]
             places.append(Place(
@@ -179,7 +184,7 @@ def parse_features(data: dict[str, Any], retrieved_at: datetime,
                 name=name,
                 alt_names=alts,
                 names_lower=sorted({nfc(n).casefold() for n in [name, *alts]}),
-                kind=tags["place"] if settlement else landmark,
+                kind=kind_name,
                 location=geo,
                 district=tags.get("is_in:district") or tags.get("addr:district"),
                 source=OSM_SOURCE,

@@ -173,7 +173,11 @@ async def test_a_report_is_never_placed_on_a_search_only_place(ctx):  # noqa: F8
             "report_type": "text", "original_text": "Road blocked near Badrinath Temple",
             "timestamps": {"received_at": datetime.now(UTC).isoformat()}, "content_hash": "x"})
         loc = await resolve_location(conn, raw, raw.original_text, mock_mode=False)
-    assert loc.quality == "missing" and loc.point is None
+        assert loc.quality == "missing" and loc.point is None
+        # control (review 16 Dec): the same place NOT search-only is matched
+        await repo.upsert_places(conn, [temple.model_copy(update={"search_only": False})])
+        loc = await resolve_location(conn, raw, raw.original_text, mock_mode=False)
+    assert loc.quality == "approximate" and loc.point is not None
 
 
 # ------------------------------------------------------------------ search
@@ -253,3 +257,55 @@ async def test_alert_titles_never_name_a_search_only_place(ctx):  # noqa: F811
     async with ctx.engine.begin() as conn:
         await repo.upsert_places(conn, [outside])
         assert await nearest_place(conn, GeoPoint.from_latlon(29.98, 77.56)) is None
+
+
+# ------------------------------------------------------------------ review fixes (16 Dec 2026)
+def test_villages_outside_uttarakhand_are_not_even_parsed():
+    """Review #3: without state boundaries every village in the big search box would be stored
+    (15,794 of them); outside the Uttarakhand box only `outside_kinds` are kept."""
+    _, places = parsed(feat("n1", 28.6, 77.25, place="village", name="Delhi Village"),
+                       feat("n2", 28.6, 77.2, place="city", name="Delhi"),
+                       feat("n3", 28.6, 77.21, amenity="place_of_worship", name="Delhi Temple"))
+    assert [(p.name, p.search_only) for p in places] == [("Delhi", True)]
+
+
+@pytest.mark.anyio
+async def test_an_outline_copy_a_report_uses_is_kept(ctx, loaded, tmp_path):  # noqa: F811
+    """Review #2: a stored outline place that a report's place candidates point to stays; an
+    unused one is removed. Other keys (osm:n.., mock:..) never break the cleanup."""
+    from cheqworld.core.enums import ReportType
+    from cheqworld.geo.osm_import import import_geojson
+    from cheqworld.ingestion.pipeline import ingest
+    from cheqworld.schemas.common import Timestamps
+    from cheqworld.schemas.records import RawItem
+
+    used = place("w600", "Testgaon", "village", 30.5, 78.5)
+    unused = place("w601", "Othergaon", "village", 30.6, 78.6)
+    node = place("n7", "Nodegaon", "village", 30.7, 78.7)
+    async with ctx.engine.begin() as conn:
+        await repo.upsert_places(conn, [used, unused, node])
+    now = datetime.now(UTC)
+    await ingest(ctx, RawItem(source=SourceRef(id="app", name="App", type="user_report"),
+                              report_type=ReportType.TEXT, content_hash="t1",
+                              original_text="Landslide in Testgaon, road blocked",
+                              timestamps=Timestamps(received_at=now)))
+    path = tmp_path / "osm.geojson"
+    path.write_text(json.dumps({"features": [
+        feat("a1200", 30.5, 78.5, "MultiPolygon", place="village", name="Testgaon"),
+        feat("a1202", 30.6, 78.6, "MultiPolygon", place="village", name="Othergaon")]}),
+        encoding="utf-8")
+    result = await import_geojson(ctx.engine, path, AS_OF)
+    async with ctx.engine.connect() as conn:
+        keys = sorted((await conn.execute(select(t.places.c.place_key))).scalars())
+        linked = (await conn.execute(select(t.event_place_candidates.c.place_id))).scalars().all()
+    assert keys == ["osm:a1200", "osm:a1202", "osm:n7", "osm:w600"]
+    assert linked and result["outline_copies_removed"] == 1
+
+
+def test_towns_are_not_lost_behind_many_landmarks(seeded, monkeypatch):
+    """Review #5: only the best CANDIDATES rows are ranked; among equally good matches the ones
+    for reports (towns, villages) come before search-only landmarks."""
+    from cheqworld.journeys import places as search_module
+
+    monkeypatch.setattr(search_module, "CANDIDATES", 1)
+    assert [r["name"] for r in search(seeded, "kedarnath")] == ["Kedarnath"]

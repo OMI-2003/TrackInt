@@ -222,10 +222,12 @@ def _walk_time(distance_m: float, routing: RoutingRules) -> dict[str, int]:
 
 def _time_words(t: dict[str, int], routing: RoutingRules, lang: str) -> str:
     """"5-7 h" / "30-45 min" (rounded: a walking time is a rough guide)."""
+    def up(x: float) -> int:                 # 2.5 -> 3 (round() would give 2)
+        return int(x + 0.5)
     if t["max_s"] < 5400:
-        a, b = (max(5, round(t[k] / 300) * 5) for k in ("min_s", "max_s"))
+        a, b = (max(5, up(t[k] / 300) * 5) for k in ("min_s", "max_s"))
         return routing.text("minutes", lang, n=str(a) if a == b else f"{a}-{b}")
-    a, b = round(t["min_s"] / 3600), round(t["max_s"] / 3600)
+    a, b = max(1, up(t["min_s"] / 3600)), max(1, up(t["max_s"] / 3600))
     return routing.text("hours", lang, n=str(a) if a == b else f"{a}-{b}")
 
 
@@ -246,7 +248,8 @@ async def _walks(conn: Conn, settings: Settings, routing: RoutingRules, hazards:
             continue
         a, b = (point, road_pt) if part == "start" else (road_pt, point)
         try:
-            path = await valhalla_walk(settings, a, b)
+            path = await valhalla_walk(settings, a, b,
+                                       max_hiking_difficulty=routing.walk_max_hiking_difficulty)
         except (NoRouteFound, RoutingUnavailable):
             path = None
         if path is None or not path["coords"] or path["distance_m"] > routing.walk_max_km * 1000:
@@ -316,6 +319,7 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
     fastest, extra = direct[0], direct[1:2]
 
     picked: list[tuple[str, dict, list[Hazard]]] = []
+    valhalla_down = False      # failed on a later call: no walking path either (review #7)
     if engine == "osrm":
         warnings.append(routing.text("fallback", lang))
         picked = [("fastest", fastest, []), *[("other", r, []) for r in extra]]
@@ -341,6 +345,7 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
             if suggested is _Down:
                 warnings.append(routing.text("fallback", lang))
                 picked = [("fastest", fastest, [])]
+                valhalla_down = True
             elif suggested is None:
                 sure = exclusion_set(full.used + full.dropped, include_unverified=False,
                                      origin=origin, dest=dest,
@@ -351,6 +356,7 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
                     if suggested is _Down:
                         suggested = None
                         warnings.append(routing.text("fallback", lang))
+                        valhalla_down = True
                 else:   # only UNVERIFIED reports block it: the direct road is the suggestion
                     suggested, avoided = fastest, []
                 if suggested is not None:
@@ -443,7 +449,9 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
          "text": routing.text("district_warning", lang, district=names.get(d, d), title=h.title)}
         for h, d in matched]
     walks: list[dict[str, Any]] = []
-    if engine == "valhalla":
+    if engine == "valhalla" and valhalla_down:
+        warnings[:0] = list(snap.values())     # (with OSRM they were added at the start)
+    elif engine == "valhalla":
         walks, walk_warnings = await _walks(conn, settings, routing, hazards, fastest["coords"],
                                             origin, dest, lang, snap)
         warnings[:0] = walk_warnings      # first, as the "far from the road" warning was

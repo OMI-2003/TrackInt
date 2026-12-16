@@ -92,6 +92,7 @@ WITH q AS (SELECT CAST(:prefix AS text) AS prefix, CAST(:full AS text) AS full,
                   CAST(:word AS text) AS word)
 SELECT EXISTS (SELECT 1 FROM unnest(p.names_lower) AS n0
                WHERE translate(n0, '{_MARKED}', '{_PLAIN}') LIKE q.full ESCAPE '\\') AS strong,
+       p.search_only AS later,
        'place' AS what, p.id, p.name, p.alt_names AS names, p.kind, p.district,
        ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lon,
        p.source_name
@@ -103,7 +104,7 @@ WHERE (CAST(:mock AS boolean) OR NOT p.is_mock) AND EXISTS (
 UNION ALL
 SELECT translate(lower(fa.name), '{_MARKED}', '{_PLAIN}') LIKE q.full ESCAPE '\\'
          OR translate(lower(fa.name), '{_MARKED}', '{_PLAIN}') LIKE q.word ESCAPE '\\',
-       'facility', fa.id, fa.name, ARRAY[coalesce(fa.name_hi, '')], fa.kind, d.name,
+       false, 'facility', fa.id, fa.name, ARRAY[coalesce(fa.name_hi, '')], fa.kind, d.name,
        ST_Y(fa.location::geometry), ST_X(fa.location::geometry), fa.source_name
 FROM facilities fa CROSS JOIN q
 LEFT JOIN LATERAL (SELECT b.name FROM admin_boundaries b
@@ -113,8 +114,8 @@ WHERE (CAST(:mock AS boolean) OR NOT fa.is_mock) AND (
   translate(lower(fa.name), '{_MARKED}', '{_PLAIN}') LIKE q.prefix ESCAPE '\\'
   OR translate(lower(fa.name), '{_MARKED}', '{_PLAIN}') LIKE q.word ESCAPE '\\'
   OR coalesce(fa.name_hi, '') LIKE q.prefix ESCAPE '\\')
-ORDER BY 1 DESC
-LIMIT {CANDIDATES}
+ORDER BY 1 DESC, 2       -- strong matches first; then towns/villages before landmarks (review)
+LIMIT :cap
 """)
 
 
@@ -131,7 +132,7 @@ async def search_places(conn: Conn, q: str, *, limit: int = 8,
     prefix = _like(query[:3] if latin and typos else query) + "%"
     rows = (await conn.execute(SQL, {"prefix": prefix, "full": _like(query) + "%",
                                      "word": "% " + _like(query) + "%",
-                                     "mock": mock_mode})).mappings().all()
+                                     "mock": mock_mode, "cap": CANDIDATES})).mappings().all()
     ranked = []
     for r in rows:
         names = [r["name"], *[n for n in (r["names"] or []) if n]]

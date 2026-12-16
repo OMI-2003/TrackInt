@@ -74,7 +74,7 @@ async def valhalla_routes(settings: Settings, origin: tuple[float, float],
 
 
 async def valhalla_walk(settings: Settings, origin: tuple[float, float],
-                        dest: tuple[float, float], *,
+                        dest: tuple[float, float], *, max_hiking_difficulty: int = 1,
                         client: httpx.AsyncClient | None = None) -> dict[str, Any]:
     """The walking path between a road point and a place off the road (treks, 16 Dec 2026:
     Gaurikund -> Kedarnath). Costing "pedestrian" on OSM paths. Returns {distance_m, duration_s,
@@ -84,7 +84,9 @@ async def valhalla_walk(settings: Settings, origin: tuple[float, float],
     body = {"locations": [{"lat": origin[0], "lon": origin[1]},
                           {"lat": dest[0], "lon": dest[1]}],
             "costing": "pedestrian", "directions_options": {"units": "kilometers"},
-            "directions_type": "none"}
+            "directions_type": "none",
+            # OSM sac_scale: 1 hiking, 2 mountain, 3 demanding mountain; 4-6 alpine routes
+            "costing_options": {"pedestrian": {"max_hiking_difficulty": max_hiking_difficulty}}}
     data = await _post(settings, body, client)
     try:
         return _route(data["trip"])

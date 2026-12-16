@@ -26,7 +26,8 @@ class Walks:
     def __init__(self, monkeypatch, answer=None, *, km=14.0):
         self.calls = []
 
-        async def walk(settings, origin, dest, *, client=None):
+        async def walk(settings, origin, dest, *, max_hiking_difficulty=1, client=None):
+            self.difficulty = max_hiking_difficulty
             self.calls.append((origin, dest))
             if isinstance(answer, Exception):
                 raise answer
@@ -145,8 +146,43 @@ def test_demo_finds_the_region_road_map(tmp_path):
     from cheqworld.config import Settings
     from cheqworld.demo import osrm_data_present
 
-    s = Settings(_env_file=None, local_tools_dir=tmp_path)
+    local = Settings(_env_file=None, local_tools_dir=tmp_path)
     (tmp_path / "osrm").mkdir()
-    assert not osrm_data_present(s)
+    assert not osrm_data_present(local)
     (tmp_path / "osrm" / "region.osrm.mldgr").write_bytes(b"x")
-    assert osrm_data_present(s)
+    assert osrm_data_present(local)
+
+
+# ------------------------------------------------------------------ review fixes (16 Dec 2026)
+def test_mountain_paths_are_allowed_up_to_the_configured_difficulty(trailhead, monkeypatch):
+    """Review #1: Valhalla's default (1 = easy hiking) skips real Himalayan paths (Sankri ->
+    Kedarkantha: 19 km detour instead of 9.3 km). Alpine routes (4-6) stay out."""
+    Fake(monkeypatch)
+    walks = Walks(monkeypatch)
+    plan(trailhead, destination=TEMPLE)
+    assert walks.difficulty == ROUTING.walk_max_hiking_difficulty == 3
+
+
+def test_both_ends_off_the_road_give_two_walks(trailhead, monkeypatch):
+    Fake(monkeypatch)
+    Walks(monkeypatch)
+    body = plan(trailhead, origin={"lat": 30.40, "lon": 78.03}, destination=TEMPLE).json()
+    assert [w["part"] for w in body["walks"]] == ["start", "end"]
+
+
+def test_no_walk_is_tried_when_valhalla_failed(trailhead, monkeypatch):
+    """Review #7: Valhalla down on the second call: don't wait for it twice more."""
+    from test_journeys_api import CONFIRMED_SLIDE
+
+    Fake(monkeypatch, [CONFIRMED_SLIDE], with_exclusions=lambda n: "down")
+    walks = Walks(monkeypatch)
+    body = plan(trailhead, destination=TEMPLE).json()
+    assert body["walks"] == [] and walks.calls == []
+    assert any("destination is about" in w for w in body["warnings"])
+
+
+@pytest.mark.parametrize(("km", "words"), [(1.5, "30-45 min"), (0.4, "10 min"),
+                                           (14.0, "5-7 h"), (3.5, "1-2 h"), (2.9, "60-85 min")])
+def test_walking_time_words(km, words):
+    t = service._walk_time(km * 1000, ROUTING)
+    assert service._time_words(t, ROUTING, "en") == words

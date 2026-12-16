@@ -216,6 +216,7 @@ class RoutingRules:
     walk_min_gap_m: int = 1000
     walk_max_km: float = 40.0
     walk_speed_kmh: tuple[float, float] = (2.0, 3.0)      # slow, fast
+    walk_max_hiking_difficulty: int = 3
 
     def text(self, key: str, lang: str, **values: str) -> str:
         pair = self.texts[key]
@@ -242,6 +243,7 @@ def load_routing_rules(config_dir: Path) -> RoutingRules:
         walk_min_gap_m=int(walk.get("min_gap_m", 1000)),
         walk_max_km=float(walk.get("max_km", 40)),
         walk_speed_kmh=tuple(float(x) for x in walk.get("speed_kmh", (2.0, 3.0))),
+        walk_max_hiking_difficulty=int(walk.get("max_hiking_difficulty", 3)),
     )
 
 
