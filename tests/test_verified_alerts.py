@@ -196,3 +196,77 @@ def test_group_carries_verification(sg):  # noqa: F811
     report(sg, "Landslide near the village, road blocked", lat=30.5, lon=79.5)
     [group] = [a for a in feed(sg) if a["kind"] == "unverified_report"]
     assert (group["verification"], group["verified_by"]) == ("unverified", None)
+
+
+# ------------------------------------------------------------------ Task 3: review API
+def call(s, method, path, json=None):
+    from apiutil import MOD
+    with TestClient(create_app(s)) as client:
+        return client.request(method, path, json=json, headers=MOD)
+
+
+def event_of(s, source_id: str) -> str:
+    async def go(conn):
+        e, r = t.events, t.raw_items
+        return (await conn.execute(select(e.c.id).join(r, r.c.id == e.c.raw_item_id)
+                                   .where(r.c.source_id == source_id))).scalar_one()
+    return asyncio.run(run(s, go))
+
+
+def old_task(s, event_id: str) -> str:
+    """A pending task like the ones IMD warnings got before 16 Dec 2026."""
+    from cheqworld.db import repo
+    from cheqworld.schemas.records import ReviewTask
+    task = ReviewTask(event_id=event_id, reasons=["temporal_inconsistency"], priority="normal",
+                      is_mock=False)
+    asyncio.run(run(s, lambda c: repo.insert_review_task(c, task)))
+    return task.id
+
+
+def test_suggestions_say_verified_and_by_whom(sg):  # noqa: F811
+    s = both(sg)
+    ingest_items(s, [live(d1=("15", 3))("2026-12-14T10:00:00Z"), firms_fire(30.5, 79.5),
+                     news("n1", FIRE_NEWS), firms_fire(30.28, 79.16)])
+    res = call(s, "GET", "/v1/review/suggestions")
+    assert res.status_code == 200, res.text
+    got = {(x["source"]["id"], x["verified"], x["verified_by"], tuple(x["corroborated_by"]))
+           for x in res.json()}
+    assert got == {("imd_district_warning", True, "official_source", ()),
+                   ("nasa_firms", True, "two_sources", ("GDELT",)),
+                   ("gdelt", True, "two_sources", ("NASA FIRMS (VIIRS)",)),
+                   ("nasa_firms", False, None, ())}
+    labels = {x["label"] for x in res.json()}
+    assert any(x.startswith("UNVERIFIED - satellite fire") for x in labels)
+
+
+def test_needs_me_now_hides_pending_task_of_imd(sg):  # noqa: F811
+    s = sg.model_copy(update={"sources_use_permitted": "imd_district_warning"})
+    ingest_items(s, [live(d1=("15", 3))("2026-12-14T10:00:00Z")])
+    eid = event_of(s, "imd_district_warning")
+    task = old_task(s, eid)
+    now = call(s, "GET", "/v1/review/now?limit=200").json()
+    assert all(x.get("task", {}).get("id") != task for x in now), now
+    async def status(conn):
+        return (await conn.execute(select(t.review_tasks.c.status).where(
+            t.review_tasks.c.id == task))).scalar_one()
+    assert asyncio.run(run(s, status)) == "pending"           # hidden, not closed
+    assert by_source(s, "imd_district_warning")["verification"] == "verified"   # pin stays
+
+
+def test_needs_me_now_keeps_gdacs_task(sg):  # noqa: F811
+    s = sg.model_copy(update={"sources_use_permitted": "gdacs"})
+    ingest_items(s, [gdacs()])
+    now = call(s, "GET", "/v1/review/now?limit=200").json()
+    assert any(x["kind"] == "task" for x in now)
+
+
+def test_confirm_still_works_on_a_verified_item(sg):  # noqa: F811
+    s = sg.model_copy(update={"sources_use_permitted": "imd_district_warning"})
+    ingest_items(s, [live(d1=("15", 3))("2026-12-14T10:00:00Z")])
+    eid = event_of(s, "imd_district_warning")
+    res = call(s, "POST", f"/v1/review/suggestions/{eid}/confirm",
+               {"basis": "called_officials", "timing": "LIVE", "categories": ["heavy_rain"]})
+    assert res.status_code == 200, res.text
+    [pin] = feed(s)
+    assert (pin["kind"], pin["verification"], pin["verified_by"]) == (
+        "moderated_incident", "verified", "moderator")

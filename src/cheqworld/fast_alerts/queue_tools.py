@@ -147,6 +147,15 @@ def background_clause(rules: AlertRules):
         r.c.source_id.in_(rules.review_queue["background_sources"])))
 
 
+def verified_clause(rules: AlertRules):
+    """SQL: the review task's item came from a verified source (IMD, SACHET, USGS, EMSC; Omar
+    16 Dec 2026). Such items never wait for the moderator: old pending tasks are left out of the
+    list (not closed, so the pin stays on the map)."""
+    rt, e, r = t.review_tasks, t.events, t.raw_items
+    return rt.c.event_id.in_(select(e.c.id).join(r, r.c.id == e.c.raw_item_id).where(
+        r.c.source_id.in_(rules.verification["verified_sources"])))
+
+
 BULK_NOTE = "closed in bulk by a moderator (older than {hours} h)"
 
 

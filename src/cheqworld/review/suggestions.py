@@ -21,6 +21,7 @@ from cheqworld.alerts.service import (
     suggestion_kind,
     suggestion_sources,
 )
+from cheqworld.alerts.verification import corroborating_sources
 from cheqworld.auth import Actor
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, Taxonomy
@@ -67,9 +68,10 @@ async def list_suggestions(conn: Conn, settings: Settings, rules: AlertRules,
     tasks = {row.event_id: row.id for row in await conn.execute(
         select(rt.c.event_id, rt.c.id).where(rt.c.event_id.in_(ids), rt.c.status.in_(OPEN)))}
     facts = await category_facts(conn, rules, taxonomy, ids, settings.category_model_threshold)
+    backed = await corroborating_sources(conn, settings, rules, events)
     out = []
     for ev in events:
-        pin = suggestion_item(ev, rules, taxonomy, "en")
+        pin = suggestion_item(ev, rules, taxonomy, "en", backed.get(ev.id))
         on_map = ev.id in shown
         out.append({
             "event_id": ev.id, "task_id": tasks.get(ev.id), "source_kind": pin["source_kind"],
@@ -80,6 +82,9 @@ async def list_suggestions(conn: Conn, settings: Settings, rules: AlertRules,
             "severity": pin["severity"]["level"], "timing": pin["timing"],
             "received_at": ev.timestamps.received_at, "ends_at": pin["ends_at"],
             "updated_by_moderator": pin["updated_by_moderator"], "shown": on_map,
+            # Verified / Non-verified alerts (16 Dec 2026)
+            "verified": pin["verification"] == "verified", "verified_by": pin["verified_by"],
+            "corroborated_by": pin["corroborated_by"],
             "why_not": None if on_map else await feed_display_reason(conn, settings, rules,
                                                                        ev.id),
             "is_mock": ev.is_mock})
