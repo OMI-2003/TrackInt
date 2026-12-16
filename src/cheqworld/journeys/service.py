@@ -507,7 +507,7 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
             why = routing.text("why_passes", lang,
                                hazards=_names([h for _, h in on], routing, lang))
         else:
-            why = routing.text("why_clear", lang)
+            why = routing.text("why_district" if x.in_district else "why_clear", lang)
         name_key = "fastest_fewest" if kind == "fastest" and fewest else kind
         out_routes.append({"kind": kind, "name": routing.text(name_key, lang),
                            "fewest_hazards": fewest,

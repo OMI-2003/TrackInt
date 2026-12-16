@@ -693,3 +693,11 @@ def test_too_long_for_the_engine_is_said_in_the_page_language(s, monkeypatch):
     res = plan(s, lang="hi", mode="walk")
     assert res.status_code == 422
     assert res.json()["detail"] == ROUTING.text("too_long", "hi")
+
+
+def test_a_route_with_only_district_warnings_says_so(s, monkeypatch):
+    """Live check 16 Dec 2026: the chip said '2 known hazards' (IMD fog warnings for the
+    districts) while the card said 'No known hazards on this road right now'."""
+    Fake(monkeypatch, [RAIN_WARNING])
+    assert plan(s).json()["routes"][0]["why"] == ROUTING.text("why_district", "en")
+    assert plan(s, lang="hi").json()["routes"][0]["why"] == ROUTING.text("why_district", "hi")

@@ -139,6 +139,9 @@ texts:
   why_clear:
     en: "No known hazards on this road right now."
     hi: "इस सड़क पर अभी कोई ज्ञात ख़तरा नहीं।"
+  why_district:
+    en: "No reported hazard on this road; official warnings cover districts on the way (listed below)."
+    hi: "इस सड़क पर कोई रिपोर्ट किया गया ख़तरा नहीं; रास्ते के ज़िलों के लिए सरकारी चेतावनियाँ नीचे दी गई हैं।"
   why_passes:
     en: "Passes {hazards}. Your choice: check official advice before you go."
     hi: "{hazards} से होकर जाता है। फ़ैसला आपका: जाने से पहले सरकारी सलाह देखें।"
