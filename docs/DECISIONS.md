@@ -732,6 +732,8 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
     kind within 1 km shown once in search).
   - R3: walking part for treks: Valhalla's path on foot from the road end, timed at 2-3 km/h
     (`config/routing.yaml` `walk`), hazards near the path listed, EN + HI text; max 40 km.
+    Paths up to OSM sac_scale 3 (demanding mountain hiking); alpine routes (4-6) never offered
+    (review: Valhalla's default 1 made Sankri -> Kedarkantha a 19 km detour instead of 9.3 km).
   - R4: road map Uttarakhand + Delhi / Chandigarh / Shimla / western UP (Geofabrik northern +
     central zone, ~580 MB, free, cut to 76.5-81.4 E, 28.0-31.9 N) for OSRM and Valhalla; towns,
     stations and airports there are in place search (search only).
