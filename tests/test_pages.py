@@ -604,3 +604,13 @@ def test_demo_journey_has_travel_modes_markers_and_thin_lines(settings):
     assert ".pin-a" in text and ".pin-b" in text
     assert "hazardChip(r.hazards_count, lang)" in plan
     assert "Suggests a way around" not in text               # old help text gone
+
+
+def test_demo_journey_replans_cleanly(settings):
+    """Review 16 Dec 2026: a failed re-plan cleared nothing (old lines stayed); a quick mode
+    switch could show an older answer last; route cards need a button role."""
+    text = page(settings, "/demo").text
+    plan = text.split("async function planJourney() {", 1)[1].split("\n}\n", 1)[0]
+    assert "const mine = ++journeyAsked" in plan and "if (mine !== journeyAsked) return;" in plan
+    assert "clearJourney()" in plan
+    assert 'role: "button"' in plan

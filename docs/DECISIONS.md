@@ -759,6 +759,11 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
     Weights by kind / source x severity; road-blocking report +10; a district warning once per
     route that enters the district (live check: by share, a 125 km detour won). At most 2x the
     fastest time unless the fastest has a road block. All in `config/routing.yaml`.
+  - Review fixes: a route around a CONFIRMED road block always ranks before one passing it
+    (the step-down goes on while the found route still passes one); a block around the start or
+    end is a warning, never `no_way_around`; a district warning is never "avoided" inside its
+    district; "Fastest and fewest" only after a real comparison; `hazards_count` includes
+    district warnings.
   - Route kinds `suggested` / `other` removed (API change; FRONTEND_GUIDE 3.7c).
   - /demo: Car / Bike / Walk buttons, thin lines on a dark edge (fastest blue, fewest known
     hazards teal), start "A" / end "B" markers, cards with time, km and a hazards chip.

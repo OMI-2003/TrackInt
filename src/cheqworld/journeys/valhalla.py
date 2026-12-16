@@ -17,6 +17,10 @@ NO_ROUTE_CODES = {170, 171, 442}  # locations not found / no road nearby / no pa
 TOO_LONG_CODE = 154               # "Path distance exceeds the max distance limit" (per costing)
 
 
+class TripTooLong(NoRouteFound):
+    """Longer than the engine allows for this travel mode (the planner words it EN / HI)."""
+
+
 def decode_polyline6(shape: str) -> list[list[float]]:
     """Valhalla's shape (Google polyline, 6 decimals) -> [[lon, lat], ...]."""
     coords, index, lat, lon = [], 0, 0, 0
@@ -117,7 +121,7 @@ async def _post(settings: Settings, body: dict[str, Any],
         raise NoRouteFound("No road route found. Both points must be on or near a road inside "
                            "the Uttarakhand map area.")
     if data.get("error_code") == TOO_LONG_CODE:
-        raise NoRouteFound("The trip is too long for the route engine in this travel mode.")
+        raise TripTooLong("The trip is too long for the route engine in this travel mode.")
     if resp.status_code != 200:
         raise RoutingUnavailable(f"Valhalla returned HTTP {resp.status_code}.")
     return data

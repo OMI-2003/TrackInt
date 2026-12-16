@@ -130,6 +130,9 @@ texts:
   too_far_on_foot:
     en: "Too far to plan on foot (more than {km} km in a straight line). Choose car or bike."
     hi: "पैदल के लिए बहुत दूर (सीधी रेखा में {km} किमी से ज़्यादा)। कार या बाइक चुनें।"
+  too_long:
+    en: "This trip is too long for the route engine in this travel mode. Choose car or bike."
+    hi: "यह यात्रा इस साधन के लिए रूट इंजन की सीमा से लंबी है। कार या बाइक चुनें।"
   walk_needs_engine:
     en: "Walking routes need the route engine (Valhalla), which is not available right now."
     hi: "पैदल रास्ते के लिए रूट इंजन (Valhalla) चाहिए, जो अभी उपलब्ध नहीं है।"

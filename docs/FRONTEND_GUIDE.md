@@ -548,8 +548,15 @@ traveller decides.** Show every route returned. Never call a route "safe" or "sa
   lot); an official district warning counts once for a route entering that district. A route
   more than 2x slower than the fastest is not offered, unless the fastest has a road block.
   Settings: `config/routing.yaml` `fewer_hazards`.
-- `hazards_count` = number of `hazards_on_route` (show it as a chip: "No known hazards" /
-  "2 known hazards" – never "safe").
+- A route that goes around a CONFIRMED road block always comes before one that passes it,
+  whatever the other hazards. `fewest_hazards: true` on a single route only after a real
+  comparison: with the OSRM fallback, a failed second engine call or a quieter route set aside
+  as too slow, the single route is just "Fastest" (`fewest_hazards: false`).
+- `hazards_count` = `hazards_on_route` + official warnings for districts the route enters (show
+  it as a chip: "No known hazards" / "2 known hazards" – never "safe"). The choice weighs
+  hazards (a confirmed critical one counts more than several low UNVERIFIED ones), so the
+  fewest-known-hazards route can show a higher count: show its `why`.
+- A start or destination inside a road-block area gives a `warnings` line, not `no_way_around`.
 - `status: "no_way_around"`: the best route still passes a CONFIRMED road block; a `message`
   ("No known way around …"). Show the message prominently.
 - Hazard labels: `kind` moderated_incident = CONFIRMED, unverified_report = UNVERIFIED,

@@ -892,7 +892,11 @@ function hazardChip(n, l) {
   const t = JUI[l] || JUI.en;
   return n === 0 ? t.noHz : n === 1 ? t.oneHz : n + t.manyHz;
 }
-let journeyPick = null, journeyShown = false, journeyLayer = null, journeyLines = [], journeyMode = "car", endsLayer = null;
+let journeyPick = null, journeyShown = false, journeyLayer = null, journeyLines = [], journeyMarks = [], journeyMode = "car", endsLayer = null, journeyAsked = 0;
+function clearJourney() {
+  if (journeyLayer) journeyLayer.remove();
+  journeyLayer = null; journeyLines = []; journeyMarks = [];
+}
 // Start "A" (green) and destination "B" (red) on the map as soon as they are chosen.
 function drawEnds() {
   if (!map) return;
@@ -958,22 +962,25 @@ function journeyBody(p) {
 }
 function highlight(i) {
   journeyLines.forEach(([casing, line], k) => {
-    casing.setStyle({ opacity: k === i ? 0.9 : 0.35, weight: k === i ? 10 : 8 });
-    line.setStyle({ opacity: k === i ? 1 : 0.45, weight: k === i ? 6 : 4 });
+    casing.setStyle({ opacity: k === i ? 0.9 : 0.35, weight: k === i ? 8 : 7 });
+    line.setStyle({ opacity: k === i ? 1 : 0.45, weight: k === i ? 5 : 4 });
     if (k === i) { casing.bringToFront(); line.bringToFront(); }
   });
+  journeyMarks.forEach((m) => m.bringToFront());      // hazard dots stay on top of the lines
   document.querySelectorAll("#jResult .route").forEach((n, k) => n.classList.toggle("on", k === i));
 }
 async function planJourney() {
   const t = JUI[lang] || JUI.en;
   if (!journeyPoints.from || !journeyPoints.to) { toast(t.need); return; }
   $("jPlan").disabled = true;
+  const mine = ++journeyAsked;                         // a quick mode switch: newest answer wins
   let body;
   try {
     const res = await fetch("/v1/journeys", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ origin: journeyBody(journeyPoints.from), destination: journeyBody(journeyPoints.to), lang, mode: journeyMode }) });
     body = await res.json();
-    if (!res.ok) { $("jResult").replaceChildren(el("div", { class: "stop" }, t.failed + (body.detail && typeof body.detail === "string" ? body.detail : res.status))); return; }
+    if (mine !== journeyAsked) return;
+    if (!res.ok) { clearJourney(); $("jResult").replaceChildren(el("div", { class: "stop" }, t.failed + (body.detail && typeof body.detail === "string" ? body.detail : res.status))); return; }
   } catch (e) { toast(t.failed + e.message); return; }
   finally { $("jPlan").disabled = false; }
   journeyShown = true;
@@ -984,7 +991,7 @@ async function planJourney() {
     el("ul", { class: "reasons" }, body.district_warnings.map((w) => el("li", null, w.text)))));
   body.routes.forEach((r, i) => {
     const sum = journeySummary(r, lang), color = routeStyle(routeKey(r)).color;
-    out.push(el("div", { class: "route", tabindex: "0", style: "--rc:" + color, onclick: () => highlight(i),
+    out.push(el("div", { class: "route", role: "button", tabindex: "0", style: "--rc:" + color, onclick: () => highlight(i),
                          onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); highlight(i); } } },
       el("div", { class: "row between" }, el("b", null, el("span", { class: "dot" }), sum.title),
         el("span", { class: "hz" + (r.hazards_count ? " some" : "") }, hazardChip(r.hazards_count, lang))),
@@ -1008,9 +1015,8 @@ async function planJourney() {
   out.push(el("div", { class: "notice" }, body.notice));
   $("jResult").replaceChildren(...out);
   if (!map) return;
-  if (journeyLayer) journeyLayer.remove();
+  clearJourney();
   journeyLayer = L.layerGroup().addTo(map);
-  journeyLines = [];
   const all = [];
   [...body.routes].reverse().forEach((r) => {
     const pts = r.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
@@ -1020,19 +1026,19 @@ async function planJourney() {
     line.on("click", () => highlight(body.routes.indexOf(r)));
     journeyLines.unshift([casing, line]);
     for (const h of r.hazards_avoided) if (h.point && h.avoid_radius_m)
-      L.circle([h.point.coordinates[1], h.point.coordinates[0]], { radius: h.avoid_radius_m, color: "#FF5A5F", weight: 1, fillOpacity: 0.12 })
-        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer);
+      journeyMarks.push(L.circle([h.point.coordinates[1], h.point.coordinates[0]], { radius: h.avoid_radius_m, color: "#FF5A5F", weight: 1, fillOpacity: 0.12 })
+        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer));
     for (const h of r.hazards_on_route) if (h.point)
-      L.circleMarker([h.point.coordinates[1], h.point.coordinates[0]], { radius: 6, color: "#FF5A5F", fillOpacity: 0.8 })
-        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer);
+      journeyMarks.push(L.circleMarker([h.point.coordinates[1], h.point.coordinates[0]], { radius: 6, color: "#FF5A5F", fillOpacity: 0.8 })
+        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer));
   });
   for (const w of body.walks || []) {
     const pts = w.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
     all.push(...pts);
     L.polyline(pts, routeStyle("walk")).bindTooltip(el("span", null, t.walk)).addTo(journeyLayer);
     for (const h of w.hazards_on_walk) if (h.point)
-      L.circleMarker([h.point.coordinates[1], h.point.coordinates[0]], { radius: 6, color: "#FF5A5F", fillOpacity: 0.8 })
-        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer);
+      journeyMarks.push(L.circleMarker([h.point.coordinates[1], h.point.coordinates[0]], { radius: 6, color: "#FF5A5F", fillOpacity: 0.8 })
+        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer));
   }
   drawEnds();
   if (all.length) map.fitBounds(all, { padding: [28, 28] });

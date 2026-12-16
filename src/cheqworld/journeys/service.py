@@ -12,6 +12,7 @@ Nothing is treated as true: an avoided UNVERIFIED report is only a suggestion. V
 avoiding; without it car and bike fall back to OSRM (hazards only listed). Trips are not stored.
 """
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,12 +31,13 @@ from cheqworld.geo.routing import (
 )
 from cheqworld.journeys.hazards import (
     REPORT_KINDS,
+    SIDES,
     Exclusions,
     Hazard,
     exclusion_set,
     known_hazards,
 )
-from cheqworld.journeys.valhalla import valhalla_routes, valhalla_walk
+from cheqworld.journeys.valhalla import TripTooLong, valhalla_routes, valhalla_walk
 
 Point = tuple[float, float]   # (lat, lon)
 SAME_ROAD_M = 150.0           # two routes this close everywhere are the same road
@@ -163,11 +165,16 @@ def _on_route(h: Hazard, coords: list[list[float]], settings: Settings,
     return d if d <= max(settings.route_hazard_buffer_m, h.radius_m) else None
 
 
+# The avoid polygon's corners lie on the circle, its edges at r x cos(pi/12): a road Valhalla
+# was allowed to use just outside the polygon must not count as entering it (review #8).
+APOTHEM = math.cos(math.pi / SIDES)
+
+
 def _counts(h: Hazard, distance: float, settings: Settings) -> bool:
     """Does a hazard listed along a route count for its score? An avoid area counts only when
     the route enters it (a route that skirts it has avoided it); anything else within the
     listing distance."""
-    return distance <= (h.radius_m if h.avoid else settings.route_hazard_buffer_m)
+    return distance <= (h.radius_m * APOTHEM if h.avoid else settings.route_hazard_buffer_m)
 
 
 def _weight(h: Hazard, fewer: FewerHazardsRules) -> float:
@@ -190,8 +197,15 @@ class _Scored:
     route: dict
     near: list[tuple[float, Hazard]]      # listed along the route (distance, hazard)
     counted: list[Hazard]                 # count for the score
-    blocking: list[Hazard]                # road-blocking reports on the road itself
+    blocking: list[Hazard]                # road-blocking reports on the road (not at the ends)
     score: float
+    in_district: list[Hazard]             # official warnings for districts it enters (unlisted)
+    entered: set[str]                     # districts it enters
+
+    @property
+    def rank(self) -> tuple[bool, float]:
+        """Lower is better: passing a CONFIRMED road block first (review #1), then the score."""
+        return (any(h.confirmed for h in self.blocking), round(self.score, 6))
 
 
 def _same_road(a: list[list[float]], b: list[list[float]]) -> bool:
@@ -352,6 +366,8 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
     try:
         direct = await engine_routes()
         engine = "valhalla"
+    except TripTooLong:
+        raise NoRouteFound(routing.text("too_long", lang)) from None
     except RoutingUnavailable:
         if on_foot:                         # OSRM here is car-only: no walking fallback
             raise RoutingUnavailable(routing.text("walk_needs_engine", lang)) from None
@@ -362,6 +378,36 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
         engine = "osrm"
     if not direct:
         raise NoRouteFound("No road route found.")
+    districts_of: dict[int, list[tuple[str, float]]] = {}
+    scored_of: dict[int, _Scored] = {}
+
+    async def districts_for(route: dict) -> list[tuple[str, float]]:
+        if id(route) not in districts_of:
+            districts_of[id(route)] = await route_districts(conn, route["coords"])
+        return districts_of[id(route)]
+
+    def at_an_end(h: Hazard) -> bool:   # the trip cannot avoid it (review #2): warned instead
+        return any(haversine_m(h.lat, h.lon, *p) <= h.radius_m for p in (origin, dest))
+
+    async def scored(r: dict) -> _Scored:
+        if id(r) in scored_of:
+            return scored_of[id(r)]
+        box = _box(r["coords"], max(BOX_MARGIN_M, settings.route_hazard_buffer_m))
+        near = [(d, h) for h in hazards
+                if (d := _on_route(h, r["coords"], settings, box)) is not None]
+        counted = [h for d, h in near if _counts(h, d, settings)]
+        blocking = [h for h in counted if h.route_around and not at_an_end(h)]
+        # Official district warnings cover the whole district: once for a route that enters
+        # it, however long it stays (live check 16 Dec 2026: by share, a 125 km detour won).
+        entered = {name for name, _ in await districts_for(r)}
+        listed = {h.id for _, h in near}
+        in_district = [h for h in hazards
+                       if h.official and h.id not in listed and _district_of(h, entered)]
+        score = (sum(_weight(h, fewer) for h in counted + in_district)
+                 + fewer.blocking_extra * len(blocking))
+        scored_of[id(r)] = _Scored(r, near, counted, blocking, score, in_district, entered)
+        return scored_of[id(r)]
+
     snap = _snap_check(direct, origin, dest)
     fastest = direct[0]
     candidates = list(direct)
@@ -371,7 +417,8 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
         warnings.append(routing.text("fallback", lang))
     else:
         fbox = _box(fastest["coords"], max(BOX_MARGIN_M, settings.route_hazard_buffer_m))
-        pool = [h for h in hazards if h.avoid and _in_box(h, _box(fastest["coords"], 200_000))]
+        big = _box(fastest["coords"], 200_000)
+        pool = [h for h in hazards if h.avoid and _in_box(h, big)]
         on_fastest = [h for h in pool
                       if (d := _on_route(h, fastest["coords"], settings, fbox)) is not None
                       and _counts(h, d, settings)]
@@ -389,9 +436,10 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
                         if group:
                             warnings.append(routing.text(key, lang,
                                                          hazards=_names(group, routing, lang)))
-                    if ex.dropped:
+                    on_road = [h for h in ex.dropped if h in on_fastest]   # review #7
+                    if on_road:
                         warnings.append(routing.text("too_many_areas", lang,
-                                                     hazards=_names(ex.dropped, routing, lang)))
+                                                     hazards=_names(on_road, routing, lang)))
                 ids = [h.id for h in ex.used]
                 if not ex.rings or ids in asked:
                     continue
@@ -404,40 +452,21 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
                     break
                 if got is not None:
                     candidates.append(got)
-                    break
-
-    districts_of: dict[int, list[tuple[str, float]]] = {}
-
-    async def districts_for(route: dict) -> list[tuple[str, float]]:
-        if id(route) not in districts_of:
-            districts_of[id(route)] = await route_districts(conn, route["coords"])
-        return districts_of[id(route)]
-
-    async def scored(r: dict) -> _Scored:
-        box = _box(r["coords"], max(BOX_MARGIN_M, settings.route_hazard_buffer_m))
-        near = [(d, h) for h in hazards
-                if (d := _on_route(h, r["coords"], settings, box)) is not None]
-        counted = [h for d, h in near if _counts(h, d, settings)]
-        blocking = [h for h in counted if h.route_around]
-        score = sum(_weight(h, fewer) for h in counted) + fewer.blocking_extra * len(blocking)
-        # Official district warnings cover the whole district: once for a route that enters
-        # it, however long it stays (live check 16 Dec 2026: by share, a 125 km detour won).
-        entered = {name for name, _ in await districts_for(r)}
-        listed = {h.id for _, h in near}
-        score += sum(_weight(h, fewer) for h in hazards
-                     if h.official and h.id not in listed and _district_of(h, entered))
-        return _Scored(r, near, counted, blocking, score)
+                    if not (await scored(got)).rank[0]:   # still a confirmed block: step down
+                        break
 
     scores = [await scored(r) for r in candidates]
     fast = scores[0]
     limit = None if fast.blocking else fewer.max_extra_time * fastest["duration_s"]
-    choice = [x for x in scores if x is fast or (
-        (limit is None or x.route["duration_s"] <= limit)
-        and x.score < fast.score - 1e-9
-        and not _same_road(x.route["coords"], fastest["coords"]))]
-    best = min(choice, key=lambda x: (x.score, x.route["duration_s"]))
+    better = [x for x in scores if x is not fast and x.rank < fast.rank]
+    usable = [x for x in better if (limit is None or x.route["duration_s"] <= limit)
+              and not _same_road(x.route["coords"], fastest["coords"])]
+    best = min([fast, *usable], key=lambda x: (*x.rank, x.route["duration_s"]))
     two = best is not fast
     shown = best if two else fast
+    # "Fastest and fewest" only after a real comparison (review #4): not with the OSRM
+    # fallback, nor when Valhalla failed later, nor when a quieter route was set aside.
+    compared = engine == "valhalla" and not valhalla_down and len(usable) == len(better)
 
     if engine == "valhalla" and not valhalla_down and shown.blocking:
         if any(h.confirmed for h in shown.blocking):
@@ -449,7 +478,7 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
                                          hazards=_names(shown.blocking, routing, lang)))
 
     picked = ([("fastest", fast, False), ("fewer_hazards", best, True)] if two
-              else [("fastest", fast, True)])
+              else [("fastest", fast, compared)])
     out_routes = []
     route_districts_seen: set[str] = set()
     fastest_time = _time(fastest, await districts_for(fastest), routing, mode)
@@ -459,7 +488,9 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
         route_districts_seen |= {name for name, _ in districts}
         t = _time(r, districts, routing, mode)
         mine = {h.id for h in x.counted}
-        avoided = ([h for h in fast.counted if h.id not in mine]
+        # never "avoids" an official warning for a district it still enters (review #3)
+        avoided = ([h for h in fast.counted if h.id not in mine
+                    and not (h.official and _district_of(h, x.entered))]
                    if kind == "fewer_hazards" else [])
         gone = {h.id for h in avoided}
         on = sorted(((d, h) for d, h in x.near if h.id not in gone),
@@ -484,7 +515,7 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
                            "duration_engine_s": round(r["duration_s"]),
                            "time_estimate": t,
                            "geometry": {"type": "LineString", "coordinates": r["coords"]},
-                           "hazards_count": len(on_out),
+                           "hazards_count": len(on_out) + len(x.in_district),
                            "hazards_avoided": [_hazard_out(h, r["coords"], None)
                                                for h in avoided],
                            "hazards_on_route": on_out, "why": why})

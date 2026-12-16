@@ -597,3 +597,99 @@ def test_the_same_road_is_offered_once(s, monkeypatch):
     Fake(monkeypatch, [news], direct_extra=[route(almost, 40.1, 61)])
     body = plan(s).json()
     assert kinds(body) == ["fastest"] and body["routes"][0]["hazards_count"] == 1
+
+
+# ------------------------------------------------------------- review fixes (16 Dec 2026)
+
+def test_a_way_around_a_confirmed_block_wins_over_district_warnings(s, monkeypatch):
+    """Review #1: a detour around a CONFIRMED landslide that enters districts under official
+    warnings scored higher than the blocked road; the answer said "No known way around"."""
+    warnings = [dict(RAIN_WARNING, id=f"w{k}", district=d, title=f"Red alert: rain in {d}",
+                     severity={"level": "critical"})
+                for k, d in enumerate(("Chamoli", "Rudraprayag", "Pauri Garhwal", "Almora"))]
+
+    def districts(coords):
+        return [("Tehri Garhwal", 1.0)] if coords == DIRECT else [
+            ("Chamoli", 0.25), ("Rudraprayag", 0.25), ("Pauri Garhwal", 0.25), ("Almora", 0.25)]
+    Fake(monkeypatch, [CONFIRMED_SLIDE, *warnings], districts=districts)
+    body = plan(s).json()
+    assert body["status"] == "ok" and kinds(body) == ["fastest", "fewer_hazards"]
+    assert body["routes"][1]["geometry"]["coordinates"] == DETOUR
+
+
+def test_the_step_down_goes_on_while_a_confirmed_block_is_still_passed(s, monkeypatch):
+    def answer(n_rings):        # all areas: a route that still crosses the slide
+        return [route(DIRECT, 41, 61)] if n_rings == 2 else [route(DETOUR, 52, 80)]
+    fire = item("api_suggestion", ["fire"], 30.25, 78.10, source_kind="satellite_fire")
+    fake = Fake(monkeypatch, [CONFIRMED_SLIDE, fire], with_exclusions=answer)
+    body = plan(s).json()
+    assert [len(c) for c in fake.calls] == [0, 2, 1]
+    assert body["status"] == "ok" and body["routes"][-1]["geometry"]["coordinates"] == DETOUR
+
+
+def test_a_block_around_the_start_is_a_warning_not_no_way_around(s, monkeypatch):
+    """Review #2: the trip cannot avoid an area it starts in."""
+    at_start = item("moderated_incident", ["landslide"], 30.322, 78.031)
+    Fake(monkeypatch, [at_start])
+    body = plan(s).json()
+    assert body["status"] == "ok" and "message" not in body
+    assert body["warnings"] == [ROUTING.text("start_inside", "en",
+                                             hazards="Landslide near Tapovan (CONFIRMED)")]
+
+
+def test_a_district_warning_is_never_avoided_inside_its_district(s, monkeypatch):
+    """Review #3: 'Avoids IMD Orange warning: Fog - Tehri Garhwal' on a route that is all in
+    Tehri Garhwal (the warning's map pin is near the fastest road only)."""
+    imd = item("api_suggestion", ["fog"], 30.21, 78.14, source_kind="official_warning",
+               title="IMD Orange warning: Fog - Tehri Garhwal")
+    Fake(monkeypatch, [CONFIRMED_SLIDE, imd])
+    fewer = plan(s).json()["routes"][1]
+    assert titles(fewer["hazards_avoided"]) == ["Landslide near Tapovan"]
+    assert "Fog" not in fewer["why"]
+
+
+def test_fewest_is_only_claimed_after_a_real_comparison(s, monkeypatch, settings):
+    """Review #4: with the OSRM fallback, Valhalla failing later or a quieter route rejected as
+    too slow, the single route is just "Fastest"."""
+    osrm = settings.model_copy(update={"valhalla_url": "", "osrm_url": "http://osrm.test"})
+    Fake(monkeypatch, [CONFIRMED_SLIDE])
+    r = plan(osrm).json()["routes"][0]
+    assert r["fewest_hazards"] is False and r["name"] == ROUTING.text("fastest", "en")
+    Fake(monkeypatch, [CONFIRMED_SLIDE], with_exclusions=lambda n: "down")
+    assert plan(s).json()["routes"][0]["fewest_hazards"] is False
+    news = item("api_suggestion", ["landslide"], 30.2, 78.15, source_kind="news")
+    slow = 60 * ROUTING.fewer_hazards.max_extra_time + 1
+    Fake(monkeypatch, [news], direct_extra=[route(OTHER, 45, slow)])
+    assert plan(s).json()["routes"][0]["fewest_hazards"] is False
+    Fake(monkeypatch)
+    assert plan(s).json()["routes"][0]["fewest_hazards"] is True
+
+
+def test_the_hazard_count_includes_district_warnings(s, monkeypatch):
+    """Review #5: a route in a district under an official warning never shows 'No known
+    hazards'."""
+    Fake(monkeypatch, [RAIN_WARNING])
+    r = plan(s).json()["routes"][0]
+    assert r["hazards_on_route"] == [] and r["hazards_count"] == 1
+
+
+def test_far_away_areas_do_not_make_a_too_many_areas_warning(s, monkeypatch):
+    """Review #7: in fire season the pool holds many fires; only areas on the route are named."""
+    far = [item("api_suggestion", ["fire"], 30.9 + k * 0.01, 79.5, source_kind="satellite_fire",
+                title=f"Far fire {k}") for k in range(12)]
+    Fake(monkeypatch, [CONFIRMED_SLIDE, *far])
+    assert not any("Far fire" in w for w in plan(s).json()["warnings"])
+
+
+def test_too_long_for_the_engine_is_said_in_the_page_language(s, monkeypatch):
+    """Review #9: Valhalla's distance limit (error 154) came back in English only."""
+    from cheqworld.journeys.valhalla import TripTooLong
+
+    Fake(monkeypatch)
+
+    async def too_long(*a, **k):
+        raise TripTooLong("too long")
+    monkeypatch.setattr(service, "valhalla_routes", too_long)
+    res = plan(s, lang="hi", mode="walk")
+    assert res.status_code == 422
+    assert res.json()["detail"] == ROUTING.text("too_long", "hi")
