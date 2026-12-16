@@ -226,6 +226,7 @@ class FewerHazardsRules:
     avoid_source_kinds: dict[str, int] = field(default_factory=dict)
     max_extra_time: float = 2.0
     blocking_extra: float = 10.0
+    verified_factor: float = 1.0
     weights: dict[str, float] = field(default_factory=dict)
     severity: dict[str, float] = field(default_factory=dict)
 
@@ -284,6 +285,7 @@ def load_routing_rules(config_dir: Path) -> RoutingRules:
                                 (fewer.get("avoid_source_kinds") or {}).items()},
             max_extra_time=float(fewer.get("max_extra_time", 2.0)),
             blocking_extra=float(fewer.get("blocking_extra", 10)),
+            verified_factor=float(fewer.get("verified_factor", 1.0)),
             weights={str(k): float(v) for k, v in (fewer.get("weights") or {}).items()},
             severity={str(k): float(v) for k, v in (fewer.get("severity") or {}).items()}),
         walk_min_gap_m=int(walk.get("min_gap_m", 1000)),

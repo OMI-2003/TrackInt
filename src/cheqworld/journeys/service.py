@@ -180,6 +180,8 @@ def _counts(h: Hazard, distance: float, settings: Settings) -> bool:
 def _weight(h: Hazard, fewer: FewerHazardsRules) -> float:
     key = h.kind if h.kind in REPORT_KINDS else (h.source_kind or "other")
     base = fewer.weights.get(key, fewer.weights.get("other", 1.0))
+    if h.verified and h.kind not in REPORT_KINDS:   # verified feed item (16 Dec 2026)
+        base *= fewer.verified_factor
     return base * fewer.severity.get(h.severity or "", 1.0)
 
 

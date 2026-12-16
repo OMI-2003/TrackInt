@@ -15,8 +15,12 @@ roadmap) and [docs/DECISIONS.md](docs/DECISIONS.md) (every approved decision, da
 Setting up a copy: [docs/TEAMMATE_SETUP.md](docs/TEAMMATE_SETUP.md).
 
 ## Hard rules (never break them)
-1. **No automatic verification.** Only a human moderator makes an incident Verified. Matches
-   with official warnings, satellite data, other reports or a reporter's reputation are hints.
+1. **Verified only by an official source, two sources or a moderator** (Omar 16 Dec 2026; was
+   "no automatic verification"). Official warnings (IMD, SACHET) and earthquakes measured by USGS /
+   EMSC are Verified at once (config `verification.verified_sources`); another feed item (fire,
+   news, GDACS) is Verified when a 2nd, different feed source reports a shared hazard within 10 km
+   and 24 h. **Reports from people are verified only by a human moderator**; matches with other
+   reports, feeds or a reporter's reputation are hints for them.
 2. **Only present and future calamities are shown to the public.** Past events (timing POST)
    are never published; they may feed history/prediction later.
 3. **Privacy:** never expose a reporter's exact location (public ≈ 1 km), photos, phone numbers,
@@ -68,12 +72,13 @@ Pages: `/docs` (Swagger), `/moderator`, `/demo`, `/monitor`; health `/health`, `
   walking part of treks (`walks`), `valhalla.py` (costing per mode). Place rows
   with `search_only` (landmarks, towns outside Uttarakhand) are never used for reports or alert titles.
   Road map: `Local-Tools/map-data/north-region.osm.pbf` (Uttarakhand + Delhi / Chandigarh / western UP).
-- `src/cheqworld/alerts/` – public feed, alert page, labels, `areas.py` (affected area of each alert:
+- `src/cheqworld/alerts/` – public feed, alert page, labels, `verification.py` (Verified / UNVERIFIED,
+  2-source check, config `verification`), `areas.py` (affected area of each alert:
   district or circle, config `affected_area`); `risk/` – severity, risk, districts. Severity colours: only Red
   (critical, high), Orange (moderate), Green (low).
 - `src/cheqworld/screening/` – report filter (hold / flag); `fast_alerts/` – UNVERIFIED groups.
 - `src/cheqworld/web/` – the built-in moderator and demo pages (plain JS, no HTML from data). Moderator page:
-  3 tabs (To check | On the map | Closed), Topic menu, Search box. JS tests: `tests/test_moderator_*_js.py`.
+  4 tabs (Non-verified alerts | Verified alerts | On the map | Closed), Topic menu, Search box. JS tests: `tests/test_moderator_*_js.py`.
 - `config/` – `places.yaml` (place matching words, landmark kinds, search box), `routing.yaml` (route-around,
   `modes`, `fewer_hazards` weights, `walk`), taxonomy, alert rules (EN + HI texts; also `affected_area`, `photo_checks`, review_queue
   `close_waiting_after_hours`), screening words, sources, models, `picture_model.yaml`, `speech_words.yaml`.

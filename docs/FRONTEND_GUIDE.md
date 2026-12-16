@@ -39,7 +39,9 @@ token as an HTTP bearer security scheme (`Login token`); requests are unchanged
 
 These come from the project's approved alert rules. They are not optional.
 
-1. **Show every alert's `label` exactly as sent**, next to its title. It says what the item is:
+1. **Show every alert's `label` exactly as sent**, next to its title (since 16 Dec 2026 feed
+   labels start "VERIFIED - ..." or "UNVERIFIED - ..."; show `verification` as a badge too). It
+   says what the item is:
    *"Preliminary - reported and under moderator review. Not yet verified."*, *"Verified by
    CheqWorld moderators."*, *"Official warning issued by … This is a warning, not confirmation of
    on-ground damage."*, *"Satellite detection by … - not ground-confirmed."*
@@ -188,6 +190,13 @@ see section 7).
   expiry), `summary` (a moderator's own words, or null), `updated_by_moderator`. Draw it
   differently from reports (the demo uses a hollow square) and always show its `label`. When a
   moderator confirms one, a `moderated_incident` replaces it; a take-down removes it.
+- **`verification`** (16 Dec 2026, every item): `verified` or `unverified`, with `verified_by`
+  `official_source` (IMD / SACHET warnings, USGS / EMSC earthquakes), `two_sources` (a fire, news
+  or GDACS item that a 2nd, different source also reports within 10 km and 24 h; names in
+  `corroborated_by`), `moderator` (every `moderated_incident`) or `null`. Reports from people
+  (`unverified_report`) are always `unverified` until a moderator confirms them. Show it as a
+  badge (e.g. green VERIFIED / amber UNVERIFIED). An `api_suggestion` has `state` `verified` when
+  it is verified, else `not_verified`.
 - `state` (incidents): `preliminary`, `verified`, `updated`, `corrected`. Resolved, expired and
   retracted incidents leave the feed. Since 1 Dec 2026 a confirmed alert also leaves by itself
   after **24 hours without activity** (no change, no public update, no new report; the backend
@@ -652,7 +661,8 @@ needs confirming or cancelling), then `high`, `normal`, `low`; then oldest.
   puts one back in the queue. `order=newest_decided` (15 Dec 2026, with `status=done`) lists the
   latest decisions first (the moderator page's "Closed" tab, with `background=exclude`); the
   default `order=queue` is the usual queue order. `GET /v1/review/now?limit=` (1-500; default
-  `needs_me_now.max_items`, 50): the page's "To check" tab asks for 200.
+  `needs_me_now.max_items`, 50): the page's "Non-verified alerts" tab asks for 200 (16 Dec 2026: old tasks of verified sources -
+IMD, SACHET, USGS, EMSC - are left out; those items need no check).
 - `mock=only` / `mock=exclude` (default `include`) on the queue and on `GET /v1/events`: show only
   demo (MOCK) items or only real ones. MOCK items never appear when the backend's MOCK_MODE is off.
 ```json
@@ -793,7 +803,8 @@ happening now or over, and send `timing_override`.
 force) inside Uttarakhand that no moderator decided yet: `event_id`, `task_id`, `source_kind`,
 `source`, `title`, `summary`, `place_name`, `categories`, `model_pick`, `severity`, `timing`,
 `received_at`, `ends_at`, `updated_by_moderator`, `shown` and `why_not` (when not on the map),
-shown ones first. `POST /v1/review/suggestions/{event_id}/confirm` (same body as a task
+`verified`, `verified_by`, `corroborated_by` (16 Dec 2026: the page puts `verified` ones in
+"Verified alerts", the others in "Non-verified alerts"), shown ones first. `POST /v1/review/suggestions/{event_id}/confirm` (same body as a task
 confirm; `timing` needed when UNCLEAR) → a Verified incident replaces the pin;
 `.../take-down` `{"reason"}` (at least 3 characters) → off the map at once;
 `.../update` `{"title"?, "summary"?, "severity"?, "categories"?}` → the pin changes, stays a

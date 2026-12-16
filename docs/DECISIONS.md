@@ -770,6 +770,32 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
 - Not changed: nothing is verified automatically (an avoided UNVERIFIED report is a hint);
   every answer keeps the "no alert does not mean safe" notice.
 
+## Verified and Non-verified alerts (Omar 16 Dec 2026)
+- **Ask** (Omar, after ~20 IMD items sat in "To check"): "all the alerts from API are already
+  verified, move them directly to the map making the moderator's work easy; if 2 or more APIs give
+  the same report make it confirmed; the moderator only needs to check the reports people post";
+  then "name the two sections Verified alerts and Non-verified alerts; official ones go into
+  Verified, people and the dicey APIs into Non-verified; once a moderator confirms something it
+  moves to Verified". Approved: "yes go ahead".
+- **Decision (changes hard rule 1 "no automatic verification"):**
+  - Verified at once (on the map, no moderator task; Update / Take down still possible): IMD
+    district warnings, SACHET (NDMA), earthquakes from USGS / EMSC (config
+    `verification.verified_sources`), alerts a moderator confirmed, and a Non-verified feed item
+    when a 2nd, different feed source reports a shared hazard within 10 km and 24 h
+    (`verification.two_sources`; never the same source, never a person's report, never a
+    taken-down or past item).
+  - Non-verified (on the map as UNVERIFIED until the moderator confirms or rejects): reports from
+    people, NASA FIRMS satellite fires, GDELT news, GDACS.
+  - Public items carry `verification` (verified / unverified), `verified_by` (official_source /
+    two_sources / moderator / null), `corroborated_by`; labels start VERIFIED / UNVERIFIED (EN + HI).
+    An official warning still says "a warning, not confirmation of damage"; a 2-source fire still
+    "satellite detection, not ground-confirmed". A verified feed item has `state` "verified".
+  - Moderator page: Non-verified alerts | Verified alerts | On the map | Closed. Old pending tasks of
+    verified sources leave the list (hidden, not closed: their pins stay).
+  - Journey planner: verified feed items weigh 1.5x (`fewer_hazards.verified_factor`).
+  - Kept: the risk score's "Confirmed by a moderator" points only for moderator decisions.
+- Spec: `docs/superpowers/specs/2026-12-16-verified-alerts-design.md`.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

@@ -72,3 +72,26 @@ def test_route_names_never_say_safe():
     for key in ("fastest", "fewer_hazards", "fastest_fewest", "why_fewer", "why_avoids"):
         assert "safe" not in rules().texts[key]["en"].lower()
         assert "सुरक्षित" not in rules().texts[key]["hi"]
+
+
+def test_verified_feed_item_weighs_more():
+    """Omar 16 Dec 2026: Verified alerts (official, measured, 2 sources) weigh more on the
+    fewest-known-hazards route than UNVERIFIED feed items; a moderator's alert is unchanged."""
+    from cheqworld.journeys.hazards import hazard_from_item
+    from cheqworld.journeys.service import _weight
+
+    r = rules()
+    assert r.fewer_hazards.verified_factor == 1.5
+
+    def item(kind, source_kind, verification):
+        return {"kind": kind, "id": "x", "source_kind": source_kind, "categories": ["fire"],
+                "location": {"type": "Point", "coordinates": [79.5, 30.5]},
+                "severity": {"level": "moderate"}, "verification": verification}
+
+    fire = hazard_from_item(item("api_suggestion", "satellite_fire", "unverified"), r)
+    backed = hazard_from_item(item("api_suggestion", "satellite_fire", "verified"), r)
+    assert (fire.verified, backed.verified) == (False, True)
+    assert _weight(fire, r.fewer_hazards) == 1.0
+    assert _weight(backed, r.fewer_hazards) == 1.5
+    incident = hazard_from_item(item("moderated_incident", None, "verified"), r)
+    assert _weight(incident, r.fewer_hazards) == 3.0
