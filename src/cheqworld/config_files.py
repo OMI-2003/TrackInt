@@ -173,6 +173,10 @@ class AlertRules:
         return self.raw["api_suggestions"]
 
     @property
+    def verification(self) -> dict[str, Any]:
+        return self.raw["verification"]
+
+    @property
     def confirmed_alerts(self) -> dict[str, Any]:
         return self.raw["confirmed_alerts"]
 
