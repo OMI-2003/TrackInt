@@ -1,10 +1,14 @@
-"""Known hazards for the journey planner (2 Dec 2026).
+"""Known hazards for the journey planner (2 Dec 2026; avoid areas 16 Dec 2026).
 
 Built from the public map's own items (`current_alerts`), so a route sees exactly what the
 public sees: report places are already rounded to about 1 km and feed items carry their public
-titles only. A hazard is ROUTED AROUND only when it comes from a report (moderator-confirmed or
-UNVERIFIED) and one of its categories can block a road (config/routing.yaml); everything else -
-and every official warning, satellite fire, earthquake and news item - is only shown."""
+titles only.
+- `route_around`: a report (moderator-confirmed or UNVERIFIED) whose category can BLOCK the road
+  (config/routing.yaml route_around).
+- `avoid`: a spot the fewest-known-hazards route keeps away from - every road-blocking report,
+  any other report and feed spots such as satellite fires (routing.yaml fewer_hazards). Official
+  warnings, earthquakes, news and international alerts are never avoid areas (not a spot on a
+  road); they only count in a route's hazard score."""
 
 import math
 from dataclasses import dataclass, field
@@ -34,9 +38,11 @@ class Hazard:
     lon: float | None
     confirmed: bool
     official: bool
-    route_around: bool
-    radius_m: int = 0
+    route_around: bool          # can block the road (road-blocking report)
+    radius_m: int = 0           # avoid area radius (0 = not an avoid area)
     area: list[list[float]] | None = None
+    avoid: bool = False         # an avoid area for the fewest-known-hazards route
+    severity: str | None = None  # the map item's level: low / moderate / high / critical
 
 
 @dataclass
@@ -77,16 +83,29 @@ def hazard_from_item(item: dict[str, Any], routing: RoutingRules) -> Hazard | No
     radius = max((routing.route_around[c] for c in cats if c in routing.route_around),
                  default=0)
     route_around = from_report and radius > 0 and lat is not None
+    fewer = routing.fewer_hazards
+    source_kind = item.get("source_kind")
+    if lat is None:
+        avoid_m = 0
+    elif route_around:
+        avoid_m = radius + routing.rounding_margin_m
+    elif from_report:
+        avoid_m = fewer.avoid_other_reports_m + routing.rounding_margin_m
+    else:                       # feed spots (satellite fires) are exact: no rounding margin
+        avoid_m = fewer.avoid_source_kinds.get(str(source_kind), 0)
+    severity = item.get("severity")
+    level = severity.get("level") if isinstance(severity, dict) else None
     h = Hazard(id=str(item["id"]), kind=kind, source_kind=item.get("source_kind"),
                categories=cats, label=str(item.get("label") or ""),
                title=str(item.get("title") or ""), district=item.get("district"),
                place_name=item.get("place_name"), lat=lat, lon=lon,
                confirmed=REPORT_KINDS.get(kind, False),
                official=item.get("source_kind") == "official_warning",
-               route_around=route_around)
-    if route_around:
-        h.radius_m = radius + routing.rounding_margin_m
-        h.area = circle_polygon(lat, lon, h.radius_m)
+               route_around=route_around, avoid=avoid_m > 0,
+               severity=str(level) if level else None)
+    if avoid_m > 0:
+        h.radius_m = avoid_m
+        h.area = circle_polygon(lat, lon, avoid_m)
     return h
 
 
@@ -105,16 +124,20 @@ def _covers(h: Hazard, point: tuple[float, float]) -> bool:
 def exclusion_set(hazards: list[Hazard], *, include_unverified: bool,
                   origin: tuple[float, float], dest: tuple[float, float],
                   max_perimeter_m: float, max_vertices: int = 100,
-                  near: list[list[float]] | None = None) -> Exclusions:
-    """The areas a suggested route must avoid. An area holding the start or end is never
-    excluded (the trip cannot avoid it; the caller warns instead). Over Valhalla's limits (total
-    border length, total corner points) the areas farthest from `near` (the direct route; else
-    the straight trip line) are dropped first and only shown."""
+                  near: list[list[float]] | None = None,
+                  only_blocking: bool = False) -> Exclusions:
+    """The areas a route must avoid: every avoid area, or only road-blocking reports
+    (`only_blocking`); UNVERIFIED reports and feed spots only with `include_unverified`. An area
+    holding the start or end is never excluded (the trip cannot avoid it; the caller warns
+    instead). Over Valhalla's limits (total border length, total corner points) road-blocking
+    reports are kept first, then the areas nearest `near` (the fastest route; else the straight
+    trip line); the others are dropped and only shown."""
     out = Exclusions()
     line = near or [[origin[1], origin[0]], [dest[1], dest[0]]]
     chosen = []
     for h in hazards:
-        if not h.route_around or (not h.confirmed and not include_unverified):
+        if not h.avoid or (only_blocking and not h.route_around) \
+                or (not h.confirmed and not include_unverified):
             continue
         at_start, at_end = _covers(h, origin), _covers(h, dest)
         if at_start:
@@ -123,7 +146,7 @@ def exclusion_set(hazards: list[Hazard], *, include_unverified: bool,
             out.inside_end.append(h)
         if not (at_start or at_end):
             chosen.append(h)
-    chosen.sort(key=lambda h: point_to_polyline_m(h.lat, h.lon, line))
+    chosen.sort(key=lambda h: (not h.route_around, point_to_polyline_m(h.lat, h.lon, line)))
     total, corners = 0.0, 0
     for h in chosen:
         size = _perimeter(h.radius_m)

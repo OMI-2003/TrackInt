@@ -14,6 +14,7 @@ from cheqworld.geo.routing import NoRouteFound, RoutingUnavailable
 
 # Valhalla error codes that mean "the request was fine but there is no road route".
 NO_ROUTE_CODES = {170, 171, 442}  # locations not found / no road nearby / no path
+TOO_LONG_CODE = 154               # "Path distance exceeds the max distance limit" (per costing)
 
 
 def decode_polyline6(shape: str) -> list[list[float]]:
@@ -52,16 +53,20 @@ def _route(trip: dict[str, Any]) -> dict[str, Any]:
 async def valhalla_routes(settings: Settings, origin: tuple[float, float],
                           dest: tuple[float, float], *,
                           exclude: list[list[list[float]]] | tuple = (),
-                          alternates: int = 2,
+                          alternates: int = 2, costing: str = "auto",
+                          costing_options: dict[str, Any] | None = None,
                           client: httpx.AsyncClient | None = None) -> list[dict[str, Any]]:
-    """Car routes from `origin` to `dest` ((lat, lon) each) that avoid every `exclude` ring
-    ([[lon, lat], ...]). Returns [{distance_m, duration_s, coords}], main route first."""
+    """Routes from `origin` to `dest` ((lat, lon) each) for one travel mode (`costing`: auto,
+    motorcycle, pedestrian) that avoid every `exclude` ring ([[lon, lat], ...]).
+    Returns [{distance_m, duration_s, coords}], main route first."""
     if not settings.valhalla_url:
         raise RoutingUnavailable("Route-around is not configured (VALHALLA_URL is empty).")
     body: dict[str, Any] = {
         "locations": [{"lat": origin[0], "lon": origin[1]}, {"lat": dest[0], "lon": dest[1]}],
-        "costing": "auto", "alternates": alternates,
+        "costing": costing, "alternates": alternates,
         "directions_options": {"units": "kilometers"}, "directions_type": "none"}
+    if costing_options:
+        body["costing_options"] = costing_options
     if exclude:
         body["exclude_polygons"] = [list(ring) for ring in exclude]
     data = await _post(settings, body, client)
@@ -111,6 +116,8 @@ async def _post(settings: Settings, body: dict[str, Any],
     if data.get("error_code") in NO_ROUTE_CODES:
         raise NoRouteFound("No road route found. Both points must be on or near a road inside "
                            "the Uttarakhand map area.")
+    if data.get("error_code") == TOO_LONG_CODE:
+        raise NoRouteFound("The trip is too long for the route engine in this travel mode.")
     if resp.status_code != 200:
         raise RoutingUnavailable(f"Valhalla returned HTTP {resp.status_code}.")
     return data

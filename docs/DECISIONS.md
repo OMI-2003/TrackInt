@@ -739,6 +739,32 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
     stations and airports there are in place search (search only).
 - Not changed: hazards and route-around rules; report place matching.
 
+## Travel modes and two routes: fastest + fewest known hazards (Omar 16 Dec 2026)
+- **Ask** (Omar, after a /demo screenshot with one thick blue line): "add different means of
+  transport and then 2 route give one a fast route and second the safest route keeping the
+  alerts in the mind / make it thinner with 2 points on the start and end / for now just keep
+  walk, bike or car".
+- **Decision:**
+  - `mode` car / bike / walk (bike = motorbike / scooter; Valhalla costings auto / motorcycle /
+    pedestrian). Car and bike fall back to OSRM; walk needs Valhalla (503 otherwise) and is
+    limited to 100 km in a straight line. Times: car and bike engine time x own hill/plains
+    factors; walk 2-3 km/h hills, 4-5 km/h plains. Treks' walking part only for car and bike.
+  - Two routes: **Fastest** and **Fewest known hazards** (one route "Fastest and fewest known
+    hazards" when no other has fewer). Not "safest": hard rule, a route is never called safe
+    (Omar can rename).
+  - Fewest known hazards = lowest score among the fastest, the engine's alternatives and routes
+    asked with avoid areas (step-down: every avoidable hazard -> road-blocking reports ->
+    confirmed road blocks). Avoid areas now also: any report (300 m + 1 km rounding) and
+    satellite fires (1 km); official warnings, quakes, news and international alerts only count.
+    Weights by kind / source x severity; road-blocking report +10; a district warning once per
+    route that enters the district (live check: by share, a 125 km detour won). At most 2x the
+    fastest time unless the fastest has a road block. All in `config/routing.yaml`.
+  - Route kinds `suggested` / `other` removed (API change; FRONTEND_GUIDE 3.7c).
+  - /demo: Car / Bike / Walk buttons, thin lines on a dark edge (fastest blue, fewest known
+    hazards teal), start "A" / end "B" markers, cards with time, km and a hazards chip.
+- Not changed: nothing is verified automatically (an avoided UNVERIFIED report is a hint);
+  every answer keeps the "no alert does not mean safe" notice.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

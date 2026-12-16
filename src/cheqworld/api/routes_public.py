@@ -213,6 +213,8 @@ class JourneyIn(BaseModel):
     origin: JourneyPoint
     destination: JourneyPoint
     lang: Literal["en", "hi"] = "en"
+    # 16 Dec 2026: bike = motorbike / scooter; walk = on foot (mountain paths, Valhalla only)
+    mode: Literal["car", "bike", "walk"] = "car"
 
 
 async def _journey_point(conn, p: JourneyPoint) -> tuple[float, float]:
@@ -228,11 +230,12 @@ async def _journey_point(conn, p: JourneyPoint) -> tuple[float, float]:
     return (float(row[0]), float(row[1]))
 
 
-@router.post("/journeys", summary="Plan a journey around known hazards (journey planner)")
+@router.post("/journeys", summary="Plan a journey: fastest + fewest known hazards (car/bike/walk)")
 async def journeys(body: JourneyIn, engine: DB, settings: SettingsDep, rules: Rules,
                    registry: Registry):
-    """A SUGGESTED route around road-blocking reports and the FASTEST direct road with every
-    hazard on it: the traveller decides (Omar, 2 Dec 2026). Never says a road is safe."""
+    """The FASTEST route for the travel mode and the route with the FEWEST KNOWN HAZARDS (one
+    route when they are the same): the traveller decides (Omar, 2 + 16 Dec 2026). Never says a
+    road is safe."""
     from cheqworld.config_files import load_routing_rules
     from cheqworld.journeys.service import plan_journey
 
@@ -242,7 +245,7 @@ async def journeys(body: JourneyIn, engine: DB, settings: SettingsDep, rules: Ru
         dest = await _journey_point(conn, body.destination)
         try:
             result = await plan_journey(conn, settings, rules, registry, routing, origin, dest,
-                                        body.lang)
+                                        body.lang, body.mode)
         except NoRouteFound as exc:
             raise HTTPException(422, str(exc)) from exc
         except RoutingUnavailable as exc:

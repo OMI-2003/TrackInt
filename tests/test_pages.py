@@ -589,3 +589,18 @@ def test_demo_shows_the_walking_part_of_a_trek(settings):
     assert "for (const w of body.walks || [])" in plan and "w.hazards_on_walk" in plan
     assert 'class: "walkcard"' in plan and 'routeStyle("walk")' in plan
     assert 'walkEnd: "सड़क से आगे पैदल"' in text
+
+
+def test_demo_journey_has_travel_modes_markers_and_thin_lines(settings):
+    """Omar 16 Dec 2026: car / bike / walk, a fast route and one keeping the alerts in mind,
+    thinner lines with a point at the start and the end."""
+    text = page(settings, "/demo").text
+    for mode, en, hi in (("car", "Car", "कार"), ("bike", "Bike", "बाइक"), ("walk", "Walk", "पैदल")):
+        assert f'data-mode="{mode}"' in text
+        assert f'"t-mode-{mode}": "' in text and en in text and hi in text
+    plan = text.split("async function planJourney() {", 1)[1].split("\n}\n", 1)[0]
+    assert "mode: journeyMode" in plan                       # sent to /v1/journeys
+    assert "drawEnds()" in plan and "casing" in plan         # A / B points, dark edge
+    assert ".pin-a" in text and ".pin-b" in text
+    assert "hazardChip(r.hazards_count, lang)" in plan
+    assert "Suggests a way around" not in text               # old help text gone
