@@ -710,6 +710,14 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
   the card's place, district, title, words (a report's own text too, loaded once), category
   names, source, reasons or id; any case, Hindi as typed. Page only, no API change.
 
+## Demo page redesign (Omar 16 Dec 2026)
+- The map spans the whole page and is taller (`min(72vh, 760px)`); Send a report and Alerts sit
+  below it. Dark page and a dark map: the same free OpenStreetMap tiles darkened in the browser
+  (CSS filter; no new map service), alert areas / pins / lines keep their true colours. A summary
+  strip over the map: alerts by colour (red / orange / green) and the update time, "Live" dot.
+- The "Colour districts by risk" switch (15 Dec) is **removed** (Omar: it felt like a glitch);
+  District risk stays as the list. Page only, no API change.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

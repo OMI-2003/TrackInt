@@ -339,11 +339,12 @@ def test_demo_send_a_report_sits_right_under_the_map(settings):
     right."""
     text = page(settings, "/demo").text
     sections = re.findall(r'<section class="card"(?: id="(\w+)")?', text)
-    assert sections[:3] == ["", "sendCard", "alertsCard"], sections
+    # 16 Dec 2026: the map card spans the page; Send a report and Alerts sit below it
+    assert sections[:3] == ["mapCard", "sendCard", "alertsCard"], sections
     after_map = text.split('<div id="map"', 1)[1]
     assert after_map.index('id="sendCard"') < after_map.index('id="t-alerts"')
-    assert "#sendCard { grid-column: 1; }" in text
-    assert "#alertsCard { grid-column: 2; grid-row: 1 / span 2;" in text
+    assert "#sendCard { grid-column: 1; grid-row: 2; }" in text
+    assert "#alertsCard { grid-column: 2; grid-row: 2;" in text
 
 
 def test_demo_map_tap_brings_the_report_form_into_view(settings):
@@ -384,7 +385,7 @@ def test_demo_alert_list_fills_the_tall_alerts_card(settings):
     the card (scrolls inside it) without making the card taller ('contain: size')."""
     text = page(settings, "/demo").text
     wide = text.split("@media (min-width: 900px) {", 1)[1].split("\n}", 1)[0]
-    assert "#alertsCard { grid-column: 2; grid-row: 1 / span 2; display: flex; " \
+    assert "#alertsCard { grid-column: 2; grid-row: 2; display: flex; " \
            "flex-direction: column; }" in wide
     assert "#alertsCard #list { flex: 1 1 0; max-height: none; min-height: 320px; " \
            "contain: size; }" in wide
@@ -424,7 +425,7 @@ def test_demo_alert_details_open_where_the_list_is(settings):
     sections = re.findall(r'<section class="card"(?: id="(\w+)")?', text)
     assert sections.index("alertPage") == sections.index("alertsCard") + 1
     wide = text.split("@media (min-width: 900px) {", 1)[1].split("\n}", 1)[0]
-    assert "#alertPage { grid-column: 2; grid-row: 1 / span 2; overflow-y: auto; " \
+    assert "#alertPage { grid-column: 2; grid-row: 2; overflow-y: auto; " \
            "contain: size; }" in wide
     open_fn = text.split("async function openAlert(id) {", 1)[1].split("\n}\n", 1)[0]
     assert '$("alertsCard").hidden = true;' in open_fn
@@ -546,11 +547,22 @@ def test_demo_map_draws_affected_areas_and_district_risk(settings):
     demo = page(settings, "/demo").text
     assert "a.affected_area" in demo and 'area.type === "districts"' in demo
     assert 'area.type === "circle"' in demo
-    assert 'id="riskFill"' in demo and "function drawRiskFill(" in demo
-    assert "riskFill" in demo and 'type="checkbox"' in demo
+    # Omar 16 Dec 2026: the "Colour districts by risk" switch looked like a glitch: removed
+    assert "riskFill" not in demo and "drawRiskFill" not in demo
 
 
 def test_moderator_page_has_a_search_box(settings):
     """Omar 15 Dec 2026: cards were hard to find; one search box filters the open tab."""
     text = page(settings, "/moderator").text
     assert '<input id="search" type="search"' in text and "matchesSearch(it, searchText)" in text
+
+
+def test_demo_map_is_full_width_dark_with_a_summary(settings):
+    """Omar 16 Dec 2026: the map across the whole page (taller), a dark map and page, and a
+    summary strip of the alerts by colour."""
+    demo = page(settings, "/demo").text
+    assert 'id="mapCard"' in demo and "#mapCard { grid-column: 1 / -1; }" in demo
+    assert "height: min(72vh, 760px)" in demo
+    assert ".leaflet-tile-pane { filter: invert(1) hue-rotate(180deg)" in demo
+    assert 'id="stats"' in demo and "function drawStats(" in demo
+    assert "--bg: #0B0F14" in demo                       # dark page by default

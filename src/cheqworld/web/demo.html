@@ -13,27 +13,37 @@
    frontend team builds that). Map + list, report form, alert page, Hindi / English, and a
    "Behind the scenes" panel for a logged-in moderator. Phone-first. Product name: TraQint. */
 :root {
-  --bg: #E8ECF1; --card: rgba(255,255,255,.74); --card2: rgba(11,14,19,.04);
-  --fg: #0E1116; --muted: #5B6573; --line: rgba(11,14,19,.10); --field: rgba(255,255,255,.85);
-  --accent: #1D5FD1; --on-accent: #FFFFFF; --crit: #C8262D; --high: #E07A10; --mod: #E07A10;
-  --low: #5B6573; --ok: #0C7A4F; --unv: #7A4FD1;
-  --sev-red: #C8262D; --sev-orange: #E07A10; --sev-green: #0C7A4F;   /* 3 colours, 15 Dec 2026 */
+  /* Dark dashboard (Omar 16 Dec 2026: "make the map in black or some dark theme"). */
+  --bg: #0B0F14; --card: rgba(22,27,34,.86); --card2: rgba(255,255,255,.06); --fg: #E9EDF2;
+  --muted: #9AA4B2; --line: rgba(255,255,255,.10); --field: rgba(0,0,0,.30); --accent: #6EA8FF;
+  --on-accent: #0A0C10; --crit: #FF6B70; --high: #F29A4A; --mod: #F29A4A; --low: #9AA4B2;
+  --ok: #46D392; --unv: #B79BFF; --sev-red: #FF5A5F; --sev-orange: #F29A4A; --sev-green: #46D392;
+  --glow: rgba(110,168,255,.18);
   --f-body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --f-head: "Inter Tight", Inter, system-ui, sans-serif; color-scheme: light;
+  --f-head: "Inter Tight", Inter, system-ui, sans-serif; color-scheme: dark;
 }
-@media (prefers-color-scheme: dark) { :root {
-  --bg: #0A0C10; --card: rgba(24,28,34,.74); --card2: rgba(255,255,255,.06); --fg: #E9EDF2;
-  --muted: #9AA4B2; --line: rgba(255,255,255,.11); --field: rgba(0,0,0,.28); --accent: #6EA8FF;
-  --on-accent: #0A0C10; --crit: #FF6B70; --high: #F29A4A; --mod: #E6C14A; --low: #9AA4B2;
-  --ok: #46D392; --unv: #B79BFF; --sev-red: #FF6B70; --sev-orange: #F29A4A; --sev-green: #46D392;
-  color-scheme: dark; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--f-body); }
-.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 12px;
+body { margin: 0; color: var(--fg); font: 15px/1.5 var(--f-body);
+       background: radial-gradient(1200px 600px at 15% -10%, rgba(110,168,255,.10), transparent 60%),
+                   radial-gradient(900px 500px at 100% 0%, rgba(70,211,146,.06), transparent 60%), var(--bg); }
+.wrap { max-width: 1320px; margin: 0 auto; display: grid; gap: 12px;
         padding: 12px max(14px, env(safe-area-inset-right)) 48px max(14px, env(safe-area-inset-left)); }
 header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
-h1 { font: 600 20px/1.2 var(--f-head); margin: 0; }
+h1 { font: 700 24px/1.2 var(--f-head); margin: 0; letter-spacing: -.01em;
+     background: linear-gradient(90deg, #E9EDF2, #9CC3FF 60%, #46D392); -webkit-background-clip: text;
+     background-clip: text; color: transparent; }
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ok); font-weight: 600; }
+.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok);
+  box-shadow: 0 0 0 0 rgba(70,211,146,.6); animation: pulse 2s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(70,211,146,.55); } 70% { box-shadow: 0 0 0 8px rgba(70,211,146,0); } 100% { box-shadow: 0 0 0 0 rgba(70,211,146,0); } }
+@media (prefers-reduced-motion: reduce) { .live::before { animation: none; } }
+/* Summary strip over the map (Omar 16 Dec 2026): alerts by colour, at a glance */
+.stats { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.stat { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 12px; border-radius: 999px;
+  background: var(--card2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.stat b { font: 700 18px/1 var(--f-head); color: var(--fg); }
+.stat.red b { color: var(--sev-red); } .stat.orange b { color: var(--sev-orange); } .stat.green b { color: var(--sev-green); }
 h2 { font: 600 16px/1.3 var(--f-head); margin: 0 0 6px; }
 .muted { color: var(--muted); font-size: 13px; }
 .grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
@@ -44,20 +54,22 @@ h2 { font: 600 16px/1.3 var(--f-head); margin: 0 0 6px; }
 #behindCard { order: 3; }
 #riskCard { order: 4; }
 #forecast { order: 5; }
+/* Omar 16 Dec 2026: the map across the whole page, taller; Send a report and Alerts below it */
+#mapCard { grid-column: 1 / -1; }
 @media (min-width: 900px) {
   .grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
-  /* Omar 14 Dec 2026: Send a report right under the map, Alerts beside both */
-  #sendCard { grid-column: 1; }
-  #alertsCard { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; }
+  #sendCard { grid-column: 1; grid-row: 2; }
+  #alertsCard { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; }
   /* the list fills the tall card and scrolls inside it; 'contain: size' keeps the list from
      making the card (and the map row) taller */
   #alertsCard #list { flex: 1 1 0; max-height: none; min-height: 320px; contain: size; }
   /* an opened alert takes the Alerts card's place (browser check 14 Dec 2026) */
-  #alertPage { grid-column: 2; grid-row: 1 / span 2; overflow-y: auto; contain: size; }
+  #alertPage { grid-column: 2; grid-row: 2; overflow-y: auto; contain: size; }
   .lower { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
   .lower .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px;
+        box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 10px 30px rgba(0,0,0,.25);
         backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); display: grid; gap: 8px; min-width: 0;
         align-content: start; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -71,7 +83,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 input, select, textarea { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; width: 100%; }
 textarea { min-height: 72px; resize: vertical; }
 label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
-#map { height: 440px; border-radius: 14px; border: 1px solid var(--line); }
+#map { height: min(72vh, 760px); min-height: 420px; border-radius: 14px; border: 1px solid var(--line);
+       background: #0D1117; box-shadow: 0 0 0 1px rgba(110,168,255,.08), 0 0 40px var(--glow); }
+/* Dark map (Omar 16 Dec 2026): the same free OpenStreetMap tiles, darkened in the browser (no new
+   map service); only the base tiles - alert areas, pins and lines keep their true colours. */
+.leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.95) contrast(.9) saturate(.55); }
+.leaflet-container { background: #0D1117; }
+.leaflet-control-attribution { background: rgba(13,17,23,.75) !important; color: #9AA4B2; }
+.leaflet-control-attribution a { color: #9CC3FF; }
+.leaflet-bar a { background: #161B22; color: #E9EDF2; border-color: rgba(255,255,255,.12); }
 /* Leaflet draws the dots on an SVG covering the whole map; let the mouse through to the
    district lines underneath (the dots themselves stay clickable). */
 .leaflet-overlay-pane > svg { pointer-events: none; }
@@ -79,7 +99,7 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .leaflet-coverage-pane path:focus { outline: none; }
 /* ...and no shape at all: a clicked route drew a big rectangle (Omar 2 Dec 2026). */
 .leaflet-container path:focus { outline: none; }
-@media (max-width: 600px) { #map { height: 320px; } }
+@media (max-width: 600px) { #map { height: 60vh; min-height: 320px; } }
 .list { display: flex; flex-direction: column; gap: 8px; max-height: 560px; overflow-y: auto; }
 .list > * { flex: none; }
 .item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -164,14 +184,17 @@ details.riskrow > summary { cursor: pointer; list-style-position: outside; }
   </header>
 
   <div class="grid">
-    <section class="card">
+    <section class="card" id="mapCard">
+      <div class="row between">
+        <div class="stats" id="stats" aria-live="polite"></div>
+        <span class="live" id="t-live">Live</span>
+      </div>
       <div id="map" role="application" aria-label="Map of Uttarakhand with alerts"></div>
       <div class="row between">
         <label style="min-width:180px"><span id="t-topic">Topic</span>
           <select id="topic"></select></label>
         <span class="muted" id="count"></span>
       </div>
-      <label class="row" style="gap:6px"><input type="checkbox" id="riskFill" style="width:auto"> <span id="t-riskfill">Colour districts by risk</span></label>
       <div class="muted" id="t-coverage">Green line = Uttarakhand. Reports from inside the line are shown on the map; within about 1 km of the border a moderator decides first; from outside they are not shown.</div>
       <div class="notice" id="notice"></div>
     </section>
@@ -310,7 +333,7 @@ const UI = {
         "t-file": "Photo, voice note or document (optional)", "t-gps": "Use my location", "t-when": "When?", "t-sendbtn": "Send report",
         "t-reporter": "You send as reporter", "t-newrep": "Act as a new reporter", newrep: "New reporter: points start at 0",
         "t-remembered": "remembered in this browser",
-        "t-riskfill": "Colour districts by risk",
+        "t-live": "Live",
         "t-coverage": "Green line = Uttarakhand. Reports from inside the line are shown on the map; within about 1 km of the border a moderator decides first; from outside they are not shown.",
         "t-behind": "Behind the scenes", "t-behind-help": "What the backend did with the report you just sent. Needs a moderator login (it shows internal details).",
         "t-risk": "District risk", all: "All topics", none: "No known alerts. This does NOT mean the area is safe.", items: " alerts",
@@ -338,7 +361,7 @@ const UI = {
         "t-file": "फोटो, वॉयस नोट या दस्तावेज़ (वैकल्पिक)", "t-gps": "मेरी जगह इस्तेमाल करें", "t-when": "कब?", "t-sendbtn": "सूचना भेजें",
         "t-reporter": "आप इस रिपोर्टर के रूप में भेज रहे हैं", "t-newrep": "नए रिपोर्टर के रूप में भेजें", newrep: "नया रिपोर्टर: अंक 0 से शुरू",
         "t-remembered": "इस ब्राउज़र में याद रखा गया",
-        "t-riskfill": "ज़िलों को जोखिम के रंग में दिखाएँ",
+        "t-live": "लाइव",
         "t-coverage": "हरी रेखा = उत्तराखंड। रेखा के अंदर की सूचनाएँ नक्शे पर दिखती हैं; सीमा के लगभग 1 किमी पास पहले मॉडरेटर फ़ैसला करता है; बाहर की सूचनाएँ नहीं दिखतीं।",
         "t-behind": "पर्दे के पीछे", "t-behind-help": "आपकी भेजी सूचना के साथ बैकएंड ने क्या किया। इसके लिए मॉडरेटर लॉगिन चाहिए।",
         "t-risk": "ज़िले का जोखिम", all: "सभी विषय", none: "कोई ज्ञात अलर्ट नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।", items: " अलर्ट",
@@ -455,22 +478,23 @@ function maskRings(geometry) {
   return polys.map((p) => p[0].map(([lon, lat]) => [lat, lon]));
 }
 // Omar 14 Dec 2026: the district under the mouse lights up (solid thicker line, light fill).
-const DISTRICT_STYLE = { color: "#0C7A4F", weight: 1, opacity: .7, dashArray: "3 5", fillColor: "#0C7A4F", fillOpacity: 0 };
-const DISTRICT_HOVER = { color: "#0C7A4F", weight: 3, opacity: 1, dashArray: null, fillColor: "#0C7A4F", fillOpacity: .18 };
+// Brighter lines on the dark map (16 Dec 2026)
+const DISTRICT_STYLE = { color: "#3FBF7F", weight: 1, opacity: .55, dashArray: "3 5", fillColor: "#3FBF7F", fillOpacity: 0 };
+const DISTRICT_HOVER = { color: "#46D392", weight: 3, opacity: 1, dashArray: null, fillColor: "#46D392", fillOpacity: .18 };
 function drawCoverage() {
   if (!map || !coverage || !coverage.state) return;
   if (coverageLayer) coverageLayer.remove();
   coverageLayer = L.layerGroup().addTo(map);
   const world = [[-89, -179.9], [-89, 179.9], [89, 179.9], [89, -179.9]];
   L.polygon([world, ...maskRings(coverage.state.geometry)],
-    { pane: "coverage", stroke: false, fillColor: "#1B2430", fillOpacity: .28, interactive: false }).addTo(coverageLayer);
+    { pane: "coverage", stroke: false, fillColor: "#000000", fillOpacity: .45, interactive: false }).addTo(coverageLayer);
   for (const d of coverage.districts) {
     L.geoJSON(d.geometry, { pane: "coverage", style: DISTRICT_STYLE })
       .on({ mouseover: (e) => e.target.setStyle(DISTRICT_HOVER), mouseout: (e) => e.target.setStyle(DISTRICT_STYLE) })
       .bindTooltip(el("span", null, (lang === "hi" && d.name_hi) || d.name), { sticky: true }).addTo(coverageLayer);
   }
   L.geoJSON(coverage.state.geometry,
-    { pane: "coverage", interactive: false, style: { color: "#0C7A4F", weight: 3, fillColor: "#0C7A4F", fillOpacity: .05 } }).addTo(coverageLayer);
+    { pane: "coverage", interactive: false, style: { color: "#46D392", weight: 2.5, fillColor: "#46D392", fillOpacity: .03 } }).addTo(coverageLayer);
 }
 async function loadCoverage() {
   try { coverage = await getJSON("/v1/map/coverage"); } catch (e) { return; }
@@ -478,7 +502,6 @@ async function loadCoverage() {
   const [w, s, e, n] = coverage.state.bbox;
   map.fitBounds([[s, w], [n, e]], { padding: [8, 8] });
   drawCoverage();
-  drawRiskFill();   // the district colours need the district shapes (review)
 }
 function setPlace(lat, lon, acc, msg, name) {
   pick = { lat, lon, acc, name: name || null };
@@ -490,6 +513,21 @@ function setPlace(lat, lon, acc, msg, name) {
       .bindTooltip(el("span", null, "Your report will be sent from here")).addTo(map);
   }
   if (msg) toast(msg);
+}
+// Summary strip over the map (Omar 16 Dec 2026): how many alerts, by colour, and when updated.
+const STAT_WORDS = { en: { alerts: "alerts", red: "red", orange: "orange", green: "green", at: "updated" },
+                     hi: { alerts: "अलर्ट", red: "लाल", orange: "नारंगी", green: "हरा", at: "अपडेट" } };
+function drawStats(alerts) {
+  const w = STAT_WORDS[lang] || STAT_WORDS.en, n = { red: 0, orange: 0, green: 0 };
+  for (const a of alerts) {
+    const lv = (a.severity && a.severity.level) || "low";
+    n[lv === "critical" || lv === "high" ? "red" : lv === "moderate" ? "orange" : "green"] += 1;
+  }
+  const stat = (cls, num, word) => el("span", { class: "stat " + cls }, el("b", null, String(num)), word);
+  const now = new Date().toLocaleTimeString(lang === "hi" ? "hi-IN" : "en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
+  $("stats").replaceChildren(stat("", alerts.length, w.alerts), stat("red", n.red, w.red),
+    stat("orange", n.orange, w.orange), stat("green", n.green, w.green),
+    el("span", { class: "muted" }, w.at + " " + now + " IST"));
 }
 function labelClass(a) {
   return a.kind === "unverified_report" ? "label unv" : a.kind === "moderated_incident" ? "label ver" : "label off";
@@ -514,6 +552,7 @@ async function loadAlerts() {
   catch (e) { $("count").textContent = "Cannot reach the backend."; return; }
   $("notice").textContent = d.notice;
   $("count").textContent = d.alerts.length + UI[lang].items;
+  drawStats(d.alerts);
   drawFeeds(d.sources, d.alerts);
   const list = d.alerts.map((a) => {
     const sev = (a.severity && a.severity.level) || "low";
@@ -594,26 +633,10 @@ function groupRisk(districts) {
   }
   return [...groups.values()].sort((a, b) => order[a.level] - order[b.level] || b.names.length - a.names.length);
 }
-// Districts coloured by their risk level (Omar 15 Dec 2026), switched on under the map; off by
-// default so it never hides the alerts. Red = high, orange = moderate, green = low.
-let riskData = null, riskLayer = null;
-const RISK_FILL = { high: "#C8262D", medium: "#E07A10", low: "#0C7A4F" };
-function drawRiskFill() {
-  if (!map) return;
-  if (riskLayer) { riskLayer.remove(); riskLayer = null; }
-  if (!$("riskFill").checked || !riskData || !coverage || !coverage.districts) return;
-  riskLayer = L.layerGroup().addTo(map);
-  for (const r of riskData.districts) {
-    const dist = coverage.districts.find((x) => x.name === r.district);
-    if (dist) L.geoJSON(dist.geometry, { interactive: false, style: { color: RISK_FILL[r.level] || RISK_FILL.low, weight: 1, fillColor: RISK_FILL[r.level] || RISK_FILL.low, fillOpacity: .22 } }).addTo(riskLayer);
-  }
-}
-$("riskFill").addEventListener("change", drawRiskFill);
 async function loadRisk() {
   let d;
   try { d = await getJSON("/v1/risk/districts?lang=" + lang); } catch (e) { return; }
-  riskData = d;
-  drawRiskFill();
+
   const t = UI[lang], word = { high: "high", medium: "moderate", low: "low" };
   $("risk").replaceChildren(...groupRisk(d.districts).map((g) => {
     const text = g.level === "low" ? t.riskLow : g.text.replace(/^[^:]+:\s*/, "");
