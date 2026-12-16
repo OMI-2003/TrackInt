@@ -138,3 +138,15 @@ def test_walk_text_in_hindi(trailhead, monkeypatch):
 def test_walk_settings_are_in_the_config():
     assert ROUTING.walk_speed_kmh == (2.0, 3.0)
     assert ROUTING.walk_min_gap_m == 1000 and ROUTING.walk_max_km == 40
+
+
+def test_demo_finds_the_region_road_map(tmp_path):
+    """R4 (16 Dec 2026): OSRM's files are region.osrm* (Uttarakhand + Delhi / Chandigarh)."""
+    from cheqworld.config import Settings
+    from cheqworld.demo import osrm_data_present
+
+    s = Settings(_env_file=None, local_tools_dir=tmp_path)
+    (tmp_path / "osrm").mkdir()
+    assert not osrm_data_present(s)
+    (tmp_path / "osrm" / "region.osrm.mldgr").write_bytes(b"x")
+    assert osrm_data_present(s)

@@ -26,14 +26,15 @@ services:
     restart: "no"                   # runs only when started explicitly
 
   # Self-hosted OSRM routing - separate service, NOT replaced by PostGIS (approved 16 Nov 2026).
-  # Routing data is built from Local-Tools/map-data/uttarakhand.osm.pbf into ../Local-Tools/osrm
+  # Routing data is built from Local-Tools/map-data/north-region.osm.pbf (since 16 Dec 2026:
+  # Uttarakhand + Delhi / Chandigarh / western UP) into ../Local-Tools/osrm
   # (docs/PROVIDERS.md -> OSRM). Start: docker compose --profile routing up -d osrm
   osrm:
     # Pinned by digest (OSRM 6.0.0, multi-arch; native arm64 on Apple Silicon).
     image: ghcr.io/project-osrm/osrm-backend:v6.0.0@sha256:729461bcc9ae9e6aafa92c0f93db9b060a32e85d5e72092c01ae4a4a9f1eb564
     container_name: cheqworld-osrm
     profiles: ["routing"]
-    command: osrm-routed --algorithm mld --max-alternatives 3 /data/uttarakhand.osrm
+    command: osrm-routed --algorithm mld --max-alternatives 3 /data/region.osrm
     ports:
       - "127.0.0.1:5001:5000"
     volumes:
@@ -42,7 +43,7 @@ services:
 
   # Valhalla routing for the journey planner (approved 2 Dec 2026): like OSRM, but each request can
   # EXCLUDE areas, so a suggested route goes around a reported landslide. Road data is built once
-  # from Local-Tools/map-data/uttarakhand.osm.pbf into ../Local-Tools/valhalla (docs/PROVIDERS.md).
+  # from Local-Tools/map-data/north-region.osm.pbf into ../Local-Tools/valhalla (docs/PROVIDERS.md).
   # Start: docker compose --profile routing up -d valhalla  ->  http://127.0.0.1:8002/status
   valhalla:
     # Pinned by digest (Valhalla 3.9.3, multi-arch; native arm64 on Apple Silicon). 706 MB.

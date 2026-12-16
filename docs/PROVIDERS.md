@@ -182,13 +182,14 @@ running server uses about 550 MB RAM.
 Rebuild (only when the OSM extract is refreshed):
 
 ```bash
-cd ../Local-Tools/osrm && rm -f uttarakhand.osrm*
-cp ../map-data/uttarakhand.osm.pbf .
+cd ../Local-Tools/osrm && rm -f region.osrm*
+cp ../map-data/north-region.osm.pbf region.osm.pbf
 I=ghcr.io/project-osrm/osrm-backend:v6.0.0
-docker run --rm -v "$PWD:/data" $I osrm-extract -p /opt/car.lua /data/uttarakhand.osm.pbf
-docker run --rm -v "$PWD:/data" $I osrm-partition /data/uttarakhand.osrm
-docker run --rm -v "$PWD:/data" $I osrm-customize /data/uttarakhand.osrm
-rm uttarakhand.osm.pbf   # the copy is not needed after the build
+docker run --rm -v "$PWD:/data" $I osrm-extract -p /opt/car.lua /data/region.osm.pbf
+docker run --rm -v "$PWD:/data" $I osrm-partition /data/region.osrm
+docker run --rm -v "$PWD:/data" $I osrm-customize /data/region.osrm
+rm region.osm.pbf        # the copy is not needed after the build
+# 16 Dec 2026 (region map, 134 MB): extract 47 s, peak 1.8 GB RAM
 ```
 
 Run: `docker compose --profile routing up -d osrm` (stop: `docker compose stop osrm`).
@@ -211,12 +212,12 @@ Approved by Omar 2 Dec 2026 (journey planner, approach B). Free, open-source rou
 Docker next to OSRM. Unlike OSRM it takes `exclude_polygons` per request, so a suggested route can
 go around a reported landslide. Image `ghcr.io/valhalla/valhalla-scripted`, pinned by version and
 digest in `docker-compose.yml`, profile `routing`, port `127.0.0.1:8002`. Input: the same
-`Local-Tools/map-data/uttarakhand.osm.pbf` as OSRM.
+`Local-Tools/map-data/north-region.osm.pbf` as OSRM (Uttarakhand-only until 16 Dec 2026).
 
 Build the road data once (and again only when the OSM extract is refreshed):
 
 ```bash
-mkdir -p ../Local-Tools/valhalla && cp ../Local-Tools/map-data/uttarakhand.osm.pbf ../Local-Tools/valhalla/
+mkdir -p ../Local-Tools/valhalla && cp ../Local-Tools/map-data/north-region.osm.pbf ../Local-Tools/valhalla/
 docker compose --profile routing up -d valhalla     # first start builds valhalla_tiles.tar (minutes)
 docker logs -f cheqworld-valhalla                   # wait for the service to start
 curl -s http://127.0.0.1:8002/status                # answers when ready
