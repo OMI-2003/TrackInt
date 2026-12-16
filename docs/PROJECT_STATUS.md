@@ -6,12 +6,15 @@ merged step. Product: *Uttarakhand Safety Intelligence* MVP backend (working cod
 
 ## Where to see everything (backend running: `uv run cheqworld demo start`)
 
+Port 8000 is the default. The owner's Mac runs the demo on **8010** (`DEMO_API_PORT=8010`), e.g.
+http://127.0.0.1:8010/demo.
+
 | What | Where | Who |
 |---|---|---|
 | API reference, try every call (Swagger) | http://127.0.0.1:8000/docs (log in with `POST /v1/auth/login`, then **Authorize**) | everyone |
 | Machine-readable API spec | [openapi.json](openapi.json) (`uv run cheqworld export-openapi`) | frontend |
 | Moderator page (phone-first) | http://127.0.0.1:8000/moderator | moderators |
-| Demo page (public map + "Behind the scenes") | http://127.0.0.1:8000/demo | demos |
+| Demo page (public map + "Behind the scenes"; since 16 Dec 2026 full-width dark map, summary strip, affected areas) | http://127.0.0.1:8000/demo | demos |
 | Live health page | http://127.0.0.1:8000/monitor (admin login) | backend owner |
 | Health checks | `GET /health` (up), `GET /health/ready` (database + migrations) | ops / frontend |
 | Command-line health check | `uv run cheqworld demo check` | backend |

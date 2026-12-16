@@ -146,6 +146,16 @@ Open **http://127.0.0.1:8000/flow** and log in at the top (moderator or admin). 
 "New reporter" starts a second person (points start at 0). The same steps by hand: /demo and
 /moderator, as in the table above.
 
+## New on 15-16 Dec 2026 (5 minutes)
+
+| # | Do this | You see | Say |
+|---|---|---|---|
+| N1 | Open **/demo** | Full-width dark map; strip "N alerts · red · orange · green · updated"; warned districts filled in their colour, other alerts with a circle | "Big events show the area they affect, not one dot. Only three colours: red, orange, green." |
+| N2 | **Send a report** with only a **photo** of a landslide (no words), When = **Happening now** | It appears as UNVERIFIED landslide; the moderator card has "Picture AI: Landslide 8x%" and "Please check: photo only" | "The picture model recognises the scene; it only suggests, and a photo alone never sends a push." |
+| N3 | Send the same photo with When = **Not sure** | It waits for the moderator (held) | "An old forwarded photo must not look current." |
+| N4 | Send a **voice note** in Hindi ("बादल फटा, सड़क बंद") | The transcript reads "बादल फटा"; category cloudburst | "Whisper gets a list of hazard words; up to 10 minutes are transcribed." |
+| N5 | **/moderator** → type a place in **Search** (e.g. "almora") | Only matching cards; tabs To check / On the map / Closed | "Easy to find any card; items waiting more than 48 h close by themselves (reopenable)." |
+
 ## After the demo
 
 Remove the two `REPORT_LIMIT_...` lines from `.env` again, then `demo stop` and `demo start`.

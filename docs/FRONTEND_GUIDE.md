@@ -224,7 +224,8 @@ see section 7).
 - `severity.level`: `critical`, `high`, `moderate`, `low`; `source`: `suggested` (rules) or
   `confirmed` (a moderator chose it). Each level has its own shape, as in the design.
   **Only 3 colours (Omar 15 Dec 2026):** Red = `critical` and `high`, Orange = `moderate`,
-  Green = `low` (the words stay; e.g. light theme #C8262D / #E07A10 / #0C7A4F).
+  Green = `low` (the words stay). The demo page (dark, 16 Dec 2026) uses #FF5A5F / #F29A4A /
+  #46D392; on a light page darker shades such as #C8262D / #E07A10 / #0C7A4F read better.
 - `risk`: draw the **bar** from `score` (0-100) in the colour of `band` (3 bands since 15 Dec
   2026: `green` 0-24, `orange` 25-59, `red` 60-100), show the **number**, and **list the reasons with their
   points** (the number is their sum). Never write "safe", "clear" or "all clear"; with no items

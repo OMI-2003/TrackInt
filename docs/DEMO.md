@@ -56,7 +56,10 @@ for a while. The demo still works.
 - Moderator page: http://127.0.0.1:8000/moderator (log in; tabs To check, On the map,
   Closed and one Topic menu since 15 Dec 2026; detail screen).
 - Demo page: http://127.0.0.1:8000/demo (public map and list, send a report, alert page, Hindi /
-  English, "Behind the scenes" after a moderator login).
+  English, "Behind the scenes" after a moderator login). Since 16 Dec 2026: full-width dark map,
+  summary strip (alerts by red / orange / green), affected areas (warned districts filled,
+  circles by hazard). The owner's Mac uses port 8010 (`DEMO_API_PORT=8010`).
+- Moderator Search box (15 Dec 2026): type a place, district, words, hazard or ID.
 - The step-by-step walk-through for the team: [DEMO_SCRIPT.md](DEMO_SCRIPT.md).
 
 ## What to show (about 10 minutes)
