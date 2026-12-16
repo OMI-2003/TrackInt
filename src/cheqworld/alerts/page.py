@@ -12,6 +12,7 @@ from sqlalchemy import and_, select
 from cheqworld.alerts.i18n import pick
 from cheqworld.alerts.items import incident_item, suggestion_item
 from cheqworld.alerts.service import active_published_incidents, displayable_feed_filter
+from cheqworld.alerts.verification import corroborating_sources
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, SourceConfig, Taxonomy
 from cheqworld.core.enums import ReportType
@@ -140,7 +141,8 @@ async def alert_page(conn: Conn, settings: Settings, rules: AlertRules,
         t.events.c.id == alert_id, displayable_feed_filter(settings, rules)))
     if evs:
         ev = evs[0]
-        item = suggestion_item(ev, rules, taxonomy, lang)
+        backed = await corroborating_sources(conn, settings, rules, [ev])
+        item = suggestion_item(ev, rules, taxonomy, lang, backed.get(ev.id))
         at = ev.timestamps.event_time or ev.timestamps.received_at
         # News: never the article's words (hard rule 3) - only the moderator's summary.
         words = item["summary"] if item["source_kind"] == "news" else \

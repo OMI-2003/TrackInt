@@ -85,7 +85,7 @@ def test_pin_kind_label_and_severity(rules, taxonomy):
     assert suggestion_kind(rules, "gdacs", "recognized_org") == "disaster_alert"
     assert rules.severity["gdacs"] == {"Green": "low", "Orange": "high", "Red": "critical"}
     for lang in ("en", "hi"):
-        assert "{source_name}" in rules.api_suggestions["labels"]["disaster_alert"][lang]
+        assert "{source_name}" in rules.verification["labels"]["disaster_alert"][lang]
 
 
 def test_mock_fixture_is_labelled_mock():

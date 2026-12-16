@@ -8,17 +8,28 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 from apiutil import run_db as run
-from sqlalchemy import func, select
-from test_api_suggestions import sg  # noqa: F401  (fixture)
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select, text
+from test_api_suggestions import (
+    feed,
+    news,
+    sg,  # noqa: F401  (fixture)
+)
+from test_fast_alert_gate import report
 from test_feed_part_a import ingest_items, official
 from test_imd_warnings import live
+from test_risk import firms_fire, usgs_quake
 
-from cheqworld.alerts.verification import is_verified_source
+from cheqworld.alerts.verification import corroborating_sources, is_verified_source
 from cheqworld.config_files import load_alert_rules
+from cheqworld.connectors.usgs import parse_usgs
 from cheqworld.core.enums import ReportType, SourceType
 from cheqworld.db import tables as t
+from cheqworld.main import create_app
 from cheqworld.schemas.common import SourceRef, Timestamps
 from cheqworld.schemas.records import RawItem
+
+NOW_Q = datetime.now(UTC)
 
 
 def tasks_of(s, source_id: str) -> int:
@@ -63,3 +74,125 @@ def test_pipeline_still_makes_a_task_for_gdacs(sg):  # noqa: F811
     s = sg.model_copy(update={"sources_use_permitted": "gdacs"})
     ingest_items(s, [gdacs()])
     assert tasks_of(s, "gdacs") == 1
+
+
+# ------------------------------------------------------------------ Task 2: public items
+FIRE_NEWS = "Forest fire near Joshimath, smoke over the hills"    # Joshimath 30.55, 79.56
+
+
+def by_source(s, source_id: str) -> dict:
+    [item] = [a for a in feed(s) if (a.get("source") or {}).get("id") == source_id]
+    return item
+
+
+def both(s):
+    return s.model_copy(update={"sources_use_permitted": "nasa_firms,gdelt,imd_district_warning,"
+                                                         "sachet,usgs_earthquakes"})
+
+
+def sql(s, statement, **params):
+    async def go(conn):
+        await conn.execute(text(statement), params)
+    asyncio.run(run(s, go))
+
+
+def test_imd_item_is_verified_official(sg):  # noqa: F811
+    s = sg.model_copy(update={"sources_use_permitted": "imd_district_warning"})
+    ingest_items(s, [live(d1=("15", 3))("2026-12-14T10:00:00Z")])
+    item = by_source(s, "imd_district_warning")
+    assert (item["verification"], item["verified_by"]) == ("verified", "official_source")
+    assert item["label"].startswith("VERIFIED - official warning")
+    assert item["state"] == "verified"
+    assert "not confirmation of damage" in item["label"]
+    assert "सत्यापित" in item["label"]          # no lang = both languages
+    with TestClient(create_app(s)) as client:
+        hi = client.get("/v1/alerts", params={"lang": "hi"}).json()["alerts"][0]
+    assert hi["label"].startswith("सत्यापित")
+
+
+def test_usgs_quake_is_verified(sg):  # noqa: F811
+    s = sg.model_copy(update={"sources_use_permitted": "usgs_earthquakes"})
+    quake = usgs_quake(4.6, 79.3, 30.4, "q1")
+    ingest_items(s, parse_usgs({"features": [quake]}, NOW_Q, is_mock=False))
+    item = by_source(s, "usgs_earthquakes")
+    assert (item["verification"], item["verified_by"]) == ("verified", "official_source")
+    assert item["label"].startswith("VERIFIED - earthquake measured by")
+
+
+def test_firms_fire_alone_is_unverified(sg):  # noqa: F811
+    ingest_items(sg, [firms_fire(30.5, 79.5)])
+    item = by_source(sg, "nasa_firms")
+    assert (item["verification"], item["verified_by"], item["corroborated_by"]) == (
+        "unverified", None, [])
+    assert item["label"].startswith("UNVERIFIED - satellite fire")
+    assert item["state"] == "not_verified"
+
+
+def test_fire_plus_news_within_10km_is_verified_two_sources(sg):  # noqa: F811
+    s = both(sg)
+    ingest_items(s, [firms_fire(30.5, 79.5), news("n1", FIRE_NEWS)])
+    fire, story = by_source(s, "nasa_firms"), by_source(s, "gdelt")
+    assert (fire["verification"], fire["verified_by"]) == ("verified", "two_sources")
+    assert fire["corroborated_by"] == ["GDELT"]
+    assert fire["label"].startswith("VERIFIED - reported by 2 sources (NASA FIRMS (VIIRS), GDELT)")
+    assert "not ground-confirmed" in fire["label"]
+    assert (story["verified_by"], story["corroborated_by"]) == ("two_sources",
+                                                                ["NASA FIRMS (VIIRS)"])
+
+
+def test_two_firms_fires_do_not_verify_each_other(sg):  # noqa: F811
+    ingest_items(sg, [firms_fire(30.5, 79.5), firms_fire(30.51, 79.5)])
+    assert {a["verification"] for a in feed(sg)} == {"unverified"}
+
+
+def test_fire_and_news_15km_apart_stay_unverified(sg):  # noqa: F811
+    s = both(sg)
+    ingest_items(s, [firms_fire(30.40, 79.56), news("n1", FIRE_NEWS)])
+    assert by_source(s, "nasa_firms")["verification"] == "unverified"
+
+
+def test_fire_and_news_30h_apart_stay_unverified(sg):  # noqa: F811
+    s = both(sg)
+    ingest_items(s, [firms_fire(30.5, 79.5), news("n1", FIRE_NEWS, hours_ago=30)])
+    assert by_source(s, "nasa_firms")["verification"] == "unverified"
+
+
+def test_news_about_another_hazard_does_not_verify_a_fire(sg):  # noqa: F811
+    s = both(sg)
+    ingest_items(s, [firms_fire(30.5, 79.5), news("n1", "Landslide near Joshimath, road shut")])
+    assert by_source(s, "nasa_firms")["verification"] == "unverified"
+
+
+def test_rejected_item_does_not_corroborate(sg):  # noqa: F811
+    s = both(sg)
+    ingest_items(s, [firms_fire(30.5, 79.5), news("n1", FIRE_NEWS)])
+    sql(s, "UPDATE events e SET review_decision = 'reject' FROM raw_items r "
+           "WHERE r.id = e.raw_item_id AND r.source_id = 'gdelt'")
+    assert by_source(s, "nasa_firms")["verification"] == "unverified"
+
+
+def test_item_without_point_is_unverified_without_error(sg):  # noqa: F811
+    s = both(sg)
+    ingest_items(s, [firms_fire(30.5, 79.5), news("n1", FIRE_NEWS)])
+    sql(s, "UPDATE events e SET location = NULL FROM raw_items r "
+           "WHERE r.id = e.raw_item_id AND r.source_id = 'nasa_firms'")
+    rules = load_alert_rules(s.config_dir)
+
+    async def go(conn):
+        from cheqworld.db import repo
+        evs = await repo.load_events(conn, repo.events_select())
+        return await corroborating_sources(conn, s, rules, evs)
+    found = asyncio.run(run(s, go))
+    assert all(v == [] for v in found.values())
+
+
+def test_people_report_near_a_fire_does_not_verify_it(sg):  # noqa: F811
+    ingest_items(sg, [firms_fire(30.5, 79.5)])
+    report(sg, "Forest fire near the village, smoke everywhere", lat=30.5, lon=79.5)
+    assert by_source(sg, "nasa_firms")["verification"] == "unverified"
+
+
+def test_group_carries_verification(sg):  # noqa: F811
+    report(sg, "Landslide near the village, road blocked", lat=30.5, lon=79.5)
+    [group] = [a for a in feed(sg) if a["kind"] == "unverified_report"]
+    assert (group["verification"], group["verified_by"]) == ("unverified", None)

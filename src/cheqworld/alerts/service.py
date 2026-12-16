@@ -12,6 +12,7 @@ from cheqworld.alerts.areas import affected_area
 from cheqworld.alerts.categories import topics_of
 from cheqworld.alerts.items import add_distance, incident_item, suggestion_item
 from cheqworld.alerts.severity import LEVELS
+from cheqworld.alerts.verification import corroborating_sources
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, SourceConfig, Taxonomy, load_taxonomy
 from cheqworld.core.enums import ACTIVE_STATES, PUBLIC_TIMINGS
@@ -236,8 +237,9 @@ async def current_alerts(
     events = await repo.load_events(
         conn, repo.events_select().where(displayable_feed_filter(settings, rules))
         .order_by(t.raw_items.c.received_at.desc()).limit(limit))
-    for ev in events:   # API suggestions (2 Dec 2026)
-        alerts.append(suggestion_item(ev, rules, taxonomy, lang))
+    backed = await corroborating_sources(conn, settings, rules, events)   # 2 sources agree
+    for ev in events:   # API items (2 Dec 2026); Verified / UNVERIFIED (16 Dec 2026)
+        alerts.append(suggestion_item(ev, rules, taxonomy, lang, backed.get(ev.id)))
 
     # Unverified items from community reports (before moderator review), labelled.
     alerts.extend(await fast_alert_feed_items(conn, settings, rules, taxonomy, lang))
