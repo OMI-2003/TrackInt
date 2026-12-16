@@ -1,7 +1,7 @@
 """Verified and Non-verified alerts (Omar 16 Dec 2026): official warnings (IMD, SACHET) and
-earthquakes measured by USGS / EMSC are Verified at once and never wait for the moderator; people's
-reports, satellite fires, news and GDACS are UNVERIFIED until the moderator confirms them, or until a
-2nd independent feed source reports the same hazard nearby. Spec:
+earthquakes measured by USGS / EMSC are Verified at once and never wait for the moderator;
+people's reports, satellite fires, news and GDACS are UNVERIFIED until the moderator confirms
+them, or until a 2nd independent feed source reports the same hazard nearby. Spec:
 docs/superpowers/specs/2026-12-16-verified-alerts-design.md"""
 
 import asyncio
