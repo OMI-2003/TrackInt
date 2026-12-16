@@ -1,6 +1,7 @@
-"""Moderator page in 3 tabs (Omar 15 Dec 2026): To check | On the map | Closed, and one topic
-menu instead of 7 tabs and 9 topic chips. Same buttons and actions as before; only the grouping
-of the lists changes. Runs the page's own JavaScript like tests/test_moderator_page_js.py."""
+"""Moderator page in tabs (Omar 15 Dec 2026; since 16 Dec 2026: Non-verified alerts |
+Verified alerts | On the map | Closed), and one topic menu instead of 7 tabs and 9 topic
+chips. Same buttons and actions as before; only the grouping of the lists changes. Runs the
+page's own JavaScript like tests/test_moderator_page_js.py."""
 
 from test_moderator_page_js import FAKE_DOM, cats_code, page_code, refresh_harness, run_js
 
@@ -19,7 +20,7 @@ data = { now: [{ kind: "task", task: { id: "t1" } }], alerts: [g("g1", "active")
 
 def test_on_the_map_lists_what_the_public_sees_with_labels(tmp_path):
     js = FAKE_DOM + "let data = {}, tab = \"map\";\n" + page_code(
-        "el", "mapList", "mapLabel", "view") + DATA + """
+        "el", "mapList", "mapLabel", "view", "unverifiedList", "verifiedList") + DATA + """
 const items = mapList();
 const order = items.map((x) => x.kind + ":" + (x.group || x.item).id
   + (x.item && x.item.event_id ? x.item.event_id : "") + (x.item && x.item.incident_id || ""));
@@ -28,12 +29,80 @@ check(JSON.stringify(items.map((x) => x.kind)) ===
 check(items[0].group.id === "g1", "only ACTIVE UNVERIFIED alerts are on the map");
 check(items[1].item.event_id === "shown" && items[3].item.event_id === "hidden",
       "API items on the map first; those not on the map last");
+// 16 Dec 2026: every card says Verified or UNVERIFIED (no "verified" flag = UNVERIFIED)
 check(mapLabel(items[0]).textContent === "UNVERIFIED on the map", mapLabel(items[0]).textContent);
-check(mapLabel(items[1]).textContent === "API item", "api");
-check(mapLabel(items[2]).textContent === "Confirmed", "confirmed");
-check(mapLabel(items[3]).textContent === "API item - not on the map", "hidden api");
-check(view("map").length === 4 && view("check") === data.now && view("closed") === data.closed,
-      "the three tabs");
+check(mapLabel(items[1]).textContent === "UNVERIFIED on the map", "api");
+check(mapLabel(items[2]).textContent === "VERIFIED - confirmed by a moderator", "confirmed");
+check(mapLabel(items[3]).textContent === "Not on the map", "hidden api");
+check(view("map").length === 4 && view("closed") === data.closed, "the tabs");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+SECTIONS = """
+const sug = (id, shown, extra) => ({ event_id: id, shown, title: id, categories: ["fire"],
+  source_kind: "satellite_fire", source: { name: "NASA" }, task_id: null, ...extra });
+data = { now: [{ kind: "task", task: { id: "t1" } }, { kind: "task", task: { id: "t-imd" } },
+               { kind: "task", task: { id: "t-gdacs" } }, { kind: "group", group: { id: "g1" } }],
+         alerts: [], flagged: [], closed: [], confirmed: [{ incident_id: "i1", title: "i1",
+                                                            categories: ["flood"] }],
+         suggestions: [
+           sug("imd", true, { verified: true, verified_by: "official_source", task_id: "t-imd",
+                              source_kind: "official_warning" }),
+           sug("hidden", false, { verified: false, verified_by: null }),
+           sug("fire", true, { verified: false, verified_by: null }),
+           sug("two", true, { verified: true, verified_by: "two_sources",
+                              corroborated_by: ["GDELT"] }),
+           sug("gdacs", true, { verified: false, task_id: "t-gdacs",
+                                source_kind: "disaster_alert" }),
+           sug("old-api", true, {}),
+           sug("quake", true, { verified: true, verified_by: "official_source",
+                                source_kind: "earthquake" })] };
+"""
+
+
+def test_two_sections_split_by_verified(tmp_path):
+    """Omar 16 Dec 2026: "Non-verified alerts" = what waits for the moderator (people's reports
+    and alerts, held / flagged items, UNVERIFIED feed items); "Verified alerts" = official
+    warnings, measured quakes, 2-source items and alerts the moderator confirmed."""
+    js = FAKE_DOM + "let data = {}, tab = \"check\";\n" + page_code(
+        "el", "mapList", "mapLabel", "view", "unverifiedList", "verifiedList") + SECTIONS + """
+const id = (x) => x.kind === "suggestion" ? x.item.event_id : x.kind === "live"
+  ? x.item.incident_id : x.kind === "group" ? x.group.id : x.task.id;
+const un = unverifiedList().map(id);
+check(JSON.stringify(un) === JSON.stringify(["t1", "t-gdacs", "g1", "fire", "old-api", "hidden"]),
+      "now items first, then UNVERIFIED feed items (on the map first): " + un.join());
+const ve = verifiedList();
+check(JSON.stringify(ve.map(id)) === JSON.stringify(["imd", "two", "quake", "i1"]),
+      "verified feed items, then confirmed alerts: " + ve.map(id).join());
+check(mapLabel(ve[0]).textContent === "VERIFIED - official", mapLabel(ve[0]).textContent);
+check(mapLabel(ve[1]).textContent === "VERIFIED - 2 sources (GDELT)", mapLabel(ve[1]).textContent);
+check(mapLabel(ve[2]).textContent === "VERIFIED - measured", mapLabel(ve[2]).textContent);
+check(mapLabel(ve[3]).textContent === "VERIFIED - confirmed by a moderator", "live");
+check(view("check").length === 6 && view("verified").length === 4, "views");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_verified_task_is_not_listed_twice(tmp_path):
+    js = FAKE_DOM + "let data = {}, tab = \"check\";\n" + page_code(
+        "el", "mapList", "mapLabel", "view", "unverifiedList", "verifiedList") + SECTIONS + """
+const ids = unverifiedList().map((x) => x.kind === "task" ? x.task.id : "");
+check(!ids.includes("t-imd"), "an old task of a verified item stays out of Non-verified");
+check(ids.filter((x) => x === "t-gdacs").length === 1, "GDACS once (its task), not twice");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
+def test_missing_verified_flag_means_non_verified(tmp_path):
+    js = FAKE_DOM + "let data = {}, tab = \"check\";\n" + page_code(
+        "el", "mapList", "mapLabel", "view", "unverifiedList", "verifiedList") + SECTIONS + """
+check(unverifiedList().some((x) => x.kind === "suggestion" && x.item.event_id === "old-api"),
+      "an answer without the flag is Non-verified");
+check(!verifiedList().some((x) => x.item && x.item.event_id === "old-api"), "never Verified");
 say("OK");
 """
     assert run_js(js, tmp_path).strip().endswith("OK")
@@ -121,7 +190,8 @@ responses[U] = [group("g1")];
 responses[N] = [{ kind: "group", group: group("g1"), score: 50, reasons: [] }];
 (async () => {
   await refresh();
-  check($("c-check").textContent === "1" && $("c-map").textContent === "1",
+  check($("c-check").textContent === "1" && $("c-map").textContent === "1" &&
+        $("c-verified").textContent === "0",
         $("c-check").textContent + "/" + $("c-map").textContent);
   check(!fetched.includes(C), "Closed is fetched only while its tab is open");
   tab = "closed"; fetched.length = 0; await refresh(true);

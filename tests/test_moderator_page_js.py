@@ -134,7 +134,8 @@ def refresh_harness() -> str:
     return FAKE_DOM + REFRESH_STUBS + page_code(
         "el", "LEVELS", "HELP", "CLOSED_PATH", "NOW_PATH", "NOW_EVERY_MS", "nowAt", "LABEL_MS",
         "CLICK_GUARD_MS", "POLL_STUCK_MS",
-        "tab", "data", "mapList", "mapLabel", "view", "EMPTY", "mapCard",
+        "tab", "data", "mapList", "mapLabel", "view", "EMPTY", "mapCard", "unverifiedList",
+        "verifiedList",
         "drawn", "changedAt", "refreshSeq", "polling", "pollStarted", "formOpen", "shownKey",
         "render", "refresh", "guardClick", "logout",
         # categories (1 Dec 2026): render draws the topic filter (no list loaded here = hidden)
