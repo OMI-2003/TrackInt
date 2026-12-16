@@ -105,7 +105,32 @@ Uttarakhand skipped; district filled from the boundary polygons for 14,274 (the 
 
 Rules: facilities are kept for the whole extract box (the nearest hospital can be across the
 border); places only inside Uttarakhand + 2 km, so a same-named village in Uttar Pradesh is never
-matched to a report. Coverage is thin in the high hills (e.g. 3 hospitals/police within 20 km of
+matched to a report.
+
+**Re-imported 16 Dec 2026 from the bigger routing map (R1/R2/R4, approved by Omar):** landmarks
+and towns outside Uttarakhand for place search. Kinds come from `config/places.yaml`
+(`landmark_kinds`, `outside_kinds`, `search_box`); these rows have `places.search_only = true`
+(migration 0015): found by `GET /v1/places/search`, never used to place a report or to name an
+alert. The import also drops osmium's outline copy of a closed way (`w<id>` next to its area
+`a<2*id>`; 102 hospitals/clinics had been stored twice) and removes stored outline copies.
+
+```bash
+cd ../Local-Tools/map-data
+osmium tags-filter -O north-region.osm.pbf \
+  nwr/amenity=hospital,clinic,doctors,police,fire_station,pharmacy \
+  nwr/healthcare=hospital,clinic,centre nwr/emergency=shelter,assembly_point \
+  nwr/social_facility=shelter n/place=city,town,village,hamlet,suburb,locality \
+  nwr/amenity=place_of_worship,bus_station nwr/natural=peak,volcano,glacier,water,saddle,cave_entrance \
+  nwr/mountain_pass=yes nwr/railway=station,halt nwr/public_transport=station \
+  nwr/aeroway=aerodrome,helipad nwr/leisure=park,garden,nature_reserve \
+  nwr/boundary=national_park,protected_area nwr/tourism=attraction,viewpoint,museum,camp_site,zoo \
+  nwr/waterway=dam,weir,waterfall nwr/historic=monument,memorial,fort,castle,ruins,archaeological_site \
+  nwr/place=square -o places-20261216.osm.pbf
+osmium export -O --add-unique-id=type_id -f geojson places-20261216.osm.pbf -o places-20261216.geojson
+cd ../../Project-Code
+uv run cheqworld import-geojson ../Local-Tools/map-data/places-20261216.geojson \
+  --data-as-of 2026-12-15T21:05:48+00:00
+``` Coverage is thin in the high hills (e.g. 3 hospitals/police within 20 km of
 Joshimath) and in the plains districts (Haridwar 94, Udham Singh Nagar 61 places): an OSM data
 gap, not a bug. Facility details (phone, beds, opening) are unverified.
 
@@ -127,6 +152,25 @@ and `lastupdate-translation.txt` (size, MD5 and URL of the newest files).
 - Data use: GDELT is free and open for any use with citation. Download volume while the
   worker runs: about 7 MB per 15 min (~650 MB per day).
 
+## Routing map (since 16 Dec 2026: Uttarakhand + Delhi / Chandigarh / western UP)
+
+R4, approved by Omar 16 Dec 2026 (trips from outside Uttarakhand). Geofabrik
+`asia/india/northern-zone` (226 MB) + `central-zone` (353 MB), downloaded 16 Dec 2026 (data to
+2026-12-15, MD5 checked), merged and cut to the box 76.5-81.4 E, 28.0-31.9 N:
+
+```bash
+cd ../Local-Tools/map-data
+osmium merge -O download-20261216/northern-zone-latest.osm.pbf \
+  download-20261216/central-zone-latest.osm.pbf -o download-20261216/merged.osm.pbf
+osmium extract -O -b 76.5,28.0,81.4,31.9 --set-bounds download-20261216/merged.osm.pbf \
+  -o north-region.osm.pbf          # 134 MB
+```
+
+Covers Delhi, Gurugram, Noida, Chandigarh, Ambala, Shimla, Saharanpur, Meerut, Moradabad,
+Bareilly and all of Uttarakhand. OSRM and Valhalla are built from `north-region.osm.pbf` (OSRM
+files `region.osrm*`). The old Uttarakhand-only builds are kept in
+`Local-Tools/backups/*-uttarakhand-20261216/`. Hazards are still only known inside Uttarakhand.
+
 ## OSRM
 
 Built and started 16 Nov 2026 (approved by Omar). Image `ghcr.io/project-osrm/osrm-backend:v6.0.0`,
@@ -138,13 +182,14 @@ running server uses about 550 MB RAM.
 Rebuild (only when the OSM extract is refreshed):
 
 ```bash
-cd ../Local-Tools/osrm && rm -f uttarakhand.osrm*
-cp ../map-data/uttarakhand.osm.pbf .
+cd ../Local-Tools/osrm && rm -f region.osrm*
+cp ../map-data/north-region.osm.pbf region.osm.pbf
 I=ghcr.io/project-osrm/osrm-backend:v6.0.0
-docker run --rm -v "$PWD:/data" $I osrm-extract -p /opt/car.lua /data/uttarakhand.osm.pbf
-docker run --rm -v "$PWD:/data" $I osrm-partition /data/uttarakhand.osrm
-docker run --rm -v "$PWD:/data" $I osrm-customize /data/uttarakhand.osrm
-rm uttarakhand.osm.pbf   # the copy is not needed after the build
+docker run --rm -v "$PWD:/data" $I osrm-extract -p /opt/car.lua /data/region.osm.pbf
+docker run --rm -v "$PWD:/data" $I osrm-partition /data/region.osrm
+docker run --rm -v "$PWD:/data" $I osrm-customize /data/region.osrm
+rm region.osm.pbf        # the copy is not needed after the build
+# 16 Dec 2026 (region map, 134 MB): extract 47 s, peak 1.8 GB RAM
 ```
 
 Run: `docker compose --profile routing up -d osrm` (stop: `docker compose stop osrm`).
@@ -167,12 +212,12 @@ Approved by Omar 2 Dec 2026 (journey planner, approach B). Free, open-source rou
 Docker next to OSRM. Unlike OSRM it takes `exclude_polygons` per request, so a suggested route can
 go around a reported landslide. Image `ghcr.io/valhalla/valhalla-scripted`, pinned by version and
 digest in `docker-compose.yml`, profile `routing`, port `127.0.0.1:8002`. Input: the same
-`Local-Tools/map-data/uttarakhand.osm.pbf` as OSRM.
+`Local-Tools/map-data/north-region.osm.pbf` as OSRM (Uttarakhand-only until 16 Dec 2026).
 
 Build the road data once (and again only when the OSM extract is refreshed):
 
 ```bash
-mkdir -p ../Local-Tools/valhalla && cp ../Local-Tools/map-data/uttarakhand.osm.pbf ../Local-Tools/valhalla/
+mkdir -p ../Local-Tools/valhalla && cp ../Local-Tools/map-data/north-region.osm.pbf ../Local-Tools/valhalla/
 docker compose --profile routing up -d valhalla     # first start builds valhalla_tiles.tar (minutes)
 docker logs -f cheqworld-valhalla                   # wait for the service to start
 curl -s http://127.0.0.1:8002/status                # answers when ready

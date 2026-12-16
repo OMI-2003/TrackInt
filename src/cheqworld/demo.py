@@ -90,11 +90,13 @@ def container_state(name: str) -> str:
 
 
 def osrm_data_present(settings: Settings) -> bool:
-    return any((settings.local_tools_dir / "osrm").glob("uttarakhand.osrm*"))
+    """OSRM's road data, region.osrm* (since 16 Dec 2026: Uttarakhand + Delhi / Chandigarh /
+    western UP, built from north-region.osm.pbf; docs/PROVIDERS.md)."""
+    return any((settings.local_tools_dir / "osrm").glob("region.osrm*"))
 
 
 def valhalla_data_present(settings: Settings) -> bool:
-    """Valhalla's road data, built once from the Uttarakhand map file (docs/PROVIDERS.md)."""
+    """Valhalla's road data, built once from the region map file (docs/PROVIDERS.md)."""
     folder = settings.local_tools_dir / "valhalla"
     return (folder / "valhalla_tiles.tar").exists() or (folder / "valhalla_tiles").is_dir()
 

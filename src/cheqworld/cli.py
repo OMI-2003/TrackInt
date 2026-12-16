@@ -258,8 +258,11 @@ def main() -> None:
         from cheqworld.geo.osm_import import import_geojson
 
         try:
+            from cheqworld.config_files import load_place_rules
+
             result = asyncio.run(_with_ctx(lambda ctx: import_geojson(
-                ctx.engine, args.path, args.data_as_of)))
+                ctx.engine, args.path, args.data_as_of,
+                load_place_rules(ctx.settings.config_dir))))
         except (OSError, ValueError) as exc:
             raise SystemExit(f"import-geojson failed - {exc}") from None
         print(json.dumps(result, indent=2))

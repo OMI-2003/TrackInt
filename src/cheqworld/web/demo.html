@@ -153,6 +153,7 @@ details.riskrow > summary { cursor: pointer; list-style-position: outside; }
 .sugg { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .sugg button { width: 100%; text-align: left; }
 .route { display: grid; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+.walkcard { display: grid; gap: 4px; background: var(--card); border: 1px dashed var(--sev-green); border-radius: 12px; padding: 10px 12px; }
 .route.on { outline: 2px solid var(--accent); }
 .route ul { margin: 0; padding-left: 18px; font-size: 13px; }
 .stop { border-left: 3px solid var(--crit); padding-left: 10px; font-weight: 600; }
@@ -357,7 +358,11 @@ const UI = {
         "t-orTap": "or tap the map", "t-login": "Log in", "ph-username": "Username", "ph-password": "Password",
         kinds: { city: "city", town: "town", village: "village", hamlet: "hamlet", locality: "locality", suburb: "suburb",
                  clinic: "clinic", hospital: "hospital", pharmacy: "pharmacy", police: "police", fire_station: "fire station",
-                 shelter: "shelter" } },
+                 shelter: "shelter", temple: "temple", gurudwara: "gurudwara", mosque: "mosque", church: "church",
+                 monastery: "monastery", railway_station: "railway station", bus_station: "bus stand", airport: "airport",
+                 helipad: "helipad", peak: "peak", pass: "mountain pass", glacier: "glacier", cave: "cave", lake: "lake",
+                 waterfall: "waterfall", dam: "dam", national_park: "national park", park: "park", campsite: "campsite",
+                 viewpoint: "viewpoint", heritage: "heritage site", attraction: "sight", square: "chowk" } },
   hi: { "t-title": "TraQint · उत्तराखंड सुरक्षा नक्शा", "t-sub": "TraQint बैकएंड का डेमो (असली ऐप नहीं)। जानकारी हर 5 सेकंड में अपडेट होती है।",
         "t-mod": "मॉडरेटर पेज", "t-topic": "विषय", "t-alerts": "अलर्ट", "t-send": "सूचना भेजें", "t-what": "क्या हो रहा है?",
         "t-file": "फोटो, वॉयस नोट या दस्तावेज़ (वैकल्पिक)", "t-gps": "मेरी जगह इस्तेमाल करें", "t-when": "कब?", "t-sendbtn": "सूचना भेजें",
@@ -382,7 +387,12 @@ const UI = {
         "ph-jFrom": "जैसे: देहरादून", "ph-jTo": "जैसे: जोशीमठ",
         riskDistricts: "{n} ज़िले",
         "t-orTap": "या नक्शे पर टैप करें", "t-login": "लॉग इन", "ph-username": "यूज़रनेम", "ph-password": "पासवर्ड",
-        kinds: { city: "शहर", town: "कस्बा", village: "गाँव", hamlet: "बस्ती", locality: "इलाका", suburb: "मोहल्ला", clinic: "क्लिनिक", hospital: "अस्पताल", pharmacy: "दवा की दुकान", police: "पुलिस", fire_station: "दमकल केंद्र", shelter: "आश्रय" } },
+        kinds: { city: "शहर", town: "कस्बा", village: "गाँव", hamlet: "बस्ती", locality: "इलाका", suburb: "मोहल्ला", clinic: "क्लिनिक", hospital: "अस्पताल", pharmacy: "दवा की दुकान", police: "पुलिस", fire_station: "दमकल केंद्र", shelter: "आश्रय",
+                 temple: "मंदिर", gurudwara: "गुरुद्वारा", mosque: "मस्जिद", church: "चर्च", monastery: "मठ",
+                 railway_station: "रेलवे स्टेशन", bus_station: "बस अड्डा", airport: "हवाई अड्डा", helipad: "हेलीपैड",
+                 peak: "चोटी", pass: "दर्रा", glacier: "ग्लेशियर", cave: "गुफा", lake: "झील", waterfall: "झरना", dam: "बाँध",
+                 national_park: "राष्ट्रीय उद्यान", park: "पार्क", campsite: "कैंप", viewpoint: "व्यू पॉइंट",
+                 heritage: "ऐतिहासिक स्थल", attraction: "दर्शनीय स्थल", square: "चौक" } },
 };
 const TOPICS = [["", "all"], ["weather", "Weather", "मौसम"], ["land", "Landslide & earthquake", "भूस्खलन और भूकंप"], ["fire", "Fire", "आग"],
                 ["traffic", "Traffic", "यातायात"], ["infrastructure", "Infrastructure", "बिजली, पुल और नेटवर्क"],
@@ -820,13 +830,15 @@ const JUI = {
         avoided: "Goes around:", passes: "On this route:", districts: "Official warnings on the way:",
         pickFrom: "Tap the map to set the start", pickTo: "Tap the map to set the destination",
         need: "Choose where from and where to.", none: "No match. Try another spelling or tap the map.",
-        mapPoint: "Point on the map", failed: "Could not plan the journey: " },
+        mapPoint: "Point on the map", failed: "Could not plan the journey: ",
+        walk: "On foot", walkStart: "On foot to the road", walkEnd: "On foot from the road", walkHazards: "Near the path:" },
   hi: { h: "घं", min: "मि", km: "किमी", fromStart: "शुरुआत से", confirmed: "पुष्टि हुई", unverified: "असत्यापित",
         official: "सरकारी चेतावनी", satellite: "उपग्रह से पता चला", quake: "भूकंप", news: "ख़बर", disaster: "अंतरराष्ट्रीय आपदा चेतावनी",
         avoided: "इनसे बचकर:", passes: "इस रास्ते पर:", districts: "रास्ते में सरकारी चेतावनियाँ:",
         pickFrom: "शुरुआत चुनने के लिए नक्शे पर टैप करें", pickTo: "मंज़िल चुनने के लिए नक्शे पर टैप करें",
         need: "कहाँ से और कहाँ तक चुनें।", none: "कुछ नहीं मिला। दूसरी स्पेलिंग आज़माएँ या नक्शे पर टैप करें।",
-        mapPoint: "नक्शे पर चुनी जगह", failed: "रास्ता नहीं मिल सका: " },
+        mapPoint: "नक्शे पर चुनी जगह", failed: "रास्ता नहीं मिल सका: ",
+        walk: "पैदल", walkStart: "सड़क तक पैदल", walkEnd: "सड़क से आगे पैदल", walkHazards: "रास्ते के पास:" },
 };
 function fmtDuration(s, l) {
   const t = JUI[l] || JUI.en, m = Math.round(s / 60), h = Math.floor(m / 60), r = m % 60;
@@ -851,6 +863,7 @@ function hazardLine(h, l) {
 function routeStyle(kind) {
   if (kind === "suggested") return { weight: 7, color: "#1D5FD1", dashArray: null, opacity: 0.9 };
   if (kind === "fastest") return { weight: 5, color: "#F29A4A", dashArray: "8 8", opacity: 0.85 };
+  if (kind === "walk") return { weight: 4, color: "#46D392", dashArray: "2 8", opacity: 0.95 };
   return { weight: 3, color: "#9AA4B2", dashArray: null, opacity: 0.6 };
 }
 let journeyPick = null, journeyShown = false, journeyLayer = null, journeyLines = [];
@@ -935,6 +948,16 @@ async function planJourney() {
       r.hazards_on_route.length ? el("div", null, el("span", { class: "muted" }, t.passes),
         el("ul", null, r.hazards_on_route.map((h) => el("li", null, hazardLine(h, lang))))) : null));
   });
+  // Treks (16 Dec 2026): the walking part between the road and a place off the road.
+  for (const w of body.walks || []) {
+    const km = w.distance_m / 1000;
+    out.push(el("div", { class: "walkcard" },
+      el("div", { class: "row between" }, el("b", { style: "color:" + routeStyle("walk").color }, w.part === "start" ? t.walkStart : t.walkEnd),
+        el("span", { class: "muted" }, fmtDuration(w.time_estimate.min_s, lang) + " – " + fmtDuration(w.time_estimate.max_s, lang) + " · " + (km >= 10 ? Math.round(km) : km.toFixed(1)) + " " + t.km)),
+      el("div", null, w.text),
+      w.hazards_on_walk.length ? el("div", null, el("span", { class: "muted" }, t.walkHazards),
+        el("ul", null, w.hazards_on_walk.map((h) => el("li", null, hazardLine(h, lang))))) : null));
+  }
   out.push(el("div", { class: "notice" }, body.notice));
   $("jResult").replaceChildren(...out);
   if (!map) return;
@@ -954,6 +977,14 @@ async function planJourney() {
       L.circleMarker([h.point.coordinates[1], h.point.coordinates[0]], { radius: 6, color: "#FF5A5F", fillOpacity: 0.8 })
         .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer);
   });
+  for (const w of body.walks || []) {
+    const pts = w.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+    all.push(...pts);
+    L.polyline(pts, routeStyle("walk")).bindTooltip(el("span", null, t.walk)).addTo(journeyLayer);
+    for (const h of w.hazards_on_walk) if (h.point)
+      L.circleMarker([h.point.coordinates[1], h.point.coordinates[0]], { radius: 6, color: "#FF5A5F", fillOpacity: 0.8 })
+        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer);
+  }
   if (all.length) map.fitBounds(all, { padding: [16, 16] });
   highlight(0);
 }

@@ -107,7 +107,7 @@ async def resolve_location(conn: Conn, raw: RawItem, text: str, mock_mode: bool,
     p = t.places
     rows = await conn.execute(
         select(p.c.id, p.c.name, p.c.names_lower, p.c.location, p.c.district, p.c.kind)
-        .where(mock_clause(p.c.is_mock, mock_mode)).limit(20_000)
+        .where(mock_clause(p.c.is_mock, mock_mode), p.c.search_only.is_(False)).limit(20_000)
     )
     candidates = match_places(search_text, [dict(r) for r in rows.mappings()], rules)
     distinct = _distinct_locations(candidates)

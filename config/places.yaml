@@ -11,3 +11,48 @@ ignore_words:
 # those in OTHER districts (a village in the named town's district stays for the moderator).
 big_kinds: [city, town]
 small_kinds: [village, hamlet, locality, isolated_dwelling, suburb, neighbourhood]
+
+# ---------------------------------------------------------------- place search (16 Dec 2026)
+# Omar 16 Dec 2026: "it's not covering every single place". Landmarks from OpenStreetMap for the
+# journey planner's place search. They are SEARCH ONLY: a report is never placed on them (a report
+# saying "Shiv Mandir" would otherwise match about 100 temples). First match wins: every tag listed
+# must be present with one of its values; `not` = none of these. Re-import to apply
+# (docs/PROVIDERS.md -> "OpenStreetMap facilities and place names").
+landmark_kinds:
+  - {kind: gurudwara, tags: {amenity: place_of_worship, religion: sikh}}
+  - {kind: mosque, tags: {amenity: place_of_worship, religion: muslim}}
+  - {kind: church, tags: {amenity: place_of_worship, religion: christian}}
+  - {kind: monastery, tags: {amenity: place_of_worship, religion: buddhist}}
+  - {kind: temple, tags: {amenity: place_of_worship}}
+  - {kind: railway_station, tags: {railway: [station, halt]}}
+  - {kind: railway_station, tags: {public_transport: station, train: "yes"}}
+  - {kind: bus_station, tags: {amenity: bus_station}}
+  - {kind: airport, tags: {aeroway: aerodrome}}
+  - {kind: helipad, tags: {aeroway: helipad}}
+  - {kind: peak, tags: {natural: [peak, volcano]}}
+  - {kind: pass, tags: {mountain_pass: "yes"}}
+  - {kind: pass, tags: {natural: saddle}}
+  - {kind: glacier, tags: {natural: glacier}}
+  - {kind: cave, tags: {natural: cave_entrance}}
+  - {kind: lake, tags: {natural: water}, not: {water: [river, canal, stream, ditch, drain,
+                                                       wastewater, moat, lock, fish_pass]}}
+  - {kind: waterfall, tags: {waterway: waterfall}}
+  - {kind: dam, tags: {waterway: [dam, weir]}}
+  - {kind: national_park, tags: {boundary: [national_park, protected_area]}}
+  - {kind: national_park, tags: {leisure: nature_reserve}}
+  - {kind: park, tags: {leisure: [park, garden]}}
+  - {kind: campsite, tags: {tourism: camp_site}}
+  - {kind: viewpoint, tags: {tourism: viewpoint}}
+  - {kind: heritage, tags: {historic: [monument, memorial, fort, castle, ruins,
+                                       archaeological_site]}}
+  - {kind: attraction, tags: {tourism: [attraction, museum, zoo]}}
+  - {kind: square, tags: {place: square}}
+# A landmark whose whole name is one of these words is skipped (a label, not a name).
+landmark_skip_names: [temple, mandir, मंदिर, glacier, helipad, park, garden, lake, peak, dam,
+                      waterfall, viewpoint, camp, campsite, bus stand, bus stop, station, "?",
+                      nursery, proposed site, shiv mandir]
+# Trips from outside Uttarakhand (R4, 16 Dec 2026): the routing map covers this box (lon/lat);
+# outside Uttarakhand only these kinds are loaded, also search only (reports in Uttarakhand never
+# match "Delhi"). Inside Uttarakhand every kind above is loaded.
+search_box: [76.5, 28.0, 81.4, 31.9]
+outside_kinds: [city, town, suburb, railway_station, bus_station, airport]

@@ -25,7 +25,7 @@ from cheqworld.geo.routing import (
     osrm_routes,
 )
 from cheqworld.journeys.hazards import Exclusions, Hazard, exclusion_set, known_hazards
-from cheqworld.journeys.valhalla import valhalla_routes
+from cheqworld.journeys.valhalla import valhalla_routes, valhalla_walk
 
 Point = tuple[float, float]   # (lat, lon)
 SAME_ROAD_M = 150.0           # two routes this close everywhere are the same road
@@ -169,22 +169,116 @@ def _hazard_out(h: Hazard, coords: list[list[float]], distance: float | None) ->
             "distance_from_start_m": None if h.lat is None else _along_m(coords, h.lat, h.lon)}
 
 
-def _snap_check(routes: list[dict], origin: Point, dest: Point) -> list[str]:
-    """Like OSRM: points far from any road get a warning; very far = outside the map."""
+def _snap_check(routes: list[dict], origin: Point, dest: Point) -> dict[str, str]:
+    """Like OSRM: points far from any road get a warning; very far = outside the map.
+    Returns {"start" | "end": warning} (a walking part replaces its warning, 16 Dec 2026)."""
     if not routes or not routes[0]["coords"]:
-        return []
+        return {}
     coords = routes[0]["coords"]
-    warnings = []
-    for label, (lat, lon), (rlon, rlat) in (("origin", origin, coords[0]),
-                                           ("destination", dest, coords[-1])):
+    warnings = {}
+    for part, label, (lat, lon), (rlon, rlat) in (("start", "origin", origin, coords[0]),
+                                                 ("end", "destination", dest, coords[-1])):
         moved = haversine_m(lat, lon, rlat, rlon)
         if moved > MAX_SNAP_M:
             raise NoRouteFound(f"No road route found: the {label} is outside the routing map "
                                "area (far from any mapped road in and around Uttarakhand).")
         if moved > FAR_FROM_ROAD_M:
-            warnings.append(f"The {label} is about {moved / 1000:.1f} km from the nearest mapped "
-                            "road; the route starts/ends at that road point.")
+            warnings[part] = (f"The {label} is about {moved / 1000:.1f} km from the nearest "
+                              "mapped road; the route starts/ends at that road point.")
     return warnings
+
+
+# ------------------------------------------------------------- treks (16 Dec 2026)
+ROAD_PLACE_M = 3_000.0
+
+
+async def _road_place(conn: Conn, lat: float, lon: float, lang: str) -> str | None:
+    """Nearest village or town to a road point (a trailhead like Gaurikund), in Hindi when OSM
+    has a Hindi name. Never a search-only place (a temple, a city outside Uttarakhand)."""
+    from cheqworld.fast_alerts.places import SETTLEMENTS
+    from cheqworld.journeys.places import DEVANAGARI, plain_name
+
+    row = (await conn.execute(text("""
+        SELECT name, alt_names FROM places
+        WHERE NOT search_only AND NOT is_mock AND kind = ANY(:kinds)
+          AND ST_DWithin(location, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, :m)
+        ORDER BY ST_Distance(location, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography)
+        LIMIT 1"""), {"lat": lat, "lon": lon, "m": ROAD_PLACE_M,
+                       "kinds": list(SETTLEMENTS)})).first()
+    if row is None:
+        return None
+    if lang == "hi":
+        hindi = next((n for n in (row.alt_names or []) if DEVANAGARI.search(n)), None)
+        if hindi:
+            return hindi
+    return plain_name(row.name)
+
+
+def _walk_time(distance_m: float, routing: RoutingRules) -> dict[str, int]:
+    slow, fast = routing.walk_speed_kmh
+    km = distance_m / 1000.0
+    return {"min_s": int(round(km / fast * 3600)), "max_s": int(round(km / slow * 3600))}
+
+
+def _time_words(t: dict[str, int], routing: RoutingRules, lang: str) -> str:
+    """"5-7 h" / "30-45 min" (rounded: a walking time is a rough guide)."""
+    def up(x: float) -> int:                 # 2.5 -> 3 (round() would give 2)
+        return int(x + 0.5)
+    if t["max_s"] < 5400:
+        a, b = (max(5, up(t[k] / 300) * 5) for k in ("min_s", "max_s"))
+        return routing.text("minutes", lang, n=str(a) if a == b else f"{a}-{b}")
+    a, b = max(1, up(t["min_s"] / 3600)), max(1, up(t["max_s"] / 3600))
+    return routing.text("hours", lang, n=str(a) if a == b else f"{a}-{b}")
+
+
+async def _walks(conn: Conn, settings: Settings, routing: RoutingRules, hazards: list[Hazard],
+                 road: list[list[float]], origin: Point, dest: Point, lang: str,
+                 snap: dict[str, str]) -> tuple[list[dict[str, Any]], list[str]]:
+    """The walking part at each end that is far from the road (Kedarnath from Gaurikund):
+    Valhalla's path on foot, timed with routing.walk_speed_kmh. Hazards near the path are
+    listed (never routed around on foot). Returns (walks, warnings); a side without a usable
+    path keeps its "km from the nearest mapped road" warning."""
+    walks, warnings = [], []
+    sides = (("start", origin, (road[0][1], road[0][0])),
+             ("end", dest, (road[-1][1], road[-1][0])))
+    for part, point, road_pt in sides:
+        if haversine_m(*point, *road_pt) <= routing.walk_min_gap_m:
+            if part in snap:
+                warnings.append(snap[part])
+            continue
+        a, b = (point, road_pt) if part == "start" else (road_pt, point)
+        try:
+            path = await valhalla_walk(settings, a, b,
+                                       max_hiking_difficulty=routing.walk_max_hiking_difficulty)
+        except (NoRouteFound, RoutingUnavailable):
+            path = None
+        if path is None or not path["coords"] or path["distance_m"] > routing.walk_max_km * 1000:
+            if part in snap:
+                warnings.append(snap[part])
+            continue
+        coords = path["coords"]
+        reach = coords[0] if part == "start" else coords[-1]
+        short = haversine_m(point[0], point[1], reach[1], reach[0])
+        if short > routing.walk_min_gap_m:
+            warnings.append(routing.text("walk_short", lang, km=f"{short / 1000:.1f}",
+                                         label=routing.text(f"walk_label_{part}", lang)))
+        t = _walk_time(path["distance_m"], routing)
+        place = await _road_place(conn, road_pt[0], road_pt[1], lang)
+        box = _box(coords, max(BOX_MARGIN_M, settings.route_hazard_buffer_m))
+        near = sorted(((d, h) for h in hazards
+                       if (d := _on_route(h, coords, settings, box)) is not None),
+                      key=lambda p: _along_m(coords, p[1].lat, p[1].lon))
+        walks.append({
+            "part": part, "distance_m": int(round(path["distance_m"])), "time_estimate": t,
+            "geometry": {"type": "LineString", "coordinates": coords},
+            "road_point": {"lat": round(road_pt[0], 6), "lon": round(road_pt[1], 6)},
+            "road_place": place,
+            "hazards_on_walk": [_hazard_out(h, coords, d) for d, h in near],
+            "text": routing.text(f"walk_{part}", lang,
+                                 place=place or f"{road_pt[0]:.4f}, {road_pt[1]:.4f}",
+                                 km=f"{path['distance_m'] / 1000:.1f}",
+                                 time=_time_words(t, routing, lang))})
+    return walks, warnings
 
 
 class _Down:
@@ -219,10 +313,13 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
         engine = "osrm"
     if not direct:
         raise NoRouteFound("No road route found.")
-    warnings += _snap_check(direct, origin, dest)
+    snap = _snap_check(direct, origin, dest)
+    if engine == "osrm":
+        warnings += list(snap.values())
     fastest, extra = direct[0], direct[1:2]
 
     picked: list[tuple[str, dict, list[Hazard]]] = []
+    valhalla_down = False      # failed on a later call: no walking path either (review #7)
     if engine == "osrm":
         warnings.append(routing.text("fallback", lang))
         picked = [("fastest", fastest, []), *[("other", r, []) for r in extra]]
@@ -248,6 +345,7 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
             if suggested is _Down:
                 warnings.append(routing.text("fallback", lang))
                 picked = [("fastest", fastest, [])]
+                valhalla_down = True
             elif suggested is None:
                 sure = exclusion_set(full.used + full.dropped, include_unverified=False,
                                      origin=origin, dest=dest,
@@ -258,6 +356,7 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
                     if suggested is _Down:
                         suggested = None
                         warnings.append(routing.text("fallback", lang))
+                        valhalla_down = True
                 else:   # only UNVERIFIED reports block it: the direct road is the suggestion
                     suggested, avoided = fastest, []
                 if suggested is not None:
@@ -349,9 +448,16 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
         {"id": h.id, "title": h.title, "label": h.label, "district": d,
          "text": routing.text("district_warning", lang, district=names.get(d, d), title=h.title)}
         for h, d in matched]
+    walks: list[dict[str, Any]] = []
+    if engine == "valhalla" and valhalla_down:
+        warnings[:0] = list(snap.values())     # (with OSRM they were added at the start)
+    elif engine == "valhalla":
+        walks, walk_warnings = await _walks(conn, settings, routing, hazards, fastest["coords"],
+                                            origin, dest, lang, snap)
+        warnings[:0] = walk_warnings      # first, as the "far from the road" warning was
     result = {"notice": routing.text("notice", lang), "status": status, "engine": engine,
               "warnings": warnings, "district_warnings": district_warnings,
-              "routes": out_routes}
+              "routes": out_routes, "walks": walks}
     if message:
         result["message"] = message
     return result

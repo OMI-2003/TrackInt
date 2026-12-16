@@ -21,8 +21,8 @@ async def nearest_place(conn: Conn, point: GeoPoint, max_m: float = 10_000,
 
     name = (await conn.execute(
         select(p.c.name)
-        .where(p.c.kind.in_(SETTLEMENTS), func.ST_DWithin(p.c.location, here, max_m),
-               *real_only)
+        .where(p.c.kind.in_(SETTLEMENTS), p.c.search_only.is_(False),
+               func.ST_DWithin(p.c.location, here, max_m), *real_only)
         .order_by(p.c.is_mock, func.ST_Distance(p.c.location, here))
         .limit(1))).scalar_one_or_none()
     return plain_name(name) if name else None    # no OSM marks in titles (fix M, 14 Dec 2026)

@@ -280,6 +280,9 @@ places = Table(
     Column("district", Text),
     *source_columns(),
     Column("is_mock", Boolean, nullable=False, server_default=text("false")),
+    # 16 Dec 2026: landmarks and towns outside Uttarakhand, for place search only (never used to
+    # place a report or to name an alert).
+    Column("search_only", Boolean, nullable=False, server_default=text("false")),
 )
 Index("ix_places_location", places.c.location, postgresql_using="gist")
 Index("ix_places_names_lower", places.c.names_lower, postgresql_using="gin")

@@ -473,7 +473,9 @@ def test_demo_hindi_tap_hint_login_and_place_kinds(settings):
                     'kinds: { city: "शहर", town: "कस्बा", village: "गाँव", hamlet: "बस्ती", '
                     'locality: "इलाका", suburb: "मोहल्ला", clinic: "क्लिनिक", '
                     'hospital: "अस्पताल", pharmacy: "दवा की दुकान", police: "पुलिस", '
-                    'fire_station: "दमकल केंद्र", shelter: "आश्रय" }'):
+                    'fire_station: "दमकल केंद्र", shelter: "आश्रय",',
+                    # landmarks in place search (16 Dec 2026)
+                    'temple: "मंदिर"', 'railway_station: "रेलवे स्टेशन"', 'lake: "झील"'):
         assert snippet in hi, snippet
     choices = text.split("function applyChoices(l) {", 1)[1].split("\n}\n", 1)[0]
     assert '"username", "password"' in choices
@@ -577,3 +579,13 @@ def test_demo_summary_is_quiet_for_screen_readers_and_shows_when_offline(setting
     assert 'id="stats" aria-live' not in demo
     assert '$("t-live").classList.toggle("off", true)' in demo and ".live.off" in demo
     assert "@media (forced-colors: active)" in demo and "#5B6573" not in demo
+
+
+def test_demo_shows_the_walking_part_of_a_trek(settings):
+    """Treks (16 Dec 2026): the walking card (time, km, text, hazards near the path) and a dotted
+    green line on the map; walk cards are not route cards (highlight() counts .route)."""
+    text = page(settings, "/demo").text
+    plan = text.split("async function planJourney() {", 1)[1].split("\n}\n", 1)[0]
+    assert "for (const w of body.walks || [])" in plan and "w.hazards_on_walk" in plan
+    assert 'class: "walkcard"' in plan and 'routeStyle("walk")' in plan
+    assert 'walkEnd: "सड़क से आगे पैदल"' in text

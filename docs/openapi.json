@@ -833,7 +833,7 @@
           "public"
         ],
         "summary": "Find a place or facility by name (journey planner)",
-        "description": "Villages, towns and facilities in and around Uttarakhand by English, Hindi or a slightly\nmisspelt name, from our own OpenStreetMap data (no outside service).",
+        "description": "Villages, towns, facilities and landmarks (temples, lakes, peaks, stations, airports...)\nin Uttarakhand, plus towns, stations and airports on the way from Delhi / Chandigarh / western\nUP, by English, Hindi or a slightly misspelt name, from our own OpenStreetMap data (no\noutside service). The same place is shown once.",
         "operationId": "place_search_v1_places_search_get",
         "parameters": [
           {

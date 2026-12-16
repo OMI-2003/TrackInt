@@ -185,8 +185,10 @@ async def resolve_place(engine: DB, settings: SettingsDep,
 async def place_search(engine: DB, settings: SettingsDep,
                        q: str = Query(..., min_length=2, max_length=60),
                        limit: int = Query(8, ge=1, le=20)):
-    """Villages, towns and facilities in and around Uttarakhand by English, Hindi or a slightly
-    misspelt name, from our own OpenStreetMap data (no outside service)."""
+    """Villages, towns, facilities and landmarks (temples, lakes, peaks, stations, airports...)
+    in Uttarakhand, plus towns, stations and airports on the way from Delhi / Chandigarh / western
+    UP, by English, Hindi or a slightly misspelt name, from our own OpenStreetMap data (no
+    outside service). The same place is shown once."""
     from cheqworld.journeys.places import ATTRIBUTION, search_places
 
     async with engine.connect() as conn:
