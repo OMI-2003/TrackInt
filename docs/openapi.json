@@ -887,8 +887,8 @@
         "tags": [
           "public"
         ],
-        "summary": "Plan a journey around known hazards (journey planner)",
-        "description": "A SUGGESTED route around road-blocking reports and the FASTEST direct road with every\nhazard on it: the traveller decides (Omar, 2 Dec 2026). Never says a road is safe.",
+        "summary": "Plan a journey: fastest + fewest known hazards (car/bike/walk)",
+        "description": "The FASTEST route for the travel mode and the route with the FEWEST KNOWN HAZARDS (one\nroute when they are the same): the traveller decides (Omar, 2 + 16 Dec 2026). Never says a\nroad is safe.",
         "operationId": "journeys_v1_journeys_post",
         "requestBody": {
           "content": {
@@ -4276,6 +4276,16 @@
             ],
             "title": "Lang",
             "default": "en"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "car",
+              "bike",
+              "walk"
+            ],
+            "title": "Mode",
+            "default": "car"
           }
         },
         "type": "object",

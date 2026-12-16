@@ -136,7 +136,8 @@ check(maskRings({ type: "Point", coordinates: [79, 30] }).length === 0, "not an 
 
 def run_journey(body: str, tmp_path: Path) -> None:
     code = (STUBS + page_code("JUI", "fmtDuration", "journeySummary", "hazardLine",
-                              "routeStyle") + "\n" + body + '\nsay("OK");\n')
+                              "routeStyle", "routeKey", "hazardChip") + "\n" + body
+            + '\nsay("OK");\n')
     script = tmp_path / "journey_test.js"
     script.write_text(code, encoding="utf-8")
     out = subprocess.run([RUNNER, str(script)], capture_output=True, text=True, timeout=30)
@@ -197,11 +198,27 @@ check(hi === "असत्यापित: ऋषिकेश के पास �
 
 
 def test_route_styles_tell_the_routes_apart(tmp_path):
+    """Omar 16 Dec 2026: "it looks like a blue line, make it thinner". Two solid thin lines in
+    different colours; the walking part is dotted."""
     run_journey("""
-const s = routeStyle("suggested"), f = routeStyle("fastest"), o = routeStyle("other");
-check(s.weight > f.weight && f.weight > o.weight, "weights");
-check(!s.dashArray && f.dashArray, "fastest dashed");
-check(s.color !== f.color && f.color !== o.color, "colours");
+const f = routeStyle("fastest"), h = routeStyle("fewer_hazards"), w = routeStyle("walk");
+check(f.weight <= 6 && h.weight <= 6, "thin");
+check(!f.dashArray && !h.dashArray && w.dashArray, "walk dotted only");
+check(f.color !== h.color && h.color !== w.color, "colours");
+check(routeKey({ kind: "fastest", fewest_hazards: true }) === "fewer_hazards", "one route");
+check(routeKey({ kind: "fastest", fewest_hazards: false }) === "fastest", "fastest");
+check(routeKey({ kind: "fewer_hazards", fewest_hazards: true }) === "fewer_hazards", "fewer");
+""", tmp_path)
+
+
+def test_hazard_chip_counts_and_never_says_safe(tmp_path):
+    run_journey("""
+check(hazardChip(0, "en") === "No known hazards", hazardChip(0, "en"));
+check(hazardChip(1, "en") === "1 known hazard", hazardChip(1, "en"));
+check(hazardChip(3, "en") === "3 known hazards", hazardChip(3, "en"));
+check(hazardChip(0, "hi") === "कोई ज्ञात ख़तरा नहीं", hazardChip(0, "hi"));
+check(hazardChip(2, "hi") === "2 ज्ञात ख़तरे", hazardChip(2, "hi"));
+for (const n of [0, 1, 4]) check(!/safe/i.test(hazardChip(n, "en")), "safe");
 """, tmp_path)
 
 

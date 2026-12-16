@@ -51,9 +51,39 @@ def test_one_road_blocking_category_among_several_is_enough():
     ("api_suggestion", ["earthquake"], "earthquake"),
     ("api_suggestion", ["landslide"], "news"),
 ])
-def test_everything_else_is_warn_only(kind, cats, source_kind):
+def test_only_road_blocking_reports_block_the_road(kind, cats, source_kind):
     h = hz.hazard_from_item(item(kind, cats, source_kind=source_kind), ROUTING)
-    assert not h.route_around and h.area is None
+    assert not h.route_around
+
+
+def test_any_report_is_avoided_by_the_fewest_hazards_route():
+    """16 Dec 2026 (Omar: "the safest route keeping the alerts in mind"): a report of any
+    category is a spot to keep away from; it does not block the road."""
+    h = hz.hazard_from_item(item("unverified_report", ["heavy_rain"]), ROUTING)
+    assert h.avoid and not h.route_around
+    assert h.radius_m == ROUTING.fewer_hazards.avoid_other_reports_m + ROUTING.rounding_margin_m
+    assert len(h.area) == 13
+
+
+def test_satellite_fires_are_avoided_without_the_rounding_margin():
+    h = hz.hazard_from_item(item("api_suggestion", ["fire"], source_kind="satellite_fire"),
+                            ROUTING)
+    assert h.avoid and h.radius_m == ROUTING.fewer_hazards.avoid_source_kinds["satellite_fire"]
+
+
+@pytest.mark.parametrize("source_kind", ["official_warning", "earthquake", "news",
+                                         "disaster_alert"])
+def test_warnings_quakes_news_are_never_avoid_areas(source_kind):
+    h = hz.hazard_from_item(item("api_suggestion", ["landslide"], source_kind=source_kind),
+                            ROUTING)
+    assert not h.avoid and h.area is None and h.radius_m == 0
+
+
+def test_severity_is_read_from_the_map_item():
+    it = item("api_suggestion", ["fire"], source_kind="satellite_fire")
+    it["severity"] = {"level": "high", "source": "suggested"}
+    assert hz.hazard_from_item(it, ROUTING).severity == "high"
+    assert hz.hazard_from_item(item("moderated_incident", ["fire"]), ROUTING).severity is None
 
 
 def test_past_events_are_never_hazards():
@@ -109,10 +139,30 @@ def test_too_many_areas_keeps_the_nearest_to_the_trip():
 
 
 def test_warn_only_hazards_never_become_areas():
-    fire = hz.hazard_from_item(item("moderated_incident", ["fire"]), ROUTING)
-    ex = hz.exclusion_set([fire], include_unverified=True, origin=ORIGIN, dest=DEST,
+    news = hz.hazard_from_item(item("api_suggestion", ["landslide"], source_kind="news"),
+                               ROUTING)
+    ex = hz.exclusion_set([news], include_unverified=True, origin=ORIGIN, dest=DEST,
                           max_perimeter_m=ROUTING.max_exclude_perimeter_m)
     assert ex.rings == [] and ex.used == []
+
+
+def test_only_blocking_keeps_road_blocking_reports():
+    fire = hz.hazard_from_item(item("moderated_incident", ["fire"], 30.25, 78.1), ROUTING)
+    slide = hazard()
+    every = hz.exclusion_set([fire, slide], include_unverified=True, origin=ORIGIN, dest=DEST,
+                             max_perimeter_m=ROUTING.max_exclude_perimeter_m)
+    blocks = hz.exclusion_set([fire, slide], include_unverified=True, only_blocking=True,
+                              origin=ORIGIN, dest=DEST,
+                              max_perimeter_m=ROUTING.max_exclude_perimeter_m)
+    assert every.used == [fire, slide] and blocks.used == [slide]
+
+
+def test_over_the_limit_road_blocks_are_kept_before_other_areas():
+    fire = hz.hazard_from_item(item("moderated_incident", ["fire"], 30.2, 78.15), ROUTING)
+    far_slide = hazard(lat=30.3, lon=78.3)
+    ex = hz.exclusion_set([fire, far_slide], include_unverified=True, origin=ORIGIN, dest=DEST,
+                          max_perimeter_m=10**9, max_vertices=13)
+    assert ex.used == [far_slide] and ex.dropped == [fire]
 
 
 def test_known_hazards_reads_the_public_map(monkeypatch):

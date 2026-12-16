@@ -157,6 +157,7 @@ Open **http://127.0.0.1:8000/flow** and log in at the top (moderator or admin). 
 | N5 | **/moderator** → type a place in **Search** (e.g. "almora") | Only matching cards; tabs To check / On the map / Closed | "Easy to find any card; items waiting more than 48 h close by themselves (reopenable)." |
 | N6 | **/demo** → Plan a journey: From "ISBT Dehradun" (bus stand), To "Kedarnath Mandir" (temple) | Car route to Gaurikund, then a dotted green walking part (~15 km on foot, 5-7 h) with its own card | "Place search now has temples, lakes, peaks, stations and airports; a trek shows the part on foot." |
 | N7 | Plan a journey From "Delhi" To "Rishikesh" | One road route from Delhi; hazards only inside Uttarakhand | "Trips from Delhi, Chandigarh or western UP work now." |
+| N8 | Plan a journey Dehradun → Haridwar; press 🚗 Car, 🏍️ Bike, 🚶 Walk | Thin route line with green A / red B points; times change with the mode (walk: hours); a road block on the way gives two cards: blue "Fastest" and teal "Fewest known hazards" | "Pick how you travel; we show the fastest way and the way with the fewest known hazards. You decide." |
 
 ## After the demo
 

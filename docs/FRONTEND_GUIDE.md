@@ -506,45 +506,70 @@ places outside are for search only: they are never used to place a report.
               "source": "OpenStreetMap"}]}
 ```
 
-### 3.7c Journey planner: plan – `POST /v1/journeys` (2 Dec 2026)
+### 3.7c Journey planner: plan – `POST /v1/journeys` (2 Dec 2026; modes + two routes 16 Dec 2026)
 
-Owner's rule: **suggest the best way around; the traveller decides.** Show every route returned.
+Owner's rule: **show the fastest route and the route with the fewest known hazards; the
+traveller decides.** Show every route returned. Never call a route "safe" or "safest".
 
 ```json
-{"origin": {"place_id": "place:3f1…"}, "destination": {"lat": 30.11, "lon": 78.27}, "lang": "en"}
+{"origin": {"place_id": "place:3f1…"}, "destination": {"lat": 30.11, "lon": 78.27},
+ "lang": "en", "mode": "car"}
 ```
+- `mode`: `car` (default), `bike` (motorbike / scooter), `walk` (on foot, mountain paths
+  allowed, alpine routes never). The mode changes the roads and paths used and the times.
+  Offer three buttons (EN Car / Bike / Walk, HI कार / बाइक / पैदल) and plan again when it changes.
+
 ```json
 {"notice": "Routes from OpenStreetMap data. … No alert does not mean a road is passable …",
- "status": "ok", "engine": "valhalla", "warnings": [], "district_warnings": [],
- "sources": ["…"],
+ "status": "ok", "engine": "valhalla", "mode": "car", "warnings": [], "district_warnings": [],
+ "sources": ["…"], "walks": [],
  "routes": [
-  {"kind": "suggested", "name": "Suggested: around known hazards", "distance_m": 52000.0,
-   "duration_engine_s": 4800, "time_estimate": {"min_s": 6240, "max_s": 8640},
+  {"kind": "fastest", "name": "Fastest", "fewest_hazards": false, "distance_m": 50400.0,
+   "duration_engine_s": 3600, "time_estimate": {"min_s": 4560, "max_s": 6240},
    "geometry": {"type": "LineString", "coordinates": [[78.03, 30.32], "…"]},
-   "hazards_avoided": [{"title": "Landslide near Tapovan", "kind": "moderated_incident",
-                        "confirmed": true, "avoid_radius_m": 1500, "point": {"…": "…"},
-                        "distance_from_start_m": 18200, "…": "…"}],
-   "hazards_on_route": [],
-   "why": "Goes around Landslide near Tapovan (CONFIRMED); about 26 min longer than the direct road."},
-  {"kind": "fastest", "name": "Fastest: direct", "…": "…",
-   "hazards_on_route": [{"title": "Landslide near Tapovan", "…": "…"}],
-   "why": "Passes Landslide near Tapovan (CONFIRMED). Your choice: check official advice before you go."}
+   "hazards_count": 1, "hazards_avoided": [],
+   "hazards_on_route": [{"title": "Landslide near Tapovan", "kind": "moderated_incident",
+                         "confirmed": true, "avoid_radius_m": 1500, "point": {"…": "…"},
+                         "distance_from_start_m": 18200, "…": "…"}],
+   "why": "Passes Landslide near Tapovan (CONFIRMED). Your choice: check official advice before you go."},
+  {"kind": "fewer_hazards", "name": "Fewest known hazards", "fewest_hazards": true,
+   "distance_m": 66200.0, "…": "…", "hazards_count": 0,
+   "hazards_avoided": [{"title": "Landslide near Tapovan", "…": "…"}], "hazards_on_route": [],
+   "why": "Avoids Landslide near Tapovan (CONFIRMED); about 52 min longer than the fastest route."}
  ]}
 ```
 
-- `kind`: `suggested` (goes around road-blocking reports, thick line), `fastest` (direct road,
-  dashed), `other`. With nothing to go around there is one `suggested` route.
-- `status: "no_way_around"`: only the `fastest` route and a `message` ("No known way around …").
-  Show the message prominently.
+- `kind`: `fastest` (quickest for the mode) and `fewer_hazards` (fewest known hazards). When no
+  other route has fewer known hazards there is ONE route: `kind: "fastest"`,
+  `fewest_hazards: true`, name "Fastest and fewest known hazards". Colour by `fewest_hazards`
+  (the demo: fastest blue, fewest known hazards teal), thin lines, a start and an end marker.
+- How "fewest known hazards" is chosen: every hazard on a route counts (moderator-confirmed
+  more than UNVERIFIED, news least; higher severity more; a report that can block the road a
+  lot); an official district warning counts once for a route entering that district. A route
+  more than 2x slower than the fastest is not offered, unless the fastest has a road block.
+  Settings: `config/routing.yaml` `fewer_hazards`.
+- A route that goes around a CONFIRMED road block always comes before one that passes it,
+  whatever the other hazards. `fewest_hazards: true` on a single route only after a real
+  comparison: with the OSRM fallback, a failed second engine call or a quieter route set aside
+  as too slow, the single route is just "Fastest" (`fewest_hazards: false`).
+- `hazards_count` = `hazards_on_route` + official warnings for districts the route enters (show
+  it as a chip: "No known hazards" / "2 known hazards" – never "safe"). The choice weighs
+  hazards (a confirmed critical one counts more than several low UNVERIFIED ones), so the
+  fewest-known-hazards route can show a higher count: show its `why`.
+- A start or destination inside a road-block area gives a `warnings` line, not `no_way_around`.
+- `status: "no_way_around"`: the best route still passes a CONFIRMED road block; a `message`
+  ("No known way around …"). Show the message prominently.
 - Hazard labels: `kind` moderated_incident = CONFIRMED, unverified_report = UNVERIFIED,
   api_suggestion + `source_kind` official_warning / satellite_fire / earthquake / news.
 - `district_warnings`: official warnings for districts the route crosses (no point on the map).
 - `time_estimate` is a range; never show one exact time. Always show `notice` and `warnings`.
-- `422`: no road route / a point far outside the map / unknown `place_id`. `503`: no engine.
-- Never call a route "safe" or "clear".
+  Walking times use 2-3 km/h on hill roads and 4-5 km/h on the plains.
+- `422`: no route / a point far outside the map / unknown `place_id` / unknown `mode` / a walk
+  over 100 km in a straight line ("Too far to plan on foot … Choose car or bike."). `503`: no
+  engine (walking needs Valhalla; car and bike fall back to OSRM with hazards only listed).
 
-**Treks: `walks` (16 Dec 2026).** When the start or the destination is more than 1 km from the
-end of the road (Kedarnath temple, Yamunotri, Hemkund Sahib, a peak), the answer has the walking
+**Treks: `walks` (16 Dec 2026; car and bike only – in `walk` mode the whole route is on foot).**
+When the start or the destination is more than 1 km from the end of the road (Kedarnath temple, Yamunotri, Hemkund Sahib, a peak), the answer has the walking
 part on the mapped path. Always a list (empty when there is nothing to walk):
 
 ```json

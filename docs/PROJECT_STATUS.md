@@ -93,6 +93,7 @@ shown at once (`UNVERIFIED_DISPLAY_ENABLED=true`), all AI helpers on.
 | Nearby help (hospital, police, fire, shelter, pharmacy) | done | `/v1/facilities/nearby` |
 | Routes with hazards near the route | done, **on hold** | `POST /v1/routes` (needs OSRM) |
 | Journey planner covers every place (16 Dec 2026): landmarks in place search (temples, lakes, peaks, stations, airports...; search only), the same place once, walking part of treks (Kedarnath from Gaurikund), trips from Delhi / Chandigarh / western UP (bigger road map) | done | `/demo` Plan a journey, `GET /v1/places/search`, `POST /v1/journeys` (`walks`) |
+| Journey planner: travel modes car / bike / walk and two routes – Fastest + Fewest known hazards (scored by kind, severity, road blocks, district warnings); thin lines with A / B points on /demo (16 Dec 2026) | done | `/demo` Plan a journey, `POST /v1/journeys` (`mode`, `fewest_hazards`, `hazards_count`) |
 | Push notifications (website, per district) | built, **off** until going online | `/v1/push/subscriptions` |
 | Citizen accounts / login | not started | planned: Supabase Auth, owner not decided |
 

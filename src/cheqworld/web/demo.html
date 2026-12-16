@@ -152,9 +152,20 @@ details.riskrow > summary { cursor: pointer; list-style-position: outside; }
 /* Journey planner (Omar 2 Dec 2026): suggest the best way around; the traveller decides. */
 .sugg { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .sugg button { width: 100%; text-align: left; }
-.route { display: grid; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
-.walkcard { display: grid; gap: 4px; background: var(--card); border: 1px dashed var(--sev-green); border-radius: 12px; padding: 10px 12px; }
-.route.on { outline: 2px solid var(--accent); }
+/* 16 Dec 2026 (Omar): travel modes, two routes (fastest + fewest known hazards), thin lines, A/B points. */
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.modes button { min-height: 40px; font-weight: 600; }
+.route { display: grid; gap: 6px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--rc, var(--accent));
+         border-radius: 12px; padding: 10px 12px; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.route .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--rc, var(--accent)); margin-right: 8px; }
+.route .time { font: 700 18px/1.2 var(--f-head); }
+.walkcard { display: grid; gap: 4px; background: var(--card); border: 1px dashed var(--muted); border-radius: 12px; padding: 10px 12px; }
+.route.on { box-shadow: 0 0 0 2px var(--rc, var(--accent)) inset, 0 6px 18px rgba(0,0,0,.35); }
+.hz { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card2); }
+.hz.some { border-color: var(--sev-orange); color: var(--sev-orange); }
+.pin { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 3px solid #fff; color: #fff;
+       font: 800 11px/1 var(--f-body); box-shadow: 0 2px 8px rgba(0,0,0,.55); box-sizing: border-box; }
+.pin-a { background: #22C55E; } .pin-b { background: #EF4444; }
 .route ul { margin: 0; padding-left: 18px; font-size: 13px; }
 .stop { border-left: 3px solid var(--crit); padding-left: 10px; font-weight: 600; }
 /* Forecast advisories (11 Dec 2026): diamonds, so they never look like reports or API items. */
@@ -268,7 +279,12 @@ details.riskrow > summary { cursor: pointer; list-style-position: outside; }
       <div class="col">
         <section class="card" id="journey">
           <h2 id="t-journey">Plan a journey</h2>
-          <div class="muted" id="t-journey-help">Suggests a way around reported road blocks and always shows the direct road too. You decide.</div>
+          <div class="muted" id="t-journey-help">Shows the fastest route and the route with the fewest known hazards. You decide.</div>
+          <div class="modes" role="group" aria-label="Travel by">
+            <button type="button" data-mode="car" aria-pressed="true"><span id="t-mode-car">🚗 Car</span></button>
+            <button type="button" data-mode="bike" aria-pressed="false"><span id="t-mode-bike">🏍️ Bike</span></button>
+            <button type="button" data-mode="walk" aria-pressed="false"><span id="t-mode-walk">🚶 Walk</span></button>
+          </div>
           <label><span id="t-from">From</span>
             <div class="row"><input id="jFrom" autocomplete="off" placeholder="e.g. Dehradun" style="flex:1 1 160px">
               <button type="button" id="jFromMap"><span id="t-onmap1">Tap on map</span></button></div></label>
@@ -341,7 +357,8 @@ const UI = {
         "t-behind": "Behind the scenes", "t-behind-help": "What the backend did with the report you just sent. Needs a moderator login (it shows internal details).",
         "t-risk": "District risk", all: "All topics", none: "No known alerts. This does NOT mean the area is safe.", items: " alerts",
         open: "Close", tapped: "Report place set on the map", "t-searchplace": "Search a place", placeSet: "Report place set:", nopl: "Add a place: use your location or tap the map.",
-        "t-journey": "Plan a journey", "t-journey-help": "Suggests a way around reported road blocks and always shows the direct road too. You decide.",
+        "t-journey": "Plan a journey", "t-journey-help": "Shows the fastest route and the route with the fewest known hazards. You decide.",
+        "t-mode-car": "🚗 Car", "t-mode-bike": "🏍️ Bike", "t-mode-walk": "🚶 Walk",
         "t-from": "From", "t-to": "To", "t-onmap1": "Tap on map", "t-onmap2": "Tap on map", "t-swap": "Swap", "t-plan": "Plan journey",
         "t-forecast": "Forecast: next 3 days", fcNone: "No forecast advisory right now. This does NOT mean the area is safe.",
         fcOff: "Forecast not shown (source not switched on or data too old).", fcFrom: "From: ", fcStale: "too old", watch: "Watch", warning: "Warning",
@@ -373,7 +390,8 @@ const UI = {
         "t-behind": "पर्दे के पीछे", "t-behind-help": "आपकी भेजी सूचना के साथ बैकएंड ने क्या किया। इसके लिए मॉडरेटर लॉगिन चाहिए।",
         "t-risk": "ज़िले का जोखिम", all: "सभी विषय", none: "कोई ज्ञात अलर्ट नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।", items: " अलर्ट",
         open: "बंद करें", tapped: "सूचना की जगह नक्शे पर चुनी गई", "t-searchplace": "जगह खोजें", placeSet: "सूचना की जगह चुनी गई:", nopl: "जगह जोड़ें: अपनी जगह इस्तेमाल करें या नक्शे पर टैप करें।",
-        "t-journey": "यात्रा की योजना", "t-journey-help": "रिपोर्ट की गई सड़क रुकावटों से बचने का रास्ता सुझाता है और सीधा रास्ता भी दिखाता है। फ़ैसला आपका।",
+        "t-journey": "यात्रा की योजना", "t-journey-help": "सबसे तेज़ रास्ता और सबसे कम ज्ञात ख़तरों वाला रास्ता दिखाता है। फ़ैसला आपका।",
+        "t-mode-car": "🚗 कार", "t-mode-bike": "🏍️ बाइक", "t-mode-walk": "🚶 पैदल",
         "t-from": "कहाँ से", "t-to": "कहाँ तक", "t-onmap1": "नक्शे पर चुनें", "t-onmap2": "नक्शे पर चुनें", "t-swap": "बदलें", "t-plan": "रास्ता खोजें",
         "t-forecast": "पूर्वानुमान: अगले 3 दिन", fcNone: "अभी कोई पूर्वानुमान सलाह नहीं। इसका मतलब यह नहीं कि इलाका सुरक्षित है।",
         fcOff: "पूर्वानुमान नहीं दिखाया गया (स्रोत चालू नहीं या जानकारी पुरानी)।", fcFrom: "स्रोत: ", fcStale: "पुराना", watch: "सावधान", warning: "चेतावनी",
@@ -827,18 +845,20 @@ async function followTrace(reportId) {
 const JUI = {
   en: { h: "h", min: "min", km: "km", fromStart: "from start", confirmed: "CONFIRMED", unverified: "UNVERIFIED",
         official: "official warning", satellite: "satellite detection", quake: "earthquake", news: "news", disaster: "international disaster alert",
-        avoided: "Goes around:", passes: "On this route:", districts: "Official warnings on the way:",
+        avoided: "Avoids:", passes: "On this route:", districts: "Official warnings on the way:",
         pickFrom: "Tap the map to set the start", pickTo: "Tap the map to set the destination",
         need: "Choose where from and where to.", none: "No match. Try another spelling or tap the map.",
         mapPoint: "Point on the map", failed: "Could not plan the journey: ",
-        walk: "On foot", walkStart: "On foot to the road", walkEnd: "On foot from the road", walkHazards: "Near the path:" },
+        walk: "On foot", walkStart: "On foot to the road", walkEnd: "On foot from the road", walkHazards: "Near the path:",
+        start: "Start", end: "Destination", noHz: "No known hazards", oneHz: "1 known hazard", manyHz: " known hazards" },
   hi: { h: "घं", min: "मि", km: "किमी", fromStart: "शुरुआत से", confirmed: "पुष्टि हुई", unverified: "असत्यापित",
         official: "सरकारी चेतावनी", satellite: "उपग्रह से पता चला", quake: "भूकंप", news: "ख़बर", disaster: "अंतरराष्ट्रीय आपदा चेतावनी",
         avoided: "इनसे बचकर:", passes: "इस रास्ते पर:", districts: "रास्ते में सरकारी चेतावनियाँ:",
         pickFrom: "शुरुआत चुनने के लिए नक्शे पर टैप करें", pickTo: "मंज़िल चुनने के लिए नक्शे पर टैप करें",
         need: "कहाँ से और कहाँ तक चुनें।", none: "कुछ नहीं मिला। दूसरी स्पेलिंग आज़माएँ या नक्शे पर टैप करें।",
         mapPoint: "नक्शे पर चुनी जगह", failed: "रास्ता नहीं मिल सका: ",
-        walk: "पैदल", walkStart: "सड़क तक पैदल", walkEnd: "सड़क से आगे पैदल", walkHazards: "रास्ते के पास:" },
+        walk: "पैदल", walkStart: "सड़क तक पैदल", walkEnd: "सड़क से आगे पैदल", walkHazards: "रास्ते के पास:",
+        start: "शुरुआत", end: "मंज़िल", noHz: "कोई ज्ञात ख़तरा नहीं", oneHz: "1 ज्ञात ख़तरा", manyHz: " ज्ञात ख़तरे" },
 };
 function fmtDuration(s, l) {
   const t = JUI[l] || JUI.en, m = Math.round(s / 60), h = Math.floor(m / 60), r = m % 60;
@@ -860,19 +880,44 @@ function hazardLine(h, l) {
   const said = h.title.toLowerCase().includes(String(tag).toLowerCase());
   return h.title + (said ? "" : " · " + tag) + where;
 }
+// Thin solid lines on a dark edge (Omar 16 Dec 2026: "make it thinner"); the walking part dotted.
 function routeStyle(kind) {
-  if (kind === "suggested") return { weight: 7, color: "#1D5FD1", dashArray: null, opacity: 0.9 };
-  if (kind === "fastest") return { weight: 5, color: "#F29A4A", dashArray: "8 8", opacity: 0.85 };
-  if (kind === "walk") return { weight: 4, color: "#46D392", dashArray: "2 8", opacity: 0.95 };
-  return { weight: 3, color: "#9AA4B2", dashArray: null, opacity: 0.6 };
+  if (kind === "fewer_hazards") return { weight: 5, color: "#2DD4BF", dashArray: null, opacity: 1, lineCap: "round", lineJoin: "round" };
+  if (kind === "walk") return { weight: 4, color: "#F1F5F9", dashArray: "1 8", opacity: 0.95, lineCap: "round" };
+  return { weight: 5, color: "#4C8DFF", dashArray: null, opacity: 1, lineCap: "round", lineJoin: "round" };
 }
-let journeyPick = null, journeyShown = false, journeyLayer = null, journeyLines = [];
+// The one route returned when the fastest also has the fewest known hazards gets that colour.
+function routeKey(r) { return r.fewest_hazards ? "fewer_hazards" : r.kind; }
+function hazardChip(n, l) {
+  const t = JUI[l] || JUI.en;
+  return n === 0 ? t.noHz : n === 1 ? t.oneHz : n + t.manyHz;
+}
+let journeyPick = null, journeyShown = false, journeyLayer = null, journeyLines = [], journeyMarks = [], journeyMode = "car", endsLayer = null, journeyAsked = 0;
+function clearJourney() {
+  if (journeyLayer) journeyLayer.remove();
+  journeyLayer = null; journeyLines = []; journeyMarks = [];
+}
+// Start "A" (green) and destination "B" (red) on the map as soon as they are chosen.
+function drawEnds() {
+  if (!map) return;
+  if (endsLayer) endsLayer.remove();
+  endsLayer = L.layerGroup().addTo(map);
+  const t = JUI[lang] || JUI.en;
+  for (const [which, letter, word] of [["from", "A", t.start], ["to", "B", t.end]]) {
+    const p = journeyPoints[which];
+    if (!p) continue;
+    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "", html: el("div", { class: "pin pin-" + letter.toLowerCase() }, letter),
+      iconSize: [24, 24], iconAnchor: [12, 12] }), zIndexOffset: 1000, keyboard: false })
+      .bindTooltip(el("span", null, word + (p.name ? ": " + p.name : ""))).addTo(endsLayer);
+  }
+}
 const journeyPoints = { from: null, to: null };
 function setJourneyPoint(which, p) {
   journeyPick = null;
   journeyPoints[which] = p;
   $(which === "from" ? "jFrom" : "jTo").value = p.name || (JUI[lang] || JUI.en).mapPoint + " " + p.lat.toFixed(3) + ", " + p.lon.toFixed(3);
   $(which === "from" ? "jFromList" : "jToList").replaceChildren();
+  drawEnds();
 }
 // One place search for the journey boxes and the report form (Omar 14 Dec 2026).
 function kindName(k) { return (UI[lang].kinds || {})[k] || String(k || "").replace(/_/g, " "); }
@@ -916,19 +961,26 @@ function journeyBody(p) {
   return p.place_id ? { place_id: p.place_id } : { lat: p.lat, lon: p.lon };
 }
 function highlight(i) {
-  journeyLines.forEach((line, k) => line.setStyle({ opacity: k === i ? 1 : 0.35 }));
+  journeyLines.forEach(([casing, line], k) => {
+    casing.setStyle({ opacity: k === i ? 0.9 : 0.35, weight: k === i ? 8 : 7 });
+    line.setStyle({ opacity: k === i ? 1 : 0.45, weight: k === i ? 5 : 4 });
+    if (k === i) { casing.bringToFront(); line.bringToFront(); }
+  });
+  journeyMarks.forEach((m) => m.bringToFront());      // hazard dots stay on top of the lines
   document.querySelectorAll("#jResult .route").forEach((n, k) => n.classList.toggle("on", k === i));
 }
 async function planJourney() {
   const t = JUI[lang] || JUI.en;
   if (!journeyPoints.from || !journeyPoints.to) { toast(t.need); return; }
   $("jPlan").disabled = true;
+  const mine = ++journeyAsked;                         // a quick mode switch: newest answer wins
   let body;
   try {
     const res = await fetch("/v1/journeys", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ origin: journeyBody(journeyPoints.from), destination: journeyBody(journeyPoints.to), lang }) });
+      body: JSON.stringify({ origin: journeyBody(journeyPoints.from), destination: journeyBody(journeyPoints.to), lang, mode: journeyMode }) });
     body = await res.json();
-    if (!res.ok) { $("jResult").replaceChildren(el("div", { class: "stop" }, t.failed + (body.detail && typeof body.detail === "string" ? body.detail : res.status))); return; }
+    if (mine !== journeyAsked) return;
+    if (!res.ok) { clearJourney(); $("jResult").replaceChildren(el("div", { class: "stop" }, t.failed + (body.detail && typeof body.detail === "string" ? body.detail : res.status))); return; }
   } catch (e) { toast(t.failed + e.message); return; }
   finally { $("jPlan").disabled = false; }
   journeyShown = true;
@@ -938,11 +990,13 @@ async function planJourney() {
   if (body.district_warnings.length) out.push(el("div", null, el("b", null, t.districts),
     el("ul", { class: "reasons" }, body.district_warnings.map((w) => el("li", null, w.text)))));
   body.routes.forEach((r, i) => {
-    const sum = journeySummary(r, lang);
-    out.push(el("div", { class: "route", tabindex: "0", onclick: () => highlight(i) },
-      el("div", { class: "row between" }, el("b", { style: "color:" + routeStyle(r.kind).color }, sum.title),
-        el("span", { class: "muted" }, sum.time + " · " + sum.distance)),
-      el("div", null, r.why),
+    const sum = journeySummary(r, lang), color = routeStyle(routeKey(r)).color;
+    out.push(el("div", { class: "route", role: "button", tabindex: "0", style: "--rc:" + color, onclick: () => highlight(i),
+                         onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); highlight(i); } } },
+      el("div", { class: "row between" }, el("b", null, el("span", { class: "dot" }), sum.title),
+        el("span", { class: "hz" + (r.hazards_count ? " some" : "") }, hazardChip(r.hazards_count, lang))),
+      el("div", { class: "row between" }, el("span", { class: "time" }, sum.time), el("span", { class: "muted" }, sum.distance)),
+      el("div", { class: "muted" }, r.why),
       r.hazards_avoided.length ? el("div", null, el("span", { class: "muted" }, t.avoided),
         el("ul", null, r.hazards_avoided.map((h) => el("li", null, hazardLine(h, lang))))) : null,
       r.hazards_on_route.length ? el("div", null, el("span", { class: "muted" }, t.passes),
@@ -961,32 +1015,34 @@ async function planJourney() {
   out.push(el("div", { class: "notice" }, body.notice));
   $("jResult").replaceChildren(...out);
   if (!map) return;
-  if (journeyLayer) journeyLayer.remove();
+  clearJourney();
   journeyLayer = L.layerGroup().addTo(map);
-  journeyLines = [];
   const all = [];
   [...body.routes].reverse().forEach((r) => {
     const pts = r.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
     all.push(...pts);
-    const line = L.polyline(pts, routeStyle(r.kind)).bindTooltip(el("span", null, r.name)).addTo(journeyLayer);
-    journeyLines.unshift(line);
+    const casing = L.polyline(pts, { color: "#0B1220", weight: 10, opacity: 0.9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(journeyLayer);
+    const line = L.polyline(pts, routeStyle(routeKey(r))).bindTooltip(el("span", null, r.name)).addTo(journeyLayer);
+    line.on("click", () => highlight(body.routes.indexOf(r)));
+    journeyLines.unshift([casing, line]);
     for (const h of r.hazards_avoided) if (h.point && h.avoid_radius_m)
-      L.circle([h.point.coordinates[1], h.point.coordinates[0]], { radius: h.avoid_radius_m, color: "#FF5A5F", weight: 1, fillOpacity: 0.12 })
-        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer);
+      journeyMarks.push(L.circle([h.point.coordinates[1], h.point.coordinates[0]], { radius: h.avoid_radius_m, color: "#FF5A5F", weight: 1, fillOpacity: 0.12 })
+        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer));
     for (const h of r.hazards_on_route) if (h.point)
-      L.circleMarker([h.point.coordinates[1], h.point.coordinates[0]], { radius: 6, color: "#FF5A5F", fillOpacity: 0.8 })
-        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer);
+      journeyMarks.push(L.circleMarker([h.point.coordinates[1], h.point.coordinates[0]], { radius: 6, color: "#FF5A5F", fillOpacity: 0.8 })
+        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer));
   });
   for (const w of body.walks || []) {
     const pts = w.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
     all.push(...pts);
     L.polyline(pts, routeStyle("walk")).bindTooltip(el("span", null, t.walk)).addTo(journeyLayer);
     for (const h of w.hazards_on_walk) if (h.point)
-      L.circleMarker([h.point.coordinates[1], h.point.coordinates[0]], { radius: 6, color: "#FF5A5F", fillOpacity: 0.8 })
-        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer);
+      journeyMarks.push(L.circleMarker([h.point.coordinates[1], h.point.coordinates[0]], { radius: 6, color: "#FF5A5F", fillOpacity: 0.8 })
+        .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer));
   }
-  if (all.length) map.fitBounds(all, { padding: [16, 16] });
-  highlight(0);
+  drawEnds();
+  if (all.length) map.fitBounds(all, { padding: [28, 28] });
+  highlight(body.routes.length - 1);        // the fewest-known-hazards route first in view
 }
 wireSearch("from"); wireSearch("to");
 $("jFromMap").addEventListener("click", () => { journeyPick = "from"; toast((JUI[lang] || JUI.en).pickFrom); });
@@ -994,8 +1050,15 @@ $("jToMap").addEventListener("click", () => { journeyPick = "to"; toast((JUI[lan
 $("jSwap").addEventListener("click", () => {
   [journeyPoints.from, journeyPoints.to] = [journeyPoints.to, journeyPoints.from];
   [$("jFrom").value, $("jTo").value] = [$("jTo").value, $("jFrom").value];
+  drawEnds();
 });
 $("jPlan").addEventListener("click", planJourney);
+// Travel mode (Omar 16 Dec 2026: walk, bike or car): changes the roads the engine may use.
+document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+  journeyMode = b.dataset.mode;
+  document.querySelectorAll("[data-mode]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  if (journeyShown && journeyPoints.from && journeyPoints.to) planJourney();
+}));
 
 // --------------------------------------------------------------------------------- start
 initMap();

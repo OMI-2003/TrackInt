@@ -181,6 +181,21 @@ def test_no_walk_is_tried_when_valhalla_failed(trailhead, monkeypatch):
     assert any("destination is about" in w for w in body["warnings"])
 
 
+def test_walk_mode_has_no_separate_walking_part(trailhead, monkeypatch):
+    """16 Dec 2026: in walk mode the whole route is already on foot (Valhalla pedestrian)."""
+    Fake(monkeypatch)
+    walks = Walks(monkeypatch)
+    body = plan(trailhead, destination=TEMPLE, mode="walk").json()
+    assert body["walks"] == [] and walks.calls == []
+    assert any("destination is about" in w for w in body["warnings"])
+
+
+def test_bike_trips_get_the_walking_part_too(trailhead, monkeypatch):
+    Fake(monkeypatch)
+    Walks(monkeypatch)
+    assert len(plan(trailhead, destination=TEMPLE, mode="bike").json()["walks"]) == 1
+
+
 @pytest.mark.parametrize(("km", "words"), [(1.5, "30-45 min"), (0.4, "10 min"),
                                            (14.0, "5-7 h"), (3.5, "1-2 h"), (2.9, "60-85 min")])
 def test_walking_time_words(km, words):

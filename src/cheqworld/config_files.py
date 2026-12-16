@@ -199,19 +199,46 @@ def load_alert_rules(config_dir: Path) -> AlertRules:
     )
 
 
+def _pair(value: Any) -> tuple[float, float] | None:
+    return None if value is None else tuple(float(x) for x in value)
+
+
+@dataclass(frozen=True)
+class TravelMode:
+    """routing.yaml `modes`: one way to travel (16 Dec 2026). Car / bike: engine time x factor;
+    walk: distance / speed."""
+    costing: str                                         # Valhalla profile
+    time_factor_hill: tuple[float, float] | None = None
+    time_factor_plains: tuple[float, float] | None = None
+    speed_kmh_hill: tuple[float, float] | None = None    # slow, fast
+    speed_kmh_plains: tuple[float, float] | None = None
+    max_km: float | None = None                          # longest straight-line trip
+
+
+@dataclass(frozen=True)
+class FewerHazardsRules:
+    """routing.yaml `fewer_hazards`: how the fewest-known-hazards route is chosen."""
+    avoid_other_reports_m: int = 300
+    avoid_source_kinds: dict[str, int] = field(default_factory=dict)
+    max_extra_time: float = 2.0
+    blocking_extra: float = 10.0
+    weights: dict[str, float] = field(default_factory=dict)
+    severity: dict[str, float] = field(default_factory=dict)
+
+
 @dataclass(frozen=True)
 class RoutingRules:
-    """config/routing.yaml: what makes a suggested route go around, travel-time factors and the
-    journey texts (EN/HI). Journey planner, 2 Dec 2026."""
+    """config/routing.yaml: travel modes, what a route goes around, how the fewest-known-hazards
+    route is chosen and the journey texts (EN/HI). Journey planner, 2 + 16 Dec 2026."""
     version: str
     route_around: dict[str, int]
     rounding_margin_m: int
     max_exclude_perimeter_m: int
     max_exclude_vertices: int
     hill_districts: frozenset[str]
-    time_factor_hill: tuple[float, float]
-    time_factor_plains: tuple[float, float]
     texts: dict[str, dict[str, str]]
+    modes: dict[str, TravelMode] = field(default_factory=dict)
+    fewer_hazards: FewerHazardsRules = field(default_factory=FewerHazardsRules)
     # treks (16 Dec 2026): walking part when the start/destination is this far from the road
     walk_min_gap_m: int = 1000
     walk_max_km: float = 40.0
@@ -228,6 +255,7 @@ def load_routing_rules(config_dir: Path) -> RoutingRules:
     """Cached: read once per process (restart the API after editing the file)."""
     data = load_yaml(config_dir / "routing.yaml")
     walk = data.get("walk") or {}
+    fewer = data.get("fewer_hazards") or {}
     texts = {k: {lang: " ".join(str(v).split()) for lang, v in pair.items()}
              for k, pair in data["texts"].items()}
     return RoutingRules(
@@ -237,9 +265,23 @@ def load_routing_rules(config_dir: Path) -> RoutingRules:
         max_exclude_perimeter_m=int(data["max_exclude_perimeter_m"]),
         max_exclude_vertices=int(data.get("max_exclude_vertices", 100)),
         hill_districts=frozenset(data["hill_districts"]),
-        time_factor_hill=tuple(float(x) for x in data["time_factor_hill"]),
-        time_factor_plains=tuple(float(x) for x in data["time_factor_plains"]),
         texts=texts,
+        modes={str(name): TravelMode(
+            costing=str(m["costing"]),
+            time_factor_hill=_pair(m.get("time_factor_hill")),
+            time_factor_plains=_pair(m.get("time_factor_plains")),
+            speed_kmh_hill=_pair(m.get("speed_kmh_hill")),
+            speed_kmh_plains=_pair(m.get("speed_kmh_plains")),
+            max_km=None if m.get("max_km") is None else float(m["max_km"]))
+            for name, m in data["modes"].items()},
+        fewer_hazards=FewerHazardsRules(
+            avoid_other_reports_m=int(fewer.get("avoid_other_reports_m", 300)),
+            avoid_source_kinds={str(k): int(v) for k, v in
+                                (fewer.get("avoid_source_kinds") or {}).items()},
+            max_extra_time=float(fewer.get("max_extra_time", 2.0)),
+            blocking_extra=float(fewer.get("blocking_extra", 10)),
+            weights={str(k): float(v) for k, v in (fewer.get("weights") or {}).items()},
+            severity={str(k): float(v) for k, v in (fewer.get("severity") or {}).items()}),
         walk_min_gap_m=int(walk.get("min_gap_m", 1000)),
         walk_max_km=float(walk.get("max_km", 40)),
         walk_speed_kmh=tuple(float(x) for x in walk.get("speed_kmh", (2.0, 3.0))),

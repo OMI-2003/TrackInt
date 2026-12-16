@@ -1,20 +1,25 @@
 """Plan a journey (Omar, 2 Dec 2026): "my work should be to suggest the best possible way around;
-now it's their wish to continue with their wish."
+now it's their wish to continue with their wish." 16 Dec 2026: "2 routes, one fast and one keeping
+the alerts in mind"; travel by car, bike (motorbike / scooter) or on foot.
 
 The traveller always gets a choice, never an order:
-- a SUGGESTED route that goes around road-blocking reports (step-down ladder: confirmed AND
-  UNVERIFIED -> confirmed only -> "no known way around"), and
-- the FASTEST direct road with every hazard on it, always shown.
+- the FASTEST route for the travel mode, with every known hazard on it, and
+- the route with the FEWEST KNOWN HAZARDS (never called "safe"): the candidate with the lowest
+  hazard score among the fastest, the engine's alternatives and routes asked with avoid areas
+  (step-down: every avoidable hazard -> road-blocking reports -> confirmed road blocks only).
+  When no other route has fewer known hazards, one route is returned ("Fastest and fewest").
 Nothing is treated as true: an avoided UNVERIFIED report is only a suggestion. Valhalla does the
-avoiding; without it the planner falls back to OSRM and only lists hazards. Trips are not stored.
+avoiding; without it car and bike fall back to OSRM (hazards only listed). Trips are not stored.
 """
 
+import math
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import text
 
 from cheqworld.config import Settings
-from cheqworld.config_files import AlertRules, RoutingRules
+from cheqworld.config_files import AlertRules, FewerHazardsRules, RoutingRules
 from cheqworld.core.geo import haversine_m, point_to_polyline_m
 from cheqworld.db import Conn
 from cheqworld.geo.routing import (
@@ -24,8 +29,15 @@ from cheqworld.geo.routing import (
     RoutingUnavailable,
     osrm_routes,
 )
-from cheqworld.journeys.hazards import Exclusions, Hazard, exclusion_set, known_hazards
-from cheqworld.journeys.valhalla import valhalla_routes, valhalla_walk
+from cheqworld.journeys.hazards import (
+    REPORT_KINDS,
+    SIDES,
+    Exclusions,
+    Hazard,
+    exclusion_set,
+    known_hazards,
+)
+from cheqworld.journeys.valhalla import TripTooLong, valhalla_routes, valhalla_walk
 
 Point = tuple[float, float]   # (lat, lon)
 SAME_ROAD_M = 150.0           # two routes this close everywhere are the same road
@@ -80,16 +92,25 @@ async def _district_names(conn: Conn, names: set[str], lang: str | None) -> dict
     return {r.name: r.name_hi for r in rows if r.name_hi}
 
 
-def _time(duration_s: float, districts: list[tuple[str, float]],
-          routing: RoutingRules) -> dict[str, int]:
-    """Engine time x factor range, weighted by the route's share in hill districts. No district
-    data = treated as hills (most roads here are; better too long than too short)."""
+def _time(route: dict, districts: list[tuple[str, float]], routing: RoutingRules,
+          mode: str = "car") -> dict[str, int]:
+    """Time range for the travel mode, weighted by the route's share in hill districts. No
+    district data = treated as hills (most roads here are; better too long than too short).
+    Car / bike: engine time x factor; walk: distance / walking speed (16 Dec 2026)."""
+    m = routing.modes[mode]
     hill = sum(share for name, share in districts if name in routing.hill_districts) \
         if districts else 1.0
-    lo = hill * routing.time_factor_hill[0] + (1 - hill) * routing.time_factor_plains[0]
-    hi = hill * routing.time_factor_hill[1] + (1 - hill) * routing.time_factor_plains[1]
-    return {"min_s": int(round(duration_s * lo / 60) * 60),
-            "max_s": int(round(duration_s * hi / 60) * 60)}
+    if m.speed_kmh_hill and m.speed_kmh_plains:
+        km = route["distance_m"] / 1000.0
+
+        def hours(i: int) -> float:
+            return km * (hill / m.speed_kmh_hill[i] + (1 - hill) / m.speed_kmh_plains[i])
+        lo, hi = hours(1) * 3600, hours(0) * 3600            # fast speed = shortest time
+    else:
+        fh, fp = m.time_factor_hill, m.time_factor_plains
+        lo = route["duration_s"] * (hill * fh[0] + (1 - hill) * fp[0])
+        hi = route["duration_s"] * (hill * fh[1] + (1 - hill) * fp[1])
+    return {"min_s": int(round(lo / 60) * 60), "max_s": int(round(hi / 60) * 60)}
 
 
 def _along_m(coords: list[list[float]], lat: float, lon: float) -> int:
@@ -144,11 +165,47 @@ def _on_route(h: Hazard, coords: list[list[float]], settings: Settings,
     return d if d <= max(settings.route_hazard_buffer_m, h.radius_m) else None
 
 
-def _blocks(h: Hazard, coords: list[list[float]],
-            box: tuple[float, float, float, float] | None = None) -> bool:
-    if not h.route_around or h.lat is None or (box is not None and not _in_box(h, box)):
-        return False
-    return point_to_polyline_m(h.lat, h.lon, coords) <= h.radius_m
+# The avoid polygon's corners lie on the circle, its edges at r x cos(pi/12): a road Valhalla
+# was allowed to use just outside the polygon must not count as entering it (review #8).
+APOTHEM = math.cos(math.pi / SIDES)
+
+
+def _counts(h: Hazard, distance: float, settings: Settings) -> bool:
+    """Does a hazard listed along a route count for its score? An avoid area counts only when
+    the route enters it (a route that skirts it has avoided it); anything else within the
+    listing distance."""
+    return distance <= (h.radius_m * APOTHEM if h.avoid else settings.route_hazard_buffer_m)
+
+
+def _weight(h: Hazard, fewer: FewerHazardsRules) -> float:
+    key = h.kind if h.kind in REPORT_KINDS else (h.source_kind or "other")
+    base = fewer.weights.get(key, fewer.weights.get("other", 1.0))
+    return base * fewer.severity.get(h.severity or "", 1.0)
+
+
+def _district_of(h: Hazard, names: set[str]) -> str | None:
+    """The route district an official warning is for. IMD pins carry no district: the route
+    district named in the title / place (bug A, browser check 14 Dec 2026)."""
+    if h.district in names:
+        return h.district
+    words = f"{h.title} {h.place_name or ''}"
+    return next((d for d in sorted(names) if d in words), None)
+
+
+@dataclass
+class _Scored:
+    route: dict
+    near: list[tuple[float, Hazard]]      # listed along the route (distance, hazard)
+    counted: list[Hazard]                 # count for the score
+    blocking: list[Hazard]                # road-blocking reports on the road (not at the ends)
+    score: float
+    in_district: list[Hazard]             # official warnings for districts it enters (unlisted)
+    entered: set[str]                     # districts it enters
+
+    @property
+    def rank(self) -> tuple[bool, float]:
+        """Lower is better: passing a CONFIRMED road block first (review #1), then the score."""
+        return (any(h.confirmed for h in self.blocking), round(self.score, 6))
 
 
 def _same_road(a: list[list[float]], b: list[list[float]]) -> bool:
@@ -282,30 +339,38 @@ async def _walks(conn: Conn, settings: Settings, routing: RoutingRules, hazards:
 
 
 class _Down:
-    """Valhalla failed on a later call (limit error, timeout): keep the direct road."""
+    """Valhalla failed on a later call (limit error, timeout): keep the routes found so far."""
 
 
-async def _try(settings: Settings, origin: Point, dest: Point,
-               ex: Exclusions) -> dict | None | type[_Down]:
-    try:
-        return (await valhalla_routes(settings, origin, dest, exclude=ex.rings,
-                                      alternates=1))[0]
-    except NoRouteFound:
-        return None
-    except RoutingUnavailable:
-        return _Down
+STEPS = ((True, False), (True, True), (False, True))   # (include_unverified, only_blocking)
 
 
 async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, registry: dict,
                        routing: RoutingRules, origin: Point, dest: Point,
-                       lang: str = "en") -> dict[str, Any]:
+                       lang: str = "en", mode: str = "car") -> dict[str, Any]:
+    m, fewer = routing.modes[mode], routing.fewer_hazards
+    if m.max_km and haversine_m(*origin, *dest) > m.max_km * 1000:
+        raise NoRouteFound(routing.text("too_far_on_foot", lang, km=f"{m.max_km:g}"))
+    on_foot = m.costing == "pedestrian"
+    options = ({"pedestrian": {"max_hiking_difficulty": routing.walk_max_hiking_difficulty}}
+               if on_foot else None)
+
+    async def engine_routes(exclude=(), alternates: int = 2) -> list[dict]:
+        return await valhalla_routes(settings, origin, dest, exclude=exclude,
+                                     alternates=alternates, costing=m.costing,
+                                     costing_options=options)
+
     hazards = await known_hazards(conn, settings, rules, registry, routing, lang=lang)
     warnings: list[str] = []
     status, message = "ok", None
     try:
-        direct = await valhalla_routes(settings, origin, dest, alternates=1)
+        direct = await engine_routes()
         engine = "valhalla"
+    except TripTooLong:
+        raise NoRouteFound(routing.text("too_long", lang)) from None
     except RoutingUnavailable:
+        if on_foot:                         # OSRM here is car-only: no walking fallback
+            raise RoutingUnavailable(routing.text("walk_needs_engine", lang)) from None
         osrm = await osrm_routes(settings, origin, dest, True)   # 503 if this fails too
         direct = [{"distance_m": float(r.get("distance") or 0.0),
                    "duration_s": float(r.get("duration") or 0.0),
@@ -313,151 +378,178 @@ async def plan_journey(conn: Conn, settings: Settings, rules: AlertRules, regist
         engine = "osrm"
     if not direct:
         raise NoRouteFound("No road route found.")
-    snap = _snap_check(direct, origin, dest)
-    if engine == "osrm":
-        warnings += list(snap.values())
-    fastest, extra = direct[0], direct[1:2]
-
-    picked: list[tuple[str, dict, list[Hazard]]] = []
-    valhalla_down = False      # failed on a later call: no walking path either (review #7)
-    if engine == "osrm":
-        warnings.append(routing.text("fallback", lang))
-        picked = [("fastest", fastest, []), *[("other", r, []) for r in extra]]
-    else:
-        near = fastest["coords"][::max(1, len(fastest["coords"]) // 300)]
-        fbox = _box(fastest["coords"], max(BOX_MARGIN_M, settings.route_hazard_buffer_m))
-        full = exclusion_set([h for h in hazards if not h.route_around or _in_box(h, _box(
-                                 fastest["coords"], 200_000))],
-                             include_unverified=True, origin=origin, dest=dest,
-                             max_perimeter_m=routing.max_exclude_perimeter_m,
-                             max_vertices=routing.max_exclude_vertices, near=near)
-        for key, group in (("start_inside", full.inside_start), ("end_inside", full.inside_end)):
-            if group:
-                warnings.append(routing.text(key, lang, hazards=_names(group, routing, lang)))
-        if full.dropped:
-            warnings.append(routing.text("too_many_areas", lang,
-                                         hazards=_names(full.dropped, routing, lang)))
-        blocking = [h for h in full.used if _blocks(h, fastest["coords"], fbox)]
-        if not blocking:
-            picked = [("suggested", fastest, []), *[("other", r, []) for r in extra]]
-        else:
-            suggested, avoided = await _try(settings, origin, dest, full), full.used
-            if suggested is _Down:
-                warnings.append(routing.text("fallback", lang))
-                picked = [("fastest", fastest, [])]
-                valhalla_down = True
-            elif suggested is None:
-                sure = exclusion_set(full.used + full.dropped, include_unverified=False,
-                                     origin=origin, dest=dest,
-                                     max_perimeter_m=routing.max_exclude_perimeter_m,
-                                     max_vertices=routing.max_exclude_vertices, near=near)
-                if any(_blocks(h, fastest["coords"], fbox) for h in sure.used):
-                    suggested, avoided = await _try(settings, origin, dest, sure), sure.used
-                    if suggested is _Down:
-                        suggested = None
-                        warnings.append(routing.text("fallback", lang))
-                        valhalla_down = True
-                else:   # only UNVERIFIED reports block it: the direct road is the suggestion
-                    suggested, avoided = fastest, []
-                if suggested is not None:
-                    sbox = _box(suggested["coords"], BOX_MARGIN_M)
-                    passed = [h for h in full.used if not h.confirmed
-                              and _blocks(h, suggested["coords"], sbox)]
-                    if passed:
-                        warnings.append(routing.text("unverified_not_avoided", lang,
-                                                     hazards=_names(passed, routing, lang)))
-            if picked:
-                pass                       # the direct road only (Valhalla failed above)
-            elif suggested is None:
-                status = "no_way_around"
-                message = routing.text("no_way_around", lang,
-                                       hazards=_names(sorted(blocking, key=lambda h: not
-                                                             h.confirmed), routing, lang))
-                picked = [("fastest", fastest, [])]
-            elif suggested is fastest or _same_road(suggested["coords"], fastest["coords"]):
-                picked = [("suggested", fastest, [])]
-            else:
-                sbox = _box(suggested["coords"], BOX_MARGIN_M)
-                gone = [h for h in avoided if _blocks(h, fastest["coords"], fbox)
-                        and not _blocks(h, suggested["coords"], sbox)]
-                picked = [("suggested", suggested, gone), ("fastest", fastest, [])]
-
-    out_routes = []
-    route_districts_seen: set[str] = set()
     districts_of: dict[int, list[tuple[str, float]]] = {}
+    scored_of: dict[int, _Scored] = {}
 
     async def districts_for(route: dict) -> list[tuple[str, float]]:
         if id(route) not in districts_of:
             districts_of[id(route)] = await route_districts(conn, route["coords"])
         return districts_of[id(route)]
 
-    fastest_time = _time(fastest["duration_s"], await districts_for(fastest), routing)
-    for kind, r, avoided in picked:
+    def at_an_end(h: Hazard) -> bool:   # the trip cannot avoid it (review #2): warned instead
+        return any(haversine_m(h.lat, h.lon, *p) <= h.radius_m for p in (origin, dest))
+
+    async def scored(r: dict) -> _Scored:
+        if id(r) in scored_of:
+            return scored_of[id(r)]
+        box = _box(r["coords"], max(BOX_MARGIN_M, settings.route_hazard_buffer_m))
+        near = [(d, h) for h in hazards
+                if (d := _on_route(h, r["coords"], settings, box)) is not None]
+        counted = [h for d, h in near if _counts(h, d, settings)]
+        blocking = [h for h in counted if h.route_around and not at_an_end(h)]
+        # Official district warnings cover the whole district: once for a route that enters
+        # it, however long it stays (live check 16 Dec 2026: by share, a 125 km detour won).
+        entered = {name for name, _ in await districts_for(r)}
+        listed = {h.id for _, h in near}
+        in_district = [h for h in hazards
+                       if h.official and h.id not in listed and _district_of(h, entered)]
+        score = (sum(_weight(h, fewer) for h in counted + in_district)
+                 + fewer.blocking_extra * len(blocking))
+        scored_of[id(r)] = _Scored(r, near, counted, blocking, score, in_district, entered)
+        return scored_of[id(r)]
+
+    snap = _snap_check(direct, origin, dest)
+    fastest = direct[0]
+    candidates = list(direct)
+    valhalla_down = tried = False       # failed on a later call: no walking path either
+    if engine == "osrm":
+        warnings += list(snap.values())
+        warnings.append(routing.text("fallback", lang))
+    else:
+        fbox = _box(fastest["coords"], max(BOX_MARGIN_M, settings.route_hazard_buffer_m))
+        big = _box(fastest["coords"], 200_000)
+        pool = [h for h in hazards if h.avoid and _in_box(h, big)]
+        on_fastest = [h for h in pool
+                      if (d := _on_route(h, fastest["coords"], settings, fbox)) is not None
+                      and _counts(h, d, settings)]
+        if on_fastest:
+            near = fastest["coords"][::max(1, len(fastest["coords"]) // 300)]
+            asked: list[list[str]] = []
+            for i, (unverified, only_blocking) in enumerate(STEPS):
+                ex = exclusion_set(pool, include_unverified=unverified,
+                                   only_blocking=only_blocking, origin=origin, dest=dest,
+                                   max_perimeter_m=routing.max_exclude_perimeter_m,
+                                   max_vertices=routing.max_exclude_vertices, near=near)
+                if i == 0:
+                    for key, group in (("start_inside", ex.inside_start),
+                                       ("end_inside", ex.inside_end)):
+                        if group:
+                            warnings.append(routing.text(key, lang,
+                                                         hazards=_names(group, routing, lang)))
+                    on_road = [h for h in ex.dropped if h in on_fastest]   # review #7
+                    if on_road:
+                        warnings.append(routing.text("too_many_areas", lang,
+                                                     hazards=_names(on_road, routing, lang)))
+                ids = [h.id for h in ex.used]
+                if not ex.rings or ids in asked:
+                    continue
+                asked.append(ids)
+                tried = True
+                got = await _try(engine_routes, ex)
+                if got is _Down:
+                    warnings.append(routing.text("fallback", lang))
+                    valhalla_down = True
+                    break
+                if got is not None:
+                    candidates.append(got)
+                    if not (await scored(got)).rank[0]:   # still a confirmed block: step down
+                        break
+
+    scores = [await scored(r) for r in candidates]
+    fast = scores[0]
+    limit = None if fast.blocking else fewer.max_extra_time * fastest["duration_s"]
+    better = [x for x in scores if x is not fast and x.rank < fast.rank]
+    usable = [x for x in better if (limit is None or x.route["duration_s"] <= limit)
+              and not _same_road(x.route["coords"], fastest["coords"])]
+    best = min([fast, *usable], key=lambda x: (*x.rank, x.route["duration_s"]))
+    two = best is not fast
+    shown = best if two else fast
+    # "Fastest and fewest" only after a real comparison (review #4): not with the OSRM
+    # fallback, nor when Valhalla failed later, nor when a quieter route was set aside.
+    compared = engine == "valhalla" and not valhalla_down and len(usable) == len(better)
+
+    if engine == "valhalla" and not valhalla_down and shown.blocking:
+        if any(h.confirmed for h in shown.blocking):
+            status = "no_way_around"
+            message = routing.text("no_way_around", lang, hazards=_names(
+                sorted(shown.blocking, key=lambda h: not h.confirmed), routing, lang))
+        elif tried:
+            warnings.append(routing.text("unverified_not_avoided", lang,
+                                         hazards=_names(shown.blocking, routing, lang)))
+
+    picked = ([("fastest", fast, False), ("fewer_hazards", best, True)] if two
+              else [("fastest", fast, compared)])
+    out_routes = []
+    route_districts_seen: set[str] = set()
+    fastest_time = _time(fastest, await districts_for(fastest), routing, mode)
+    for kind, x, fewest in picked:
+        r = x.route
         districts = await districts_for(r)
         route_districts_seen |= {name for name, _ in districts}
-        t = _time(r["duration_s"], districts, routing)
-        rbox = _box(r["coords"], max(BOX_MARGIN_M, settings.route_hazard_buffer_m))
-        on = []
-        for h in hazards:
-            d = _on_route(h, r["coords"], settings, rbox)
-            if d is not None and h not in avoided:
-                on.append((d, h))
-        on_out = [_hazard_out(h, r["coords"], d) for d, h in
-                  sorted(on, key=lambda p: _along_m(r["coords"], p[1].lat, p[1].lon))]
-        # A suggested route that goes around nothing is just "Suggested route" (review 2 Dec).
-        name_key = "suggested_direct" if kind == "suggested" and not avoided else kind
+        t = _time(r, districts, routing, mode)
+        mine = {h.id for h in x.counted}
+        # never "avoids" an official warning for a district it still enters (review #3)
+        avoided = ([h for h in fast.counted if h.id not in mine
+                    and not (h.official and _district_of(h, x.entered))]
+                   if kind == "fewer_hazards" else [])
+        gone = {h.id for h in avoided}
+        on = sorted(((d, h) for d, h in x.near if h.id not in gone),
+                    key=lambda p: _along_m(r["coords"], p[1].lat, p[1].lon))
+        on_out = [_hazard_out(h, r["coords"], d) for d, h in on]
+        minutes = round((t["min_s"] - fastest_time["min_s"]) / 60)
+        if kind == "fewer_hazards":
+            key = ("why_avoids" if avoided else "why_fewer") + ("" if minutes > 0 else "_short")
+            values = {"minutes": str(minutes)} if minutes > 0 else {}
+            if avoided:
+                values["hazards"] = _names(avoided, routing, lang)
+            why = routing.text(key, lang, **values)
+        elif on:
+            why = routing.text("why_passes", lang,
+                               hazards=_names([h for _, h in on], routing, lang))
+        else:
+            why = routing.text("why_district" if x.in_district else "why_clear", lang)
+        name_key = "fastest_fewest" if kind == "fastest" and fewest else kind
         out_routes.append({"kind": kind, "name": routing.text(name_key, lang),
+                           "fewest_hazards": fewest,
                            "distance_m": round(r["distance_m"], 1),
                            "duration_engine_s": round(r["duration_s"]),
                            "time_estimate": t,
                            "geometry": {"type": "LineString", "coordinates": r["coords"]},
+                           "hazards_count": len(on_out) + len(x.in_district),
                            "hazards_avoided": [_hazard_out(h, r["coords"], None)
                                                for h in avoided],
-                           "hazards_on_route": on_out, "_on": [h for _, h in on],
-                           "_avoided": avoided})
-    for r in out_routes:
-        on, avoided = r.pop("_on"), r.pop("_avoided")
-        if avoided:
-            minutes = max(0, round((r["time_estimate"]["min_s"] - fastest_time["min_s"]) / 60))
-            r["why"] = routing.text("why_avoids", lang, hazards=_names(avoided, routing, lang),
-                                    minutes=str(minutes))
-        elif on:
-            r["why"] = routing.text("why_passes", lang, hazards=_names(on, routing, lang))
-        else:
-            r["why"] = routing.text("why_clear", lang)
+                           "hazards_on_route": on_out, "why": why})
 
     # Official warnings for a district the route passes: listed once. A district-wide warning
     # with a map point (IMD: the district's centre) counts too, unless it is already listed on
     # a route (browser check 14 Dec 2026).
     listed = {h["id"] for r in out_routes for h in r["hazards_on_route"]}
-    matched = []      # (hazard, the route district it is for)
-    for h in hazards:
-        if not h.official or h.id in listed:
-            continue
-        if h.district in route_districts_seen:
-            matched.append((h, h.district))
-            continue
-        # IMD pins carry no district: the route district named in the title / place (bug A,
-        # browser check 14 Dec 2026: "Official warning for : ...").
-        words = f"{h.title} {h.place_name or ''}"
-        found = next((d for d in sorted(route_districts_seen) if d in words), None)
-        if found:
-            matched.append((h, found))
+    matched = [(h, d) for h in hazards if h.official and h.id not in listed
+               and (d := _district_of(h, route_districts_seen))]
     names = await _district_names(conn, {d for _, d in matched}, lang)
     district_warnings = [
         {"id": h.id, "title": h.title, "label": h.label, "district": d,
          "text": routing.text("district_warning", lang, district=names.get(d, d), title=h.title)}
         for h, d in matched]
     walks: list[dict[str, Any]] = []
-    if engine == "valhalla" and valhalla_down:
+    if engine == "valhalla" and (valhalla_down or on_foot):
         warnings[:0] = list(snap.values())     # (with OSRM they were added at the start)
-    elif engine == "valhalla":
+    elif engine == "valhalla":                 # treks: the walking part after car / bike
         walks, walk_warnings = await _walks(conn, settings, routing, hazards, fastest["coords"],
                                             origin, dest, lang, snap)
         warnings[:0] = walk_warnings      # first, as the "far from the road" warning was
     result = {"notice": routing.text("notice", lang), "status": status, "engine": engine,
-              "warnings": warnings, "district_warnings": district_warnings,
+              "mode": mode, "warnings": warnings, "district_warnings": district_warnings,
               "routes": out_routes, "walks": walks}
     if message:
         result["message"] = message
     return result
+
+
+async def _try(engine_routes, ex: Exclusions) -> dict | None | type[_Down]:
+    try:
+        return (await engine_routes(exclude=ex.rings, alternates=1))[0]
+    except NoRouteFound:
+        return None
+    except RoutingUnavailable:
+        return _Down

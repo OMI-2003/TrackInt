@@ -141,3 +141,22 @@ def test_walking_path_allows_mountain_paths():
                               client=client(seen=seen, body=trip(ROAD, 9.3, 6700.0))))
     body = json.loads(seen[0].content)
     assert body["costing_options"] == {"pedestrian": {"max_hiking_difficulty": 3}}
+
+
+# ------------------------------------------------------- travel modes (16 Dec 2026)
+def test_costing_and_its_options_are_sent():
+    seen = []
+    plan(c=client(seen=seen), costing="motorcycle")
+    plan(c=client(seen=seen), costing="pedestrian",
+         costing_options={"pedestrian": {"max_hiking_difficulty": 3}})
+    first, second = (json.loads(r.content) for r in seen)
+    assert first["costing"] == "motorcycle" and "costing_options" not in first
+    assert second["costing"] == "pedestrian"
+    assert second["costing_options"] == {"pedestrian": {"max_hiking_difficulty": 3}}
+
+
+def test_a_trip_over_the_engine_distance_limit_is_no_route():
+    """Valhalla error 154: "Path distance exceeds the max distance limit" (e.g. 250 km on foot)."""
+    with pytest.raises(NoRouteFound, match="too long"):
+        plan(c=client(400, {"error_code": 154, "error": "Path distance exceeds the max "
+                                                         "distance limit", "status_code": 400}))
