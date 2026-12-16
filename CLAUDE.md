@@ -63,12 +63,17 @@ Pages: `/docs` (Swagger), `/moderator`, `/demo`, `/monitor`; health `/health`, `
   and video frames, `config/picture_model.yaml`); `photo_meta.py` = the photo's own GPS and time (EXIF).
 - `src/cheqworld/connectors/` – external feeds (SACHET, FIRMS, USGS, EMSC, GDACS, GDELT, IMD, Open-Meteo, GloFAS).
 - `src/cheqworld/review/` – review queue, decisions, incidents, one-step confirm.
+- `src/cheqworld/journeys/` – journey planner: `places.py` place search (towns, facilities, landmarks; same
+  place once), `service.py` routes around hazards + walking part of treks (`walks`), `valhalla.py`. Place rows
+  with `search_only` (landmarks, towns outside Uttarakhand) are never used for reports or alert titles.
+  Road map: `Local-Tools/map-data/north-region.osm.pbf` (Uttarakhand + Delhi / Chandigarh / western UP).
 - `src/cheqworld/alerts/` – public feed, alert page, labels, `areas.py` (affected area of each alert:
   district or circle, config `affected_area`); `risk/` – severity, risk, districts. Severity colours: only Red
   (critical, high), Orange (moderate), Green (low).
 - `src/cheqworld/screening/` – report filter (hold / flag); `fast_alerts/` – UNVERIFIED groups.
 - `src/cheqworld/web/` – the built-in moderator and demo pages (plain JS, no HTML from data). Moderator page:
   3 tabs (To check | On the map | Closed), Topic menu, Search box. JS tests: `tests/test_moderator_*_js.py`.
-- `config/` – taxonomy, alert rules (EN + HI texts; also `affected_area`, `photo_checks`, review_queue
+- `config/` – `places.yaml` (place matching words, landmark kinds, search box), `routing.yaml` (route-around,
+  times, `walk`), taxonomy, alert rules (EN + HI texts; also `affected_area`, `photo_checks`, review_queue
   `close_waiting_after_hours`), screening words, sources, models, `picture_model.yaml`, `speech_words.yaml`.
 - `migrations/` – Alembic; `tests/` – pytest (needs the Docker database).
