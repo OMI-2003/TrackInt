@@ -526,8 +526,10 @@ def test_severity_uses_three_colours_only(settings):
     sev = dict(re.findall(r'(critical|high|moderate|low): "(#[0-9A-Fa-f]{6})"',
                           demo[demo.index("const SEV_COLOR"):demo.index("\n", demo.index(
                               "const SEV_COLOR"))]))
-    assert sev["critical"] == sev["high"] == "#C8262D"
-    assert sev["moderate"] == "#E07A10" and sev["low"] == "#0C7A4F"
+    # 16 Dec 2026 (dark page): one bright set for the map and the summary strip
+    assert sev["critical"] == sev["high"] == "#FF5A5F"
+    assert sev["moderate"] == "#F29A4A" and sev["low"] == "#46D392"
+    assert "--sev-red: #FF5A5F; --sev-orange: #F29A4A; --sev-green: #46D392;" in demo
     band = demo[demo.index("const BAND_COLOR"):demo.index("\n", demo.index("const BAND_COLOR"))]
     assert "yellow" not in band and "#C9A400" not in band
     # review I3: API squares and the map key samples use the same 3 colours
@@ -566,3 +568,12 @@ def test_demo_map_is_full_width_dark_with_a_summary(settings):
     assert ".leaflet-tile-pane { filter: invert(1) hue-rotate(180deg)" in demo
     assert 'id="stats"' in demo and "function drawStats(" in demo
     assert "--bg: #0B0F14" in demo                       # dark page by default
+
+
+def test_demo_summary_is_quiet_for_screen_readers_and_shows_when_offline(settings):
+    """Review 16 Dec 2026: the strip is redrawn every 5 s - not read out each time; the Live dot
+    goes grey when the backend cannot be reached; the title stays visible in high contrast."""
+    demo = page(settings, "/demo").text
+    assert 'id="stats" aria-live' not in demo
+    assert '$("t-live").classList.toggle("off", true)' in demo and ".live.off" in demo
+    assert "@media (forced-colors: active)" in demo and "#5B6573" not in demo

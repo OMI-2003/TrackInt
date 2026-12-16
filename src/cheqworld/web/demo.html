@@ -38,6 +38,8 @@ h1 { font: 700 24px/1.2 var(--f-head); margin: 0; letter-spacing: -.01em;
   box-shadow: 0 0 0 0 rgba(70,211,146,.6); animation: pulse 2s infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(70,211,146,.55); } 70% { box-shadow: 0 0 0 8px rgba(70,211,146,0); } 100% { box-shadow: 0 0 0 0 rgba(70,211,146,0); } }
 @media (prefers-reduced-motion: reduce) { .live::before { animation: none; } }
+.live.off { color: var(--muted); } .live.off::before { background: var(--muted); animation: none; box-shadow: none; }
+@media (forced-colors: active) { h1 { color: CanvasText; background: none; } }
 /* Summary strip over the map (Omar 16 Dec 2026): alerts by colour, at a glance */
 .stats { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .stat { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 12px; border-radius: 999px;
@@ -107,18 +109,18 @@ label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .label { font-size: 12.5px; font-weight: 600; }
 .label.unv { color: var(--unv); } .label.ver { color: var(--ok); } .label.off { color: var(--accent); }
 /* API suggestions (2 Dec 2026): hollow squares in the severity colour */
-.sq { border: 2px solid #5B6573; background: transparent; box-sizing: border-box; }
+.sq { border: 2px solid #9AA4B2; background: transparent; box-sizing: border-box; }
 .legend { background: var(--card); backdrop-filter: blur(6px); border: 1px solid var(--line); border-radius: 10px;
   padding: 6px 10px; font-size: 12px; max-width: 250px; color: var(--fg); }
 .legend summary { cursor: pointer; font-weight: 600; }
 .lg-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .lg-row > span { flex: none; width: 12px; height: 12px; box-sizing: border-box; display: inline-block; }
-.lg-dot { border-radius: 50%; background: #E07A10; }
-.lg-dot.pale { background: rgba(224,122,16,.35); border: 1.5px solid #E07A10; }
-.lg-ring { border-radius: 50%; border: 1.5px dashed #E07A10; }
-.lg-sq { border: 2px solid #E07A10; }
+.lg-dot { border-radius: 50%; background: #F29A4A; }
+.lg-dot.pale { background: rgba(242,154,74,.35); border: 1.5px solid #F29A4A; }
+.lg-ring { border-radius: 50%; border: 1.5px dashed #F29A4A; }
+.lg-sq { border: 2px solid #F29A4A; }
 .lg-dia { position: relative; }
-.lg-dia::before { content: ""; position: absolute; inset: 1px; transform: rotate(45deg); border: 2px solid #E07A10; }
+.lg-dia::before { content: ""; position: absolute; inset: 1px; transform: rotate(45deg); border: 2px solid #F29A4A; }
 .lg-blue { border-radius: 50%; background: #1D5FD1; }
 /* API squares in the same 3 colours (review 15 Dec 2026) */
 .sq.sev-critical, .sq.sev-high { border-color: var(--sev-red); }
@@ -158,8 +160,8 @@ details.riskrow > summary { cursor: pointer; list-style-position: outside; }
 /* Forecast diamonds: Leaflet positions a marker with its own 'transform', so the rotation sits on
    a ::before inside the marker (14 Dec 2026: they looked like API-suggestion squares). */
 .fc { background: none; border: 0; }
-.fc::before { content: ""; position: absolute; inset: 0; transform: rotate(45deg); border: 2px solid #E07A10; background: rgba(224,122,16,.18); box-sizing: border-box; }
-.fc.fc-warning::before { border-color: #C8262D; background: rgba(200,38,45,.18); }
+.fc::before { content: ""; position: absolute; inset: 0; transform: rotate(45deg); border: 2px solid #F29A4A; background: rgba(242,154,74,.18); box-sizing: border-box; }
+.fc.fc-warning::before { border-color: #FF5A5F; background: rgba(255,90,95,.18); }
 .lvl { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .lvl.warning { color: var(--crit); } .lvl.watch { color: var(--mod); }
 /* Live data feeds (13 Dec 2026): one line per source shown on the public map. */
@@ -186,7 +188,7 @@ details.riskrow > summary { cursor: pointer; list-style-position: outside; }
   <div class="grid">
     <section class="card" id="mapCard">
       <div class="row between">
-        <div class="stats" id="stats" aria-live="polite"></div>
+        <div class="stats" id="stats"></div>
         <span class="live" id="t-live">Live</span>
       </div>
       <div id="map" role="application" aria-label="Map of Uttarakhand with alerts"></div>
@@ -414,8 +416,9 @@ $("topic").addEventListener("change", () => loadAlerts());
 
 // ------------------------------------------------------------------------------ map + list
 // 3 colours only (Omar 15 Dec 2026): Red = Critical and High, Orange = Moderate, Green = Low.
-const SEV_COLOR = { critical: "#C8262D", high: "#C8262D", moderate: "#E07A10", low: "#0C7A4F" };
-const BAND_COLOR = { green: "#0C7A4F", orange: "#E07A10", red: "#C8262D" };
+// Same bright set as the page tokens (dark page, review 16 Dec 2026).
+const SEV_COLOR = { critical: "#FF5A5F", high: "#FF5A5F", moderate: "#F29A4A", low: "#46D392" };
+const BAND_COLOR = { green: "#46D392", orange: "#F29A4A", red: "#FF5A5F" };
 let fcLayer = null;
 let map = null, layer = null, pick = null, pickMarker = null, openId = null;
 // Map legend (fix K, browser check 14 Dec 2026): what each mark means, EN + HI; starts folded
@@ -537,7 +540,7 @@ function riskBar(r) {
   return el("div", null,
     el("div", { class: "row between" }, el("span", { class: "muted" }, r.band_name || "Risk"), el("strong", null, String(r.score))),
     el("div", { class: "bar", role: "img", "aria-label": "Risk " + r.score + " of 100" },
-      el("span", { style: "width:" + Math.max(3, r.score) + "%;background:" + (BAND_COLOR[r.band] || "#5B6573") })),
+      el("span", { style: "width:" + Math.max(3, r.score) + "%;background:" + (BAND_COLOR[r.band] || "#9AA4B2") })),
     r.reasons && r.reasons.length ? el("ul", { class: "reasons" }, r.reasons.map((x) => el("li", null, x.text + " (" + (x.points > 0 ? "+" : "") + x.points + ")"))) : null);
 }
 async function getJSON(path) {
@@ -549,7 +552,8 @@ async function loadAlerts() {
   const topic = $("topic").value;
   let d;
   try { d = await getJSON("/v1/alerts?lang=" + lang + (topic ? "&topic=" + encodeURIComponent(topic) : "")); }
-  catch (e) { $("count").textContent = "Cannot reach the backend."; return; }
+  catch (e) { $("count").textContent = "Cannot reach the backend."; $("t-live").classList.toggle("off", true); return; }
+  $("t-live").classList.toggle("off", false);
   $("notice").textContent = d.notice;
   $("count").textContent = d.alerts.length + UI[lang].items;
   drawStats(d.alerts);
@@ -846,8 +850,8 @@ function hazardLine(h, l) {
 }
 function routeStyle(kind) {
   if (kind === "suggested") return { weight: 7, color: "#1D5FD1", dashArray: null, opacity: 0.9 };
-  if (kind === "fastest") return { weight: 5, color: "#E07A10", dashArray: "8 8", opacity: 0.85 };
-  return { weight: 3, color: "#5B6573", dashArray: null, opacity: 0.6 };
+  if (kind === "fastest") return { weight: 5, color: "#F29A4A", dashArray: "8 8", opacity: 0.85 };
+  return { weight: 3, color: "#9AA4B2", dashArray: null, opacity: 0.6 };
 }
 let journeyPick = null, journeyShown = false, journeyLayer = null, journeyLines = [];
 const journeyPoints = { from: null, to: null };
@@ -944,10 +948,10 @@ async function planJourney() {
     const line = L.polyline(pts, routeStyle(r.kind)).bindTooltip(el("span", null, r.name)).addTo(journeyLayer);
     journeyLines.unshift(line);
     for (const h of r.hazards_avoided) if (h.point && h.avoid_radius_m)
-      L.circle([h.point.coordinates[1], h.point.coordinates[0]], { radius: h.avoid_radius_m, color: "#C8262D", weight: 1, fillOpacity: 0.12 })
+      L.circle([h.point.coordinates[1], h.point.coordinates[0]], { radius: h.avoid_radius_m, color: "#FF5A5F", weight: 1, fillOpacity: 0.12 })
         .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer);
     for (const h of r.hazards_on_route) if (h.point)
-      L.circleMarker([h.point.coordinates[1], h.point.coordinates[0]], { radius: 6, color: "#C8262D", fillOpacity: 0.8 })
+      L.circleMarker([h.point.coordinates[1], h.point.coordinates[0]], { radius: 6, color: "#FF5A5F", fillOpacity: 0.8 })
         .bindTooltip(el("span", null, hazardLine(h, lang))).addTo(journeyLayer);
   });
   if (all.length) map.fitBounds(all, { padding: [16, 16] });
