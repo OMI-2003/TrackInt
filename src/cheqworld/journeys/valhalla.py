@@ -64,6 +64,36 @@ async def valhalla_routes(settings: Settings, origin: tuple[float, float],
         "directions_options": {"units": "kilometers"}, "directions_type": "none"}
     if exclude:
         body["exclude_polygons"] = [list(ring) for ring in exclude]
+    data = await _post(settings, body, client)
+    try:
+        routes = [_route(data["trip"])]
+        routes += [_route(alt["trip"]) for alt in data.get("alternates", [])]
+    except (KeyError, TypeError, ValueError, IndexError) as exc:
+        raise RoutingUnavailable("Valhalla answered without a usable route.") from exc
+    return routes
+
+
+async def valhalla_walk(settings: Settings, origin: tuple[float, float],
+                        dest: tuple[float, float], *,
+                        client: httpx.AsyncClient | None = None) -> dict[str, Any]:
+    """The walking path between a road point and a place off the road (treks, 16 Dec 2026:
+    Gaurikund -> Kedarnath). Costing "pedestrian" on OSM paths. Returns {distance_m, duration_s,
+    coords}; Valhalla's duration assumes flat ground (the planner uses its own walking speed)."""
+    if not settings.valhalla_url:
+        raise RoutingUnavailable("Route-around is not configured (VALHALLA_URL is empty).")
+    body = {"locations": [{"lat": origin[0], "lon": origin[1]},
+                          {"lat": dest[0], "lon": dest[1]}],
+            "costing": "pedestrian", "directions_options": {"units": "kilometers"},
+            "directions_type": "none"}
+    data = await _post(settings, body, client)
+    try:
+        return _route(data["trip"])
+    except (KeyError, TypeError, ValueError, IndexError) as exc:
+        raise RoutingUnavailable("Valhalla answered without a usable path.") from exc
+
+
+async def _post(settings: Settings, body: dict[str, Any],
+                client: httpx.AsyncClient | None) -> dict[str, Any]:
     own_client = client is None
     client = client or httpx.AsyncClient(timeout=settings.http_timeout_s)
     try:
@@ -81,9 +111,4 @@ async def valhalla_routes(settings: Settings, origin: tuple[float, float],
                            "the Uttarakhand map area.")
     if resp.status_code != 200:
         raise RoutingUnavailable(f"Valhalla returned HTTP {resp.status_code}.")
-    try:
-        routes = [_route(data["trip"])]
-        routes += [_route(alt["trip"]) for alt in data.get("alternates", [])]
-    except (KeyError, TypeError, ValueError, IndexError) as exc:
-        raise RoutingUnavailable("Valhalla answered without a usable route.") from exc
-    return routes
+    return data

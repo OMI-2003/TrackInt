@@ -83,7 +83,11 @@ class Fake:
         async def districts_of(conn, coords):
             return list(districts)
 
+        async def no_walk(settings, origin, dest, *, client=None):
+            raise NoRouteFound("no mapped path")   # treks have their own tests (walks)
+
         monkeypatch.setattr(service, "valhalla_routes", valhalla)
+        monkeypatch.setattr(service, "valhalla_walk", no_walk)
         monkeypatch.setattr(service, "osrm_routes", osrm)
         if not real_hazards:
             monkeypatch.setattr(service, "known_hazards", hazards)

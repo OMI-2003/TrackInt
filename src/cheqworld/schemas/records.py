@@ -267,11 +267,14 @@ class Place(Doc):
     name: str
     alt_names: list[str] = Field(default_factory=list)
     names_lower: list[str] = Field(default_factory=list)
-    kind: str  # city, town, village, hamlet, locality
+    kind: str  # city, town, village, hamlet, locality; landmarks: temple, lake, peak...
     location: GeoPoint
     district: str | None = None
     source: SourceRef
     is_mock: bool = False
+    # Place search only (16 Dec 2026): landmarks and towns outside Uttarakhand. Never used to
+    # place a report or to name an alert.
+    search_only: bool = False
 
 
 class JobRecord(Doc):

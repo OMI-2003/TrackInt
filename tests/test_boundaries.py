@@ -251,7 +251,8 @@ async def test_gazetteer_keeps_uttarakhand_places_and_sets_their_district(ctx, l
     path.write_text(json.dumps(OSM_POINTS), encoding="utf-8")
     result = await import_geojson(ctx.engine, path, AS_OF)
     assert result == {"facilities": 1, "places": 3, "places_skipped_outside_uttarakhand": 1,
-                      "places_district_set": 2, "state_filter": "applied"}
+                      "places_district_set": 2, "places_search_only": 0,
+                      "outline_copies_removed": 0, "state_filter": "applied"}
     async with ctx.engine.connect() as conn:
         rows = dict((await conn.execute(select(t.places.c.name, t.places.c.district))).all())
         [retrieved] = (await conn.execute(select(t.facilities.c.source_retrieved_at))).scalars()

@@ -111,3 +111,23 @@ def test_unusable_answers_mean_unavailable(kw):
 def test_not_configured_is_unavailable():
     with pytest.raises(RoutingUnavailable):
         asyncio.run(valhalla_routes(Settings(_env_file=None), (30.3, 78.0), (30.1, 78.2)))
+
+
+# ------------------------------------------------------------- treks (16 Dec 2026)
+def test_walking_path_uses_the_pedestrian_costing():
+    from cheqworld.journeys.valhalla import valhalla_walk
+
+    seen = []
+    walk = asyncio.run(valhalla_walk(settings(), (30.3245, 78.0322), (30.1086, 78.2676),
+                                     client=client(seen=seen, body=trip(ROAD, 14.8, 10656.0))))
+    body = json.loads(seen[0].content)
+    assert body["costing"] == "pedestrian" and "alternates" not in body
+    assert walk["distance_m"] == 14800.0 and walk["coords"][0] == [78.0322, 30.3245]
+
+
+def test_walking_path_not_found():
+    from cheqworld.journeys.valhalla import valhalla_walk
+
+    with pytest.raises(NoRouteFound):
+        asyncio.run(valhalla_walk(settings(), (30.3, 78.0), (30.1, 78.2), client=client(
+            status=400, body={"error_code": 442, "error": "No path could be found"})))

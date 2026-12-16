@@ -32,6 +32,15 @@ hill_districts: [Almora, Bageshwar, Chamoli, Champawat, Dehradun, Nainital, Paur
 time_factor_hill: [1.3, 1.8]
 time_factor_plains: [1.0, 1.2]
 
+# Treks (16 Dec 2026): when the start or destination is more than walk.min_gap_m from the end of
+# the car route, the planner adds the WALKING part on the mapped path (Kedarnath from Gaurikund).
+# Walking time = distance / speed (km/h): mountain paths climb, so much slower than
+# Valhalla's flat 5 km/h. Walks longer than max_km are not offered.
+walk:
+  min_gap_m: 1000
+  max_km: 40
+  speed_kmh: [2.0, 3.0]   # slow, fast
+
 texts:
   notice:
     en: >-
@@ -92,3 +101,34 @@ texts:
   labels_unverified:
     en: "UNVERIFIED"
     hi: "असत्यापित"
+  walk_end:
+    en: >-
+      The road ends near {place}. Then about {km} km on foot to your destination (about {time})
+      on a mapped path. Mountain paths can be closed by snow, rain or landslides: check locally
+      before you set off.
+    hi: >-
+      सड़क {place} के पास ख़त्म होती है। उसके बाद मंज़िल तक लगभग {km} किमी पैदल (लगभग {time}),
+      नक़्शे में दर्ज रास्ते से। पहाड़ी रास्ते बर्फ़, बारिश या भूस्खलन से बंद हो सकते हैं: निकलने से
+      पहले स्थानीय जानकारी लें।
+  walk_start:
+    en: >-
+      From your start it is about {km} km on foot to the road near {place} (about {time}) on a
+      mapped path. Mountain paths can be closed by snow, rain or landslides: check locally.
+    hi: >-
+      आपकी शुरुआत की जगह से {place} के पास सड़क तक लगभग {km} किमी पैदल (लगभग {time}),
+      नक़्शे में दर्ज रास्ते से। पहाड़ी रास्ते बर्फ़, बारिश या भूस्खलन से बंद हो सकते हैं: स्थानीय जानकारी लें।
+  walk_short:
+    en: "The mapped path ends about {km} km before the {label}; the last part is not on the map."
+    hi: "नक़्शे का रास्ता {label} से लगभग {km} किमी पहले ख़त्म होता है; आख़िरी हिस्सा नक़्शे में नहीं है।"
+  walk_label_end:
+    en: "destination"
+    hi: "मंज़िल"
+  walk_label_start:
+    en: "start"
+    hi: "शुरुआत की जगह"
+  hours:
+    en: "{n} h"
+    hi: "{n} घंटे"
+  minutes:
+    en: "{n} min"
+    hi: "{n} मिनट"

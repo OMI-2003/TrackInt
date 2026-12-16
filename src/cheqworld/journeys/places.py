@@ -1,4 +1,5 @@
-"""Place search by name for the journey planner: villages, towns and facilities from our own
+"""Place search by name for the journey planner: villages, towns, facilities and landmarks
+(temples, lakes, peaks, stations; towns outside Uttarakhand for trips from there) from our own
 OpenStreetMap data (offline). English, Hindi, diacritics ("Joshīmath") and small typos.
 
 Typos are checked in Python among names that share the first 3 letters (no database add-on
@@ -10,6 +11,7 @@ from typing import Any
 
 from sqlalchemy import text
 
+from cheqworld.core.geo import haversine_m
 from cheqworld.core.text import nfc
 from cheqworld.db import Conn
 
@@ -20,7 +22,9 @@ _MARKED = "āáàâäīíìîïūúùûüēéèêëōóòôöṛṇṭḍśṣñ
 _PLAIN = "aaaaaiiiiiuuuuueeeeeooooorntdssn"
 KIND_RANK = {"city": 0, "town": 1, "suburb": 3, "village": 4, "locality": 5, "hamlet": 6}
 FACILITY_RANK = 2
+LANDMARK_RANK = 2       # temples, lakes, stations... (16 Dec 2026): after a town of that name
 CANDIDATES = 300
+SAME_PLACE_M = 1_000.0  # same name + kind this close = one place shown once (R2, 16 Dec 2026)
 
 
 def fold(value: str) -> str:
@@ -134,7 +138,7 @@ async def search_places(conn: Conn, q: str, *, limit: int = 8,
         cls = _match_class(query, names, typos)
         if cls is None:
             continue
-        size = KIND_RANK.get(r["kind"], 5) if r["what"] == "place" else FACILITY_RANK
+        size = KIND_RANK.get(r["kind"], LANDMARK_RANK) if r["what"] == "place" else FACILITY_RANK
         group = 0 if cls in (0, 1) else cls      # exact and starts-with: one group
         ranked.append(((group, size, cls, len(r["name"]), r["name"]), {
             "id": f"{r['what']}:{r['id']}",
@@ -146,4 +150,18 @@ async def search_places(conn: Conn, q: str, *, limit: int = 8,
             "source": r["source_name"],
         }))
     ranked.sort(key=lambda pair: pair[0])
-    return [item for _, item in ranked[:limit]]
+    shown: list[dict[str, Any]] = []
+    for _, item in ranked:
+        if not any(_same_place(item, other) for other in shown):
+            shown.append(item)
+        if len(shown) == limit:
+            break
+    return shown
+
+
+def _same_place(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Two OSM objects for one thing (a hospital's node and its building): same name, same kind,
+    under 1 km apart. A clinic named after its village is a different thing and stays."""
+    return (a["kind"] == b["kind"] and fold(a["name"]) == fold(b["name"])
+            and haversine_m(a["point"]["lat"], a["point"]["lon"], b["point"]["lat"],
+                            b["point"]["lon"]) < SAME_PLACE_M)

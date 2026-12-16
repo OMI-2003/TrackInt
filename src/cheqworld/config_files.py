@@ -212,6 +212,10 @@ class RoutingRules:
     time_factor_hill: tuple[float, float]
     time_factor_plains: tuple[float, float]
     texts: dict[str, dict[str, str]]
+    # treks (16 Dec 2026): walking part when the start/destination is this far from the road
+    walk_min_gap_m: int = 1000
+    walk_max_km: float = 40.0
+    walk_speed_kmh: tuple[float, float] = (2.0, 3.0)      # slow, fast
 
     def text(self, key: str, lang: str, **values: str) -> str:
         pair = self.texts[key]
@@ -222,6 +226,7 @@ class RoutingRules:
 def load_routing_rules(config_dir: Path) -> RoutingRules:
     """Cached: read once per process (restart the API after editing the file)."""
     data = load_yaml(config_dir / "routing.yaml")
+    walk = data.get("walk") or {}
     texts = {k: {lang: " ".join(str(v).split()) for lang, v in pair.items()}
              for k, pair in data["texts"].items()}
     return RoutingRules(
@@ -234,6 +239,9 @@ def load_routing_rules(config_dir: Path) -> RoutingRules:
         time_factor_hill=tuple(float(x) for x in data["time_factor_hill"]),
         time_factor_plains=tuple(float(x) for x in data["time_factor_plains"]),
         texts=texts,
+        walk_min_gap_m=int(walk.get("min_gap_m", 1000)),
+        walk_max_km=float(walk.get("max_km", 40)),
+        walk_speed_kmh=tuple(float(x) for x in walk.get("speed_kmh", (2.0, 3.0))),
     )
 
 
@@ -242,22 +250,54 @@ def load_model_register(config_dir: Path) -> list[dict[str, Any]]:
 
 
 @dataclass(frozen=True)
+class LandmarkRule:
+    """One `landmark_kinds` line: every tag present with one of its values, none of `not_tags`."""
+    kind: str
+    tags: dict[str, frozenset[str]]
+    not_tags: dict[str, frozenset[str]]
+
+
+@dataclass(frozen=True)
 class PlaceRules:
     ignore: frozenset[str]
     big_kinds: frozenset[str]
     small_kinds: frozenset[str]
+    # place search (16 Dec 2026): landmarks and towns outside Uttarakhand, search only
+    landmark_kinds: tuple[LandmarkRule, ...] = ()
+    landmark_skip_names: frozenset[str] = frozenset()
+    # lon_min, lat_min, lon_max, lat_max
+    search_box: tuple[float, float, float, float] | None = None
+    outside_kinds: frozenset[str] = frozenset()
+
+
+def _tag_values(spec: dict[str, Any] | None) -> dict[str, frozenset[str]]:
+    """YAML reads `yes` as True: tag values are always OSM text ("yes")."""
+    def word(v: Any) -> str:
+        return {True: "yes", False: "no"}.get(v, str(v)) if isinstance(v, bool) else str(v)
+    return {str(k): frozenset(word(x) for x in (v if isinstance(v, list) else [v]))
+            for k, v in (spec or {}).items()}
 
 
 @lru_cache(maxsize=8)
 def load_place_rules(config_dir: Path) -> PlaceRules:
-    """config/places.yaml: everyday words never matched as places; bigger places win."""
+    """config/places.yaml: everyday words never matched as places; bigger places win; landmark
+    kinds for place search."""
     from cheqworld.core.text import nfc
 
     data = load_yaml(config_dir / "places.yaml")
     words = [w for lang in data.get("ignore_words", {}).values() for w in lang]
-    return PlaceRules(ignore=frozenset(nfc(str(w)).casefold() for w in words),
-                      big_kinds=frozenset(data.get("big_kinds", [])),
-                      small_kinds=frozenset(data.get("small_kinds", [])))
+    box = data.get("search_box")
+    return PlaceRules(
+        ignore=frozenset(nfc(str(w)).casefold() for w in words),
+        big_kinds=frozenset(data.get("big_kinds", [])),
+        small_kinds=frozenset(data.get("small_kinds", [])),
+        landmark_kinds=tuple(LandmarkRule(kind=str(r["kind"]), tags=_tag_values(r.get("tags")),
+                                          not_tags=_tag_values(r.get("not")))
+                             for r in data.get("landmark_kinds", [])),
+        landmark_skip_names=frozenset(nfc(str(w)).casefold()
+                                      for w in data.get("landmark_skip_names", [])),
+        search_box=tuple(float(x) for x in box) if box else None,
+        outside_kinds=frozenset(data.get("outside_kinds", [])))
 
 
 @dataclass(frozen=True)
