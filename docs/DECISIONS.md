@@ -718,6 +718,25 @@ is re-written for CheQworld (async, our tables, our rules). Branch kept LOCAL un
 - The "Colour districts by risk" switch (15 Dec) is **removed** (Omar: it felt like a glitch);
   District risk stays as the list. Page only, no API change.
 
+## Routing covers every place (Omar 16 Dec 2026)
+- **Problem** (Omar): "right now it's not covering every single place, why??" Place search only
+  had towns/villages and health/police facilities; the same hospital showed twice; treks
+  (Kedarnath) stopped at the road with "X km from the nearest road"; trips from Delhi failed.
+- **Decision** ("start with the whole route part"; R4 download approved the same day):
+  - R1: landmarks in place search (temples, gurudwaras, mosques, churches, stations, bus stands,
+    airports, helipads, peaks, passes, glaciers, lakes, waterfalls, dams, caves, national parks,
+    parks, campsites, viewpoints, heritage sites, sights, chowks), from OSM, kinds in
+    `config/places.yaml`. **Search only** (`places.search_only`, migration 0015): never used to
+    place a report or name an alert ("Shiv Mandir" would match ~100 temples).
+  - R2: one result per place (osmium's outline + area copies dropped at import; same name +
+    kind within 1 km shown once in search).
+  - R3: walking part for treks: Valhalla's path on foot from the road end, timed at 2-3 km/h
+    (`config/routing.yaml` `walk`), hazards near the path listed, EN + HI text; max 40 km.
+  - R4: road map Uttarakhand + Delhi / Chandigarh / Shimla / western UP (Geofabrik northern +
+    central zone, ~580 MB, free, cut to 76.5-81.4 E, 28.0-31.9 N) for OSRM and Valhalla; towns,
+    stations and airports there are in place search (search only).
+- Not changed: hazards and route-around rules; report place matching.
+
 ## Open items (need a decision or approval)
 
 - Production-use and redistribution confirmation for SACHET (NDMA email sent 23 Nov 2026, waiting); IMD

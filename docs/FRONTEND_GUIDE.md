@@ -448,7 +448,9 @@ start of names. Uttarakhand places only.
 }
 ```
 
-When `ambiguous` is true, **let the user choose** (show the `district`).
+When `ambiguous` is true, **let the user choose** (show the `district`). Since 16 Dec 2026 the
+candidates can include landmarks and towns outside Uttarakhand with `"search_only": true` (see
+3.7b); prefer `GET /v1/places/search` for search boxes.
 
 ### 3.7 Route – `POST /v1/routes`
 
@@ -487,6 +489,15 @@ When `ambiguous` is true, **let the user choose** (show the `district`).
 For the From / To boxes. `q` 2–60 characters; English, Hindi or a slightly misspelt name
 ("josimath" finds Joshimath); villages, towns and facilities (hospital, police…). Offline, our
 own OpenStreetMap data. Ask after the user stops typing (~300 ms), from 2 letters.
+
+**Since 16 Dec 2026 also landmarks** (`kind`): `temple`, `gurudwara`, `mosque`, `church`,
+`monastery`, `railway_station`, `bus_station`, `airport`, `helipad`, `peak`, `pass`, `glacier`,
+`cave`, `lake`, `waterfall`, `dam`, `national_park`, `park`, `campsite`, `viewpoint`,
+`heritage`, `attraction`, `square` (a chowk); and **places outside Uttarakhand** for trips from
+there (Delhi, Chandigarh, Saharanpur…: `city`, `town`, `suburb`, `railway_station`,
+`bus_station`, `airport`). Show the kind in the user's language next to the name (the demo page
+has an EN/HI list). The same place is shown once (same name and kind within 1 km). Landmarks and
+places outside are for search only: they are never used to place a report.
 
 ```json
 {"query": "joshimath", "attribution": "Place names © OpenStreetMap contributors (ODbL).",
@@ -531,6 +542,31 @@ Owner's rule: **suggest the best way around; the traveller decides.** Show every
 - `time_estimate` is a range; never show one exact time. Always show `notice` and `warnings`.
 - `422`: no road route / a point far outside the map / unknown `place_id`. `503`: no engine.
 - Never call a route "safe" or "clear".
+
+**Treks: `walks` (16 Dec 2026).** When the start or the destination is more than 1 km from the
+end of the road (Kedarnath temple, Yamunotri, Hemkund Sahib, a peak), the answer has the walking
+part on the mapped path. Always a list (empty when there is nothing to walk):
+
+```json
+"walks": [{"part": "end", "distance_m": 14827,
+           "time_estimate": {"min_s": 17792, "max_s": 26689},
+           "geometry": {"type": "LineString", "coordinates": [[79.0283, 30.6554], "…"]},
+           "road_point": {"lat": 30.655448, "lon": 79.028314}, "road_place": "Gaurikund",
+           "hazards_on_walk": [],
+           "text": "The road ends near Gaurikund. Then about 14.8 km on foot to your destination (about 5-7 h) on a mapped path. Mountain paths can be closed by snow, rain or landslides: check locally before you set off."}]
+```
+
+- `part`: `start` (from the start to the road) or `end` (from the road to the destination).
+- Draw `geometry` as a dotted line (on foot), separate from the car routes; show `text` and the
+  time range. Walking time uses 2-3 km/h (mountain paths climb); never show one exact time.
+- `hazards_on_walk`: reported hazards near the path (same fields as `hazards_on_route`); they
+  are only shown, never "gone around" on foot.
+- No mapped path (or longer than 40 km): no walk, and `warnings` keeps "The destination is about
+  X km from the nearest mapped road…". A path that stops short adds "The mapped path ends about
+  X km before the destination…".
+- **Trips from outside Uttarakhand** (16 Dec 2026): the road map covers Delhi, Gurugram,
+  Chandigarh, Ambala, Shimla, Saharanpur, Meerut, Moradabad and Bareilly too. Hazards and
+  warnings are only known inside Uttarakhand.
 
 ## 4. Moderator console (login required)
 

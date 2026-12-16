@@ -155,6 +155,8 @@ Open **http://127.0.0.1:8000/flow** and log in at the top (moderator or admin). 
 | N3 | Send the same photo with When = **Not sure** | It waits for the moderator (held) | "An old forwarded photo must not look current." |
 | N4 | Send a **voice note** in Hindi ("बादल फटा, सड़क बंद") | The transcript reads "बादल फटा"; category cloudburst | "Whisper gets a list of hazard words; up to 10 minutes are transcribed." |
 | N5 | **/moderator** → type a place in **Search** (e.g. "almora") | Only matching cards; tabs To check / On the map / Closed | "Easy to find any card; items waiting more than 48 h close by themselves (reopenable)." |
+| N6 | **/demo** → Plan a journey: From "ISBT Dehradun" (bus stand), To "Kedarnath Mandir" (temple) | Car route to Gaurikund, then a dotted green walking part (~15 km on foot, 5-7 h) with its own card | "Place search now has temples, lakes, peaks, stations and airports; a trek shows the part on foot." |
+| N7 | Plan a journey From "Delhi" To "Rishikesh" | One road route from Delhi; hazards only inside Uttarakhand | "Trips from Delhi, Chandigarh or western UP work now." |
 
 ## After the demo
 
