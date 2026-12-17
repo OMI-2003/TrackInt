@@ -146,8 +146,8 @@ def test_pin_has_kind_source_label_and_end_time(sg):
     with TestClient(create_app(sg)) as client:
         [en] = client.get("/v1/alerts", params={"lang": "en"}).json()["alerts"]
         [hi] = client.get("/v1/alerts", params={"lang": "hi"}).json()["alerts"]
-    assert en["label"].startswith("API suggestion: satellite fire detection")
-    assert "not checked by a moderator" in en["label"] and "API सुझाव" in hi["label"]
+    assert en["label"].startswith("UNVERIFIED - satellite fire detection")   # 16 Dec 2026
+    assert "not checked by a moderator" in en["label"] and "असत्यापित" in hi["label"]
     received = datetime.fromisoformat(en["timestamps"]["received_at"])
     assert datetime.fromisoformat(en["ends_at"]) - received == timedelta(hours=24)
     assert en["source"]["id"] == "nasa_firms" and en["title"].startswith("Fire near")

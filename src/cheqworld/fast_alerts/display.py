@@ -65,6 +65,9 @@ async def group_item(conn: Conn, rules: AlertRules, taxonomy: Taxonomy, a: dict,
     return {
         "kind": AlertKind.UNVERIFIED_REPORT,
         "id": a["id"],
+        "verification": "unverified",   # people's reports: only a moderator verifies them
+        "verified_by": None,
+        "corroborated_by": [],
         "label": (rules.mock_label_prefix + label) if a["is_mock"] else label,
         "title": messages.text(rules, "alert_title", lang,
                                place=a["place_name"] or a["district"], **names),

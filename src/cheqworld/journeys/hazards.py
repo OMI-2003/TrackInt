@@ -43,6 +43,7 @@ class Hazard:
     area: list[list[float]] | None = None
     avoid: bool = False         # an avoid area for the fewest-known-hazards route
     severity: str | None = None  # the map item's level: low / moderate / high / critical
+    verified: bool = False       # the map item is Verified (16 Dec 2026)
 
 
 @dataclass
@@ -102,7 +103,8 @@ def hazard_from_item(item: dict[str, Any], routing: RoutingRules) -> Hazard | No
                confirmed=REPORT_KINDS.get(kind, False),
                official=item.get("source_kind") == "official_warning",
                route_around=route_around, avoid=avoid_m > 0,
-               severity=str(level) if level else None)
+               severity=str(level) if level else None,
+               verified=item.get("verification") == "verified")
     if avoid_m > 0:
         h.radius_m = avoid_m
         h.area = circle_polygon(lat, lon, avoid_m)

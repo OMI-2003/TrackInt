@@ -26,7 +26,9 @@ from cheqworld.schemas.records import RawItem
 NOTE = "auto-closed: waiting longer than 48 h"
 
 
-def add_feed(s, key, text_, *, source="emsc_earthquakes", kind=SourceType.RECOGNIZED_ORG,
+# A feed that is NOT a verified source: since 16 Dec 2026 IMD / SACHET / USGS / EMSC items get no
+# review task at all (verified at once), so they can never wait.
+def add_feed(s, key, text_, *, source="test_feed", kind=SourceType.RECOGNIZED_ORG,
              expires_at=None):
     async def go():
         engine = create_engine(s)
@@ -104,8 +106,7 @@ def test_item_waiting_over_48h_is_closed_and_can_be_reopened(fa):
 
 def test_warning_still_in_force_waits_until_its_end_time(fa):
     ends = datetime.now(UTC) + timedelta(hours=20)
-    add_feed(fa, "imd", "IMD Yellow warning: Cold Wave - Uttarkashi",
-             source="imd_district_warning", kind=SourceType.OFFICIAL_AGENCY, expires_at=ends)
+    add_feed(fa, "imd", "Yellow warning: Cold Wave - Uttarkashi", expires_at=ends)
     age(fa, 49, external_id="imd")
     assert close(fa) == 0
     assert status(fa, external_id="imd").status == "pending"
@@ -173,7 +174,7 @@ def test_unrelated_recent_report_does_not_stop_other_closes(fa):
 def test_linked_same_event_items_close_together(fa):
     """The same quake from two sources (possible_same_events link, either direction)."""
     add_feed(fa, "emsc", "Earthquake of magnitude 4.1 near Uttarkashi")
-    add_feed(fa, "usgs", "Earthquake of magnitude 4.0 near Uttarkashi", source="usgs_earthquakes")
+    add_feed(fa, "usgs", "Earthquake of magnitude 4.0 near Uttarkashi", source="test_feed_2")
     sql(fa, "UPDATE events e SET extra = e.extra || jsonb_build_object('possible_same_events', "
             "jsonb_build_array(jsonb_build_object('event_id', o.id))) FROM raw_items r, events o "
             "JOIN raw_items ro ON ro.id = o.raw_item_id "

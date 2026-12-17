@@ -36,7 +36,8 @@ async def needs_me_now(conn: Conn, settings: Settings, rules: AlertRules,
     rt = t.review_tasks
     rows = (await conn.execute(
         select(rt).where(rt.c.status == "pending", mock_clause(rt.c.is_mock, settings.mock_mode),
-                         ~queue_tools.background_clause(rules))
+                         ~queue_tools.background_clause(rules),
+                         ~queue_tools.verified_clause(rules))
         .order_by(rt.c.created_at))).mappings()
     tasks = [x for x in (repo.task_from(r) for r in rows) if x.event_id not in in_groups]
     members = await open_members(conn, [g["id"] for g in groups])

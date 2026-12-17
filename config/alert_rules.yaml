@@ -268,29 +268,56 @@ api_suggestions:
     imd_district_warning: official_warning   # 14 Dec 2026
     gdelt: news
   news_max_severity: moderate
-  labels:
-    official_warning:
-      # fix H (14 Dec 2026): an official warning is not an "API suggestion"; still never verified
-      en: "Official warning ({source_name}) - a warning, not confirmation of damage."
-      hi: "सरकारी चेतावनी ({source_name}) - यह चेतावनी है, नुकसान की पुष्टि नहीं।"
-    satellite_fire:
-      en: "API suggestion: satellite fire detection by {source_name}, not ground-confirmed and not checked by a moderator."
-      hi: "API सुझाव: {source_name} के उपग्रह से आग का पता चला; ज़मीन पर पुष्टि नहीं, मॉडरेटर ने जाँच नहीं की।"
-    earthquake:
-      en: "API suggestion: earthquake reported by {source_name}, not checked by a moderator."
-      hi: "API सुझाव: {source_name} द्वारा भूकंप की सूचना, मॉडरेटर ने जाँच नहीं की।"
-    disaster_alert:
-      en: "API suggestion: international disaster alert from {source_name}, not India's official warning and not checked by a moderator."
-      hi: "API सुझाव: {source_name} की अंतरराष्ट्रीय आपदा चेतावनी; भारत की सरकारी चेतावनी नहीं, मॉडरेटर ने जाँच नहीं की।"
-    news:
-      en: "API suggestion: mentioned in the news ({source_name}), not checked by a moderator."
-      hi: "API सुझाव: समाचार में ज़िक्र ({source_name}), मॉडरेटर ने जाँच नहीं की।"
+  # The pin labels are in `verification.labels` (Verified / UNVERIFIED, 16 Dec 2026).
   unclear_time:
     en: "Time not clear."
     hi: "समय स्पष्ट नहीं।"
   updated:
     en: "Details updated by a moderator."
     hi: "मॉडरेटर ने जानकारी बदली।"
+
+# Verified and Non-verified alerts (Omar 16 Dec 2026; replaces "nothing is verified
+# automatically" for feeds). Items from verified_sources are Verified at once: they go on the map
+# and never wait for the moderator (who can still Update or Take them down). Every other feed item
+# (satellite fires, news, GDACS) is UNVERIFIED until the moderator confirms it, or until another
+# feed source (never a person's report, never the same source) reports a shared hazard within
+# radius_km and window_hours ("two_sources"). People's reports: only the moderator verifies them.
+# A new feed plugs in here. Restart to apply.
+verification:
+  verified_sources: [imd_district_warning, sachet, usgs_earthquakes, emsc_earthquakes]
+  two_sources:
+    radius_km: 10
+    window_hours: 24
+  labels:
+    official_source:
+      en: "VERIFIED - official warning ({source_name}). A warning, not confirmation of damage."
+      hi: "सत्यापित - सरकारी चेतावनी ({source_name})। यह चेतावनी है, नुकसान की पुष्टि नहीं।"
+    measured_earthquake:
+      en: "VERIFIED - earthquake measured by {source_name}."
+      hi: "सत्यापित - {source_name} द्वारा मापा गया भूकंप।"
+    two_sources:
+      en: "VERIFIED - reported by 2 sources ({sources}). Not checked by a moderator."
+      hi: "सत्यापित - 2 स्रोतों ने बताया ({sources})। मॉडरेटर ने जाँच नहीं की।"
+    two_sources_fire:
+      en: "VERIFIED - reported by 2 sources ({sources}). Satellite detection, not ground-confirmed and not checked by a moderator."
+      hi: "सत्यापित - 2 स्रोतों ने बताया ({sources})। उपग्रह से पता चला; ज़मीन पर पुष्टि नहीं, मॉडरेटर ने जाँच नहीं की।"
+    # A moderator-confirmed alert keeps its publish label ("Verified by CheqWorld moderators").
+    satellite_fire:
+      en: "UNVERIFIED - satellite fire detection by {source_name}, not ground-confirmed and not checked by a moderator."
+      hi: "असत्यापित - {source_name} के उपग्रह से आग का पता चला; ज़मीन पर पुष्टि नहीं, मॉडरेटर ने जाँच नहीं की।"
+    news:
+      en: "UNVERIFIED - mentioned in the news ({source_name}), not checked by a moderator."
+      hi: "असत्यापित - समाचार में ज़िक्र ({source_name}), मॉडरेटर ने जाँच नहीं की।"
+    disaster_alert:
+      en: "UNVERIFIED - international disaster alert from {source_name}, not India's official warning and not checked by a moderator."
+      hi: "असत्यापित - {source_name} की अंतरराष्ट्रीय आपदा चेतावनी; भारत की सरकारी चेतावनी नहीं, मॉडरेटर ने जाँच नहीं की।"
+    # UNVERIFIED, by source kind (api_suggestions.source_kinds)
+    earthquake:
+      en: "UNVERIFIED - earthquake reported by {source_name}, not checked by a moderator."
+      hi: "असत्यापित - {source_name} द्वारा भूकंप की सूचना, मॉडरेटर ने जाँच नहीं की।"
+    official_warning:
+      en: "UNVERIFIED - warning from {source_name}, not on the list of verified sources. A warning, not confirmation of damage."
+      hi: "असत्यापित - {source_name} की चेतावनी, सत्यापित स्रोतों की सूची में नहीं। यह चेतावनी है, नुकसान की पुष्टि नहीं।"
 
 # Confirmed alerts end (Omar 1 Dec 2026): a live confirmed alert ends by itself (state
 # "expired", by system, no push) after this many hours without activity (a change by the

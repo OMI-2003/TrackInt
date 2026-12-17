@@ -130,9 +130,11 @@ dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; overflow-wrap: anywhere;
   </section>
 
   <section id="app" hidden>
-    <!-- Omar 15 Dec 2026: 3 tabs and one topic menu (was 7 tabs and 9 topic chips). -->
+    <!-- Omar 15 Dec 2026: tabs and one topic menu (was 7 tabs and 9 topic chips). 16 Dec 2026:
+         "To check" = Non-verified alerts, plus Verified alerts (official, measured, 2 sources, confirmed). -->
     <nav class="tabs" role="tablist" aria-label="Queues">
-      <button role="tab" data-tab="check" aria-selected="true">To check<span class="count" id="c-check"></span></button>
+      <button role="tab" data-tab="check" aria-selected="true">Non-verified alerts<span class="count" id="c-check"></span></button>
+      <button role="tab" data-tab="verified" aria-selected="false">Verified alerts<span class="count" id="c-verified"></span></button>
       <button role="tab" data-tab="map" aria-selected="false">On the map<span class="count" id="c-map"></span></button>
       <button role="tab" data-tab="closed" aria-selected="false">Closed</button>
     </nav>
@@ -307,7 +309,7 @@ function reasonChip(r) {
 // Waiting-time warning (Omar 26 Nov 2026): amber after 30 min, red after 2 h (backend decides).
 function waitLine(card, x) {
   if (!x || !x.waiting_level || tab === "closed") return null;
-  if (tab === "check" && x.score === undefined) return null;   // To check: only the item's own line
+  if (tab === "check" && x.score === undefined) return null;   // Non-verified: only the item's own line
   const m = x.waiting_minutes, h = Math.floor(m / 60);
   const span = h ? h + " h " + (m % 60) + " min" : m + " min";
   if (x.waiting_level !== "ok") card.classList.add("wait-" + x.waiting_level);
@@ -633,19 +635,20 @@ let polling = false;
 let pollStarted = 0;
 const eventCache = new Map();
 const HELP = {
-  check: "Everything waiting for your decision, most urgent first. Held = not public until you release it; Please check = shown, but the filter asks you to look. The reasons and points only help: you decide.",
-  map: "Everything the public sees now: UNVERIFIED reports, API items (fires, quakes, official warnings, news) and Confirmed alerts. API items that are not on the map are listed last.",
-  closed: "Closed by you or by the system (e.g. waiting longer than 48 h), newest first. Reopen puts an item back in To check.",
+  check: "Non-verified alerts: reports from people and feeds that need a second look (satellite fires, news, GDACS). They are on the map as UNVERIFIED until you confirm or reject them; most urgent first. Held = not public until you release it; Please check = shown, but the filter asks you to look. The reasons and points only help: you decide.",
+  verified: "Verified alerts: official warnings (IMD, SACHET), earthquakes measured by USGS / EMSC, items reported by 2 different sources and alerts you confirmed. They are on the map now and need no check; you can update or take any of them down.",
+  map: "Everything the public sees now, Verified and UNVERIFIED. Feed items that are not on the map are listed last.",
+  closed: "Closed by you or by the system (e.g. waiting longer than 48 h), newest first. Reopen puts an item back in Non-verified alerts.",
 };
 // Closed: decisions on reports and official items (review I2: news / satellite items are tidied
 // after 48 h by the system and a reopen would not bring them back anywhere useful).
 const CLOSED_PATH = "/v1/review/tasks?status=done&order=newest_decided&background=exclude&limit=50";
-// To check asks for up to 200 items, like the old Held / Flagged / Other tabs (review I1); on the
+// Non-verified alerts asks for up to 200 items, like the old Held / Flagged / Other tabs (review I1); on the
 // other tabs it is fetched every 30 s for its count (review M6).
 const NOW_PATH = "/v1/review/now?limit=200";
 const NOW_EVERY_MS = 30000;
 let nowAt = -Infinity;
-// The three tabs (Omar 15 Dec 2026). To check = the ranked "Needs me now" list; On the map =
+// The tabs (Omar 15 Dec 2026). Non-verified alerts (was To check) = the ranked "Needs me now" list; On the map =
 // what the public sees: active UNVERIFIED alerts, API items on the map, Confirmed alerts, then
 // API items that are not on the map; Closed = the newest decisions.
 function mapList() {
@@ -655,14 +658,43 @@ function mapList() {
     ...data.confirmed.map((item) => ({ kind: "live", item })),
     ...sug.filter((x) => !x.shown).map((item) => ({ kind: "suggestion", item }))];
 }
+// Verified / Non-verified alerts (Omar 16 Dec 2026). A feed item without the `verified` flag
+// counts as Non-verified (never Verified by mistake). A verified item that is NOT on the map
+// (e.g. a quake near the state line, review I1 17 Dec) waits for the moderator: Non-verified.
+function isVerified(x) { return x.verified === true && x.shown === true; }
+function verifiedList() {
+  return (data.suggestions || []).filter(isVerified)
+    .map((item) => ({ kind: "suggestion", item }))
+    .concat(data.confirmed.map((item) => ({ kind: "live", item })));
+}
+// What waits for the moderator: the ranked list (people's reports and alerts, held / flagged
+// items, feed items with a task) without old tasks of Verified items, then the UNVERIFIED feed
+// items that have no card there yet (satellite fires, news), those on the map first.
+function unverifiedList() {
+  const sug = data.suggestions || [];
+  const verifiedTasks = new Set(sug.filter((x) => isVerified(x) && x.task_id).map((x) => x.task_id));
+  const now = data.now.filter((x) => !(x.kind === "task" && verifiedTasks.has(x.task.id)));
+  const listed = new Set(now.filter((x) => x.kind === "task").map((x) => x.task.id));
+  const open = sug.filter((x) => !isVerified(x) && !(x.task_id && listed.has(x.task_id)));
+  return [...now, ...[...open.filter((x) => x.shown), ...open.filter((x) => !x.shown)]
+    .map((item) => ({ kind: "suggestion", item }))];
+}
 function mapLabel(it) {
-  const [cls, text] = it.kind === "group" ? ["chip warn", "UNVERIFIED on the map"]
-    : it.kind === "live" ? ["chip ok", "Confirmed"]
-    : it.item.shown ? ["chip hint", "API item"] : ["chip", "API item - not on the map"];
+  const by = { official_source: "VERIFIED - official", two_sources: "VERIFIED - 2 sources" };
+  let cls = "chip warn", text = "UNVERIFIED on the map";
+  if (it.kind === "live") { cls = "chip ok"; text = "VERIFIED - confirmed by a moderator"; }
+  else if (it.kind === "suggestion" && it.item.verified === true) {
+    cls = "chip ok";
+    text = it.item.verified_by === "official_source" && it.item.source_kind === "earthquake"
+      ? "VERIFIED - measured" : by[it.item.verified_by] || "VERIFIED";
+    if (it.item.verified_by === "two_sources" && (it.item.corroborated_by || []).length)
+      text += " (" + it.item.corroborated_by.join(", ") + ")";
+  } else if (it.kind === "suggestion" && !it.item.shown) { cls = "chip"; text = "Not on the map"; }
   return el("span", { class: cls + " maplabel" }, text);
 }
 function view(name) {
-  return name === "map" ? mapList() : name === "closed" ? data.closed : data.now;
+  return name === "map" ? mapList() : name === "closed" ? data.closed
+    : name === "verified" ? verifiedList() : unverifiedList();
 }
 // True while a form is open in the list: the regular refresh must not wipe it. A focused button
 // alone never pauses the list (bug audit 30 Nov 2026: a clicked button kept focus and the list
@@ -715,7 +747,8 @@ async function refresh(force) {
     groups.sort((a, b) => (b.pushed - a.pushed) || (sev(a) - sev(b)) ||
       (new Date(b.last_report_at || b.created_at) - new Date(a.last_report_at || a.created_at)));
     data = { now, alerts: groups, flagged, suggestions, confirmed, closed };
-    $("c-check").textContent = data.now.length;
+    $("c-check").textContent = unverifiedList().length;
+    $("c-verified").textContent = verifiedList().filter((x) => x.kind !== "suggestion" || x.item.shown).length;
     $("c-map").textContent = mapList().filter((x) => x.kind !== "suggestion" || x.item.shown).length;
     const paused = !force && formOpen();
     $("updated").textContent = "Updated " + new Date().toLocaleTimeString() +
@@ -736,7 +769,8 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
   if (tab !== "map") refresh(true);   // the ranked list and Closed are fetched only while open
 }));
 
-const EMPTY = { check: "Nothing waiting for you.", map: "Nothing on the public map.", closed: "Nothing closed yet." };
+const EMPTY = { check: "Nothing waiting for you.", verified: "No verified alerts right now.",
+  map: "Nothing on the public map.", closed: "Nothing closed yet." };
 function mapCard(it) {
   const card = it.kind === "group" ? groupCard(it.group)
     : it.kind === "live" ? liveCard(it.item) : suggestionCard(it.item);
@@ -757,7 +791,7 @@ function render() {
       ? "Nothing here matches \u201c" + searchText + "\u201d." : topicFilter && all.length ? "Nothing here for this topic." : EMPTY[tab]));
     return;
   }
-  list.replaceChildren(...top, ...items.map((it) => tab === "check" ? nowCard(it)
+  list.replaceChildren(...top, ...items.map((it) => tab === "check" && it.kind !== "suggestion" ? nowCard(it)
     : tab === "closed" ? closedCard(it) : mapCard(it)));
 }
 
@@ -1017,7 +1051,7 @@ function closedCard(t) {
   const inAlert = t.decision === "create_incident" || t.decision === "link_to_incident";
   card.append(el("div", { class: "row" },
     !inAlert ? el("button", { class: "small", onclick: () => act("/v1/review/tasks/" + t.id + "/reopen", {},
-      "Reopened: back in To check") }, "Reopen") : null,
+      "Reopened: it is open again (people's reports in Non-verified alerts)") }, "Reopen") : null,
     el("button", { class: "small", onclick: () => openEvent(t.event_id) }, "Open")));
   return card;
 }

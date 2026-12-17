@@ -150,7 +150,9 @@ def test_confirmed_alerts_can_get_public_updates(settings):
     text = page(settings, "/moderator").text
     # since 1 Dec 2026 the tab lists every alert live on the map (also those without a group)
     # since 15 Dec 2026 they are in the "On the map" tab (labelled Confirmed)
-    assert "/v1/review/live" in text and 'data-tab="map"' in text and '"Confirmed"' in text
+    # since 16 Dec 2026 also in "Verified alerts" (labelled confirmed by a moderator)
+    assert "/v1/review/live" in text and 'data-tab="map"' in text and 'data-tab="verified"' in text
+    assert "VERIFIED - confirmed by a moderator" in text
     for label in ("Mark as over", "Take down", "Add update"):
         assert label in text
 
@@ -213,22 +215,24 @@ def test_needs_me_now_is_the_first_and_default_tab(settings):
     2026 it is the "To check" tab, the first of three (To check | On the map | Closed)."""
     text = page(settings, "/moderator").text
     tabs = text[text.index('role="tablist"'):text.index("</nav>")]
-    assert tabs.index('data-tab="check"') < tabs.index('data-tab="map"') < tabs.index(
-        'data-tab="closed"')
+    assert tabs.index('data-tab="check"') < tabs.index('data-tab="verified"') < tabs.index(
+        'data-tab="map"') < tabs.index('data-tab="closed"')
+    assert ">Non-verified alerts<" in tabs and ">Verified alerts<" in tabs   # 16 Dec 2026
     assert 'data-tab="check" aria-selected="true"' in tabs
     assert 'let tab = "check"' in text and "/v1/review/now" in text
     assert "function nowCard(" in text
 
 
 def test_moderator_page_has_three_tabs_and_one_topic_menu(settings):
-    """Omar 15 Dec 2026: 7 tabs and 9 topic chips were too many."""
+    """Omar 15 Dec 2026: 7 tabs and 9 topic chips were too many. 16 Dec 2026: 4 tabs
+    (Non-verified alerts | Verified alerts | On the map | Closed)."""
     text = page(settings, "/moderator").text
     tabs = text[text.index('role="tablist"'):text.index("</nav>")]
-    assert tabs.count('role="tab"') == 3
+    assert tabs.count('role="tab"') == 4
     for old in ("now", "alerts", "held", "flagged", "other", "suggestions", "confirmed"):
         assert f'data-tab="{old}"' not in text, old
     assert '<select id="topic"' not in tabs and '<select id="topic"' in text   # not a tab
-    assert "To check" in tabs and "On the map" in tabs
+    assert "Non-verified alerts" in tabs and "On the map" in tabs and "To check" not in tabs
 
 
 def test_now_list_is_fetched_only_while_its_tab_is_open(settings):
@@ -318,9 +322,10 @@ def test_moderator_page_loads_categories_and_has_the_topic_filter(settings):
 def test_background_tab_became_api_suggestions(settings):
     """Omar 2 Dec 2026: one tab for every API item (Confirm / Update / Take down)."""
     text = page(settings, "/moderator").text
-    # since 15 Dec 2026 API items are in the "On the map" tab, labelled "API item"
+    # since 15 Dec 2026 API items are in the "On the map" tab; since 16 Dec 2026 also in
+    # Verified / Non-verified alerts, labelled VERIFIED or UNVERIFIED (no "API item" any more)
     assert 'data-tab="map"' in text and 'data-tab="background"' not in text
-    assert '"API item"' in text
+    assert '"UNVERIFIED on the map"' in text and '"API item"' not in text
     demo = page(settings, "/demo").text
     assert 'a.kind === "api_suggestion"' in demo and "L.divIcon" in demo
 

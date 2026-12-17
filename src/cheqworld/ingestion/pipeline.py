@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from cheqworld import PIPELINE_VERSION
+from cheqworld.alerts.verification import is_verified_source, needs_border_decision
 from cheqworld.auth import SYSTEM_ACTOR
 from cheqworld.classification.keywords import suggest_categories
 from cheqworld.classification.zero_shot import (
@@ -349,7 +350,12 @@ async def process_raw_item(conn: Conn, ctx: PipelineContext, raw: RawItem,
     )
 
     task: ReviewTask | None = None
-    if review.required:
+    # Verified sources (IMD, SACHET, USGS, EMSC; Omar 16 Dec 2026) never wait for the moderator:
+    # their reasons stay on the event (and in the audit line) but no task is made - unless the
+    # point is near the state line, which the map shows only after a moderator decides (I1).
+    no_check = is_verified_source(load_alert_rules(s.config_dir), raw.source.id) \
+        and not needs_border_decision(raw.source.type, location.border_check)
+    if review.required and not no_check:
         task = ReviewTask(event_id=event.id, reasons=review.reasons, priority=review.priority,
                           is_mock=raw.is_mock)
         event.review.task_id = task.id

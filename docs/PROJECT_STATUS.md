@@ -79,7 +79,7 @@ shown at once (`UNVERIFIED_DISPLAY_ENABLED=true`), all AI helpers on.
 | Audit trail of every action | done | `GET /v1/audit` |
 | Fast UNVERIFIED push alerts with CONFIRMED / CANCELLED follow-up; low-priority noise closed after 6 h | built, **off** | `FAST_ALERTS_ENABLED` |
 | Moderator hint chips (official warning, fire/quake nearby, news, N people, sender history) | done on branch `feature/moderator-hints` | cards, `hints` in the queue API |
-| "Needs me now": one ranked list with reasons and points (default **To check** tab; since 15 Dec 2026 the page has 3 tabs: To check, On the map, Closed, one Topic menu and a Search box) | done on branch | `GET /v1/review/now` |
+| "Needs me now": one ranked list with reasons and points (default tab; since 16 Dec 2026 the page has 4 tabs: **Non-verified alerts** (was To check), **Verified alerts**, On the map, Closed, one Topic menu and a Search box. Official warnings, USGS / EMSC quakes and 2-source items are Verified at once; people's reports wait for the moderator) | done on branch | `GET /v1/review/now` |
 | Waiting-time warning (amber 30 min, red 2 h; health page critical) | done on branch | `waiting_level` on cards |
 | Close old Background items in one tap (6 / 12 / 24 h, reopenable) | done on branch | `/v1/review/background/*` |
 | Reporter points and tags (rewards): profile without login, points from decisions, New / Reliable / Trusted / Watch, honest-mistake reject reason | done on branch `feature/rewards` (frontend must send `X-Reporter-Id`) | chip in `hints`, `GET /v1/events/{id}/reporter`, moderator detail |

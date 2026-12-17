@@ -53,6 +53,9 @@ def incident_item(inc, rules: AlertRules, taxonomy: Taxonomy, lang: str | None) 
     return {
         "kind": AlertKind.MODERATED_INCIDENT,
         "id": inc.id,
+        "verification": "verified",   # confirmed by a moderator (16 Dec 2026)
+        "verified_by": "moderator",
+        "corroborated_by": [],
         "label": _label(label, inc.is_mock, rules),
         "title": localized_title(rules, inc.title, inc.categories, lang),
         "state": inc.state,
@@ -123,13 +126,17 @@ def add_distance(item: dict[str, Any], lat: float | None, lon: float | None) -> 
     item["distance_m"] = round(haversine_m(lat, lon, *here), 1) if here else None
 
 
-def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None) -> dict:
-    """An API item as an "API suggestion" pin (Omar 2 Dec 2026): what the source says, labelled
-    "not checked by a moderator", with the moderator's updates (event.extra.suggestion) on top.
-    News: the title is made by the system and the article's own words are never used."""
+def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None,
+                    corroborated_by: list[str] | None = None) -> dict:
+    """An API item as a pin (Omar 2 Dec 2026): what the source says, with the moderator's updates
+    (event.extra.suggestion) on top. News: the title is made by the system and the article's own
+    words are never used. Verified (16 Dec 2026): a verified source (IMD, SACHET, USGS, EMSC) or
+    a 2nd feed source nearby (`corroborated_by`, from verification.corroborating_sources);
+    otherwise UNVERIFIED until a moderator confirms it."""
     from datetime import timedelta
 
     from cheqworld.alerts.service import suggestion_kind
+    from cheqworld.alerts.verification import verification_of
     from cheqworld.review.service import default_title
 
     cfg = rules.api_suggestions
@@ -172,13 +179,27 @@ def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None)
     # Official warnings name their sender briefly where the source gives it ("IMD"; fix H).
     sender = ((ev.extra or {}).get("sender_name") if kind == "official_warning" else None) \
         or ev.source.name
-    label = cfg["labels"][kind][language].format(source_name=sender)
+    corroborated_by = list(corroborated_by or [])
+    verification, verified_by = verification_of(rules, ev.source.id, corroborated_by)
+
+    def pin_label(lng: str) -> str:
+        labels = rules.verification["labels"]
+        if verified_by == "official_source":
+            key = "measured_earthquake" if kind == "earthquake" else "official_source"
+        elif verified_by == "two_sources":
+            key = "two_sources_fire" if kind == "satellite_fire" else "two_sources"
+        else:
+            key = kind
+        return labels[key][lng].format(source_name=sender,
+                                       sources=", ".join([ev.source.name, *corroborated_by]))
+
+    label = pin_label(language)
     if kind == "news" and str(ev.timing.classification) == "UNCLEAR":
         label += " " + cfg["unclear_time"][language]
     if edit:
         label += " " + cfg["updated"][language]
     if lang is None:   # both languages, like the other feed labels without `lang`
-        label = label + " / " + cfg["labels"][kind]["hi"].format(source_name=sender)
+        label = label + " / " + pin_label("hi")
     received = ev.timestamps.received_at
     ends = ev.timestamps.expires_at if kind == "official_warning" else \
         received + timedelta(hours=float(cfg["hide_after_hours"]))
@@ -191,7 +212,10 @@ def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None)
         "label": _label(label, ev.is_mock, rules),
         "title": title,
         "summary": edit.get("summary"),   # the moderator's own words only
-        "state": "not_verified",
+        "state": "verified" if verification == "verified" else "not_verified",
+        "verification": verification,
+        "verified_by": verified_by,
+        "corroborated_by": corroborated_by,
         "timing": ev.timing.classification,
         "categories": cats,
         "location": loc.point,
@@ -213,6 +237,7 @@ def suggestion_item(ev, rules: AlertRules, taxonomy: Taxonomy, lang: str | None)
         "is_mock": ev.is_mock,
         "severity": {"level": level, "source": "confirmed" if edit.get("severity")
                      else "suggested"},
+        # risk "verified" = confirmed by a moderator (its reason text says so): not for feed items
         "risk": risk(rules, severity=level, verified=False,
                      official=kind == "official_warning", people=1, unconfirmed_hours=0,
                      timing=str(ev.timing.classification), lang=lang or "en", community=False),

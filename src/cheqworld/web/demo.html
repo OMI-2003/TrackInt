@@ -453,10 +453,10 @@ let map = null, layer = null, pick = null, pickMarker = null, openId = null;
 // ("Map key") so it never hides pins; a tap on it never sets the report place.
 const LEGEND = {
   en: { title: "Map key", rows: ["Confirmed (checked by a moderator)", "UNVERIFIED report", "Affected area (circle, or the whole district for an official warning)",
-        "Official warning / API item (not checked)", "Forecast (watch / warning)", "Where your report will be sent from"],
+        "Official warning / feed item (VERIFIED or UNVERIFIED: see its label)", "Forecast (watch / warning)", "Where your report will be sent from"],
         colour: "Colour = level: green low, orange moderate, red high or critical" },
   hi: { title: "नक्शे की कुंजी", rows: ["पुष्टि हुई (मॉडरेटर ने जाँची)", "असत्यापित सूचना", "प्रभावित इलाका (घेरा, या सरकारी चेतावनी में पूरा ज़िला)",
-        "सरकारी चेतावनी / API आइटम (जाँच नहीं हुई)", "पूर्वानुमान (सावधान / चेतावनी)", "आपकी सूचना यहाँ से भेजी जाएगी"],
+        "सरकारी चेतावनी / फ़ीड आइटम (सत्यापित या असत्यापित: लेबल देखें)", "पूर्वानुमान (सावधान / चेतावनी)", "आपकी सूचना यहाँ से भेजी जाएगी"],
         colour: "रंग = स्तर: हरा कम, नारंगी मध्यम, लाल गंभीर या अति गंभीर" } };
 function legendRows(l) {
   const t = LEGEND[l] || LEGEND.en;
