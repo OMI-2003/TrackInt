@@ -6,19 +6,32 @@ UNVERIFIED until the moderator confirms them: people's reports and every other f
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from sqlalchemy import func, select
 
 from cheqworld.config import Settings
 from cheqworld.config_files import AlertRules, load_taxonomy
-from cheqworld.core.enums import EventTiming, ReviewDecision, SourceType
+from cheqworld.core.enums import SourceType
 from cheqworld.db import Conn, mock_clause
 from cheqworld.db import tables as t
 from cheqworld.schemas.records import Event
+
+# Point sources whose items near the state line wait for a moderator before the map shows them
+# (alerts/service.py displayable_feed_filter): "is it inside Uttarakhand?"
+BORDER_TYPES = (SourceType.SATELLITE.value, SourceType.RECOGNIZED_ORG.value)
 
 
 def is_verified_source(rules: AlertRules, source_id: str) -> bool:
     """True when items of this source are Verified on their own (IMD, SACHET, USGS, EMSC)."""
     return source_id in rules.verification["verified_sources"]
+
+
+def needs_border_decision(source_type: str, border_check: str) -> bool:
+    """A quake / fire point the boundary check could not settle (near the line or unchecked):
+    hidden until a moderator decides, so it needs a task even from a verified source
+    (review I1, 17 Dec 2026). Clearly outside = never shown, no task needed."""
+    return str(source_type) in BORDER_TYPES and border_check not in ("inside", "outside")
 
 
 def _hazards(labels: list[str], source_type: str, fallback: str) -> set[str]:
@@ -34,8 +47,12 @@ async def corroborating_sources(conn: Conn, settings: Settings, rules: AlertRule
                                 events: list[Event]) -> dict[str, list[str]]:
     """Event id -> names of OTHER feed sources that report a shared hazard nearby (config
     `verification.two_sources`: within radius_km, received within window_hours of each other).
-    Never the same source, never a person's report, never a taken-down, past or (live mode)
-    sample item. Only for feed items that are not verified on their own; one query per call."""
+    The 2nd item must be one the public map may show (`displayable_feed_filter`: permitted source,
+    inside Uttarakhand, current CAP message, not past, not decided by a moderator, ...; review I3)
+    and is never the same source or a person's report. Only for feed items that are not verified
+    on their own; one query per call, bounded by time first (review I2)."""
+    from cheqworld.alerts.service import displayable_feed_filter
+
     cfg = rules.verification["two_sources"]
     taxonomy = load_taxonomy(settings.config_dir)
     out: dict[str, list[str]] = {ev.id: [] for ev in events}
@@ -45,20 +62,27 @@ async def corroborating_sources(conn: Conn, settings: Settings, rules: AlertRule
                and not is_verified_source(rules, ev.source.id)}
     if not targets:
         return out
+    window = timedelta(hours=float(cfg["window_hours"]))
+    received = [ev.timestamps.received_at for ev in targets.values()]
+    e, r = t.events, t.raw_items
+    # Candidate 2nd items: showable feed items received in the whole window, with a point.
+    shown = (select(e.c.id).select_from(e.join(r, r.c.id == e.c.raw_item_id))
+             .where(r.c.received_at >= min(received) - window,
+                    r.c.received_at <= max(received) + window,
+                    r.c.source_type != SourceType.USER_REPORT.value,
+                    e.c.location.isnot(None), displayable_feed_filter(settings, rules))
+             .cte("shown"))
     a, ra = t.events.alias("a"), t.raw_items.alias("ra")
     b, rb = t.events.alias("b"), t.raw_items.alias("rb")
-    seconds = float(cfg["window_hours"]) * 3600
+    seconds = window.total_seconds()
     rows = (await conn.execute(
         select(a.c.id.label("aid"), b.c.id.label("bid"), rb.c.source_name, rb.c.source_type)
         .select_from(a.join(ra, ra.c.id == a.c.raw_item_id)
                      .join(b, func.ST_DWithin(a.c.location, b.c.location,
                                               float(cfg["radius_km"]) * 1000))
                      .join(rb, rb.c.id == b.c.raw_item_id))
-        .where(a.c.id.in_(list(targets)), b.c.location.isnot(None),
+        .where(a.c.id.in_(list(targets)), b.c.id.in_(select(shown.c.id)),
                rb.c.source_id != ra.c.source_id,
-               rb.c.source_type != SourceType.USER_REPORT.value,
-               b.c.review_decision.is_distinct_from(ReviewDecision.REJECT.value),
-               b.c.timing_classification != EventTiming.POST.value,
                func.abs(func.extract("epoch", rb.c.received_at - ra.c.received_at)) <= seconds,
                mock_clause(b.c.is_mock, settings.mock_mode)))).all()
     if not rows:

@@ -309,7 +309,7 @@ function reasonChip(r) {
 // Waiting-time warning (Omar 26 Nov 2026): amber after 30 min, red after 2 h (backend decides).
 function waitLine(card, x) {
   if (!x || !x.waiting_level || tab === "closed") return null;
-  if (tab === "check" && x.score === undefined) return null;   // To check: only the item's own line
+  if (tab === "check" && x.score === undefined) return null;   // Non-verified: only the item's own line
   const m = x.waiting_minutes, h = Math.floor(m / 60);
   const span = h ? h + " h " + (m % 60) + " min" : m + " min";
   if (x.waiting_level !== "ok") card.classList.add("wait-" + x.waiting_level);
@@ -643,7 +643,7 @@ const HELP = {
 // Closed: decisions on reports and official items (review I2: news / satellite items are tidied
 // after 48 h by the system and a reopen would not bring them back anywhere useful).
 const CLOSED_PATH = "/v1/review/tasks?status=done&order=newest_decided&background=exclude&limit=50";
-// To check asks for up to 200 items, like the old Held / Flagged / Other tabs (review I1); on the
+// Non-verified alerts asks for up to 200 items, like the old Held / Flagged / Other tabs (review I1); on the
 // other tabs it is fetched every 30 s for its count (review M6).
 const NOW_PATH = "/v1/review/now?limit=200";
 const NOW_EVERY_MS = 30000;
@@ -659,10 +659,11 @@ function mapList() {
     ...sug.filter((x) => !x.shown).map((item) => ({ kind: "suggestion", item }))];
 }
 // Verified / Non-verified alerts (Omar 16 Dec 2026). A feed item without the `verified` flag
-// counts as Non-verified (never Verified by mistake).
+// counts as Non-verified (never Verified by mistake). A verified item that is NOT on the map
+// (e.g. a quake near the state line, review I1 17 Dec) waits for the moderator: Non-verified.
+function isVerified(x) { return x.verified === true && x.shown === true; }
 function verifiedList() {
-  const sug = (data.suggestions || []).filter((x) => x.verified === true);
-  return [...sug.filter((x) => x.shown), ...sug.filter((x) => !x.shown)]
+  return (data.suggestions || []).filter(isVerified)
     .map((item) => ({ kind: "suggestion", item }))
     .concat(data.confirmed.map((item) => ({ kind: "live", item })));
 }
@@ -671,10 +672,10 @@ function verifiedList() {
 // items that have no card there yet (satellite fires, news), those on the map first.
 function unverifiedList() {
   const sug = data.suggestions || [];
-  const verifiedTasks = new Set(sug.filter((x) => x.verified === true && x.task_id).map((x) => x.task_id));
+  const verifiedTasks = new Set(sug.filter((x) => isVerified(x) && x.task_id).map((x) => x.task_id));
   const now = data.now.filter((x) => !(x.kind === "task" && verifiedTasks.has(x.task.id)));
   const listed = new Set(now.filter((x) => x.kind === "task").map((x) => x.task.id));
-  const open = sug.filter((x) => x.verified !== true && !(x.task_id && listed.has(x.task_id)));
+  const open = sug.filter((x) => !isVerified(x) && !(x.task_id && listed.has(x.task_id)));
   return [...now, ...[...open.filter((x) => x.shown), ...open.filter((x) => !x.shown)]
     .map((item) => ({ kind: "suggestion", item }))];
 }
@@ -1050,7 +1051,7 @@ function closedCard(t) {
   const inAlert = t.decision === "create_incident" || t.decision === "link_to_incident";
   card.append(el("div", { class: "row" },
     !inAlert ? el("button", { class: "small", onclick: () => act("/v1/review/tasks/" + t.id + "/reopen", {},
-      "Reopened: back in Non-verified alerts") }, "Reopen") : null,
+      "Reopened: it is open again (people's reports in Non-verified alerts)") }, "Reopen") : null,
     el("button", { class: "small", onclick: () => openEvent(t.event_id) }, "Open")));
   return card;
 }

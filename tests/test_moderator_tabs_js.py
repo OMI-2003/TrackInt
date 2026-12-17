@@ -20,7 +20,8 @@ data = { now: [{ kind: "task", task: { id: "t1" } }], alerts: [g("g1", "active")
 
 def test_on_the_map_lists_what_the_public_sees_with_labels(tmp_path):
     js = FAKE_DOM + "let data = {}, tab = \"map\";\n" + page_code(
-        "el", "mapList", "mapLabel", "view", "unverifiedList", "verifiedList") + DATA + """
+        "el", "mapList", "mapLabel", "view", "isVerified", "unverifiedList",
+        "verifiedList") + DATA + """
 const items = mapList();
 const order = items.map((x) => x.kind + ":" + (x.group || x.item).id
   + (x.item && x.item.event_id ? x.item.event_id : "") + (x.item && x.item.incident_id || ""));
@@ -67,7 +68,8 @@ def test_two_sections_split_by_verified(tmp_path):
     and alerts, held / flagged items, UNVERIFIED feed items); "Verified alerts" = official
     warnings, measured quakes, 2-source items and alerts the moderator confirmed."""
     js = FAKE_DOM + "let data = {}, tab = \"check\";\n" + page_code(
-        "el", "mapList", "mapLabel", "view", "unverifiedList", "verifiedList") + SECTIONS + """
+        "el", "mapList", "mapLabel", "view", "isVerified", "unverifiedList",
+        "verifiedList") + SECTIONS + """
 const id = (x) => x.kind === "suggestion" ? x.item.event_id : x.kind === "live"
   ? x.item.incident_id : x.kind === "group" ? x.group.id : x.task.id;
 const un = unverifiedList().map(id);
@@ -88,7 +90,8 @@ say("OK");
 
 def test_verified_task_is_not_listed_twice(tmp_path):
     js = FAKE_DOM + "let data = {}, tab = \"check\";\n" + page_code(
-        "el", "mapList", "mapLabel", "view", "unverifiedList", "verifiedList") + SECTIONS + """
+        "el", "mapList", "mapLabel", "view", "isVerified", "unverifiedList",
+        "verifiedList") + SECTIONS + """
 const ids = unverifiedList().map((x) => x.kind === "task" ? x.task.id : "");
 check(!ids.includes("t-imd"), "an old task of a verified item stays out of Non-verified");
 check(ids.filter((x) => x === "t-gdacs").length === 1, "GDACS once (its task), not twice");
@@ -97,9 +100,27 @@ say("OK");
     assert run_js(js, tmp_path).strip().endswith("OK")
 
 
+def test_verified_item_not_on_the_map_waits_in_non_verified(tmp_path):
+    """Review I1 (17 Dec 2026): a verified quake near the state line is hidden until the
+    moderator decides: its task stays in Non-verified alerts, not in Verified alerts."""
+    js = FAKE_DOM + "let data = {}, tab = \"check\";\n" + page_code(
+        "el", "mapList", "mapLabel", "view", "isVerified", "unverifiedList",
+        "verifiedList") + SECTIONS + """
+data.now.push({ kind: "task", task: { id: "t-border" } });
+data.suggestions.push(sug("border", false, { verified: true, verified_by: "official_source",
+                                             task_id: "t-border", source_kind: "earthquake" }));
+const un = unverifiedList();
+check(un.some((x) => x.kind === "task" && x.task.id === "t-border"), "its task waits");
+check(!verifiedList().some((x) => x.item && x.item.event_id === "border"), "not in Verified");
+say("OK");
+"""
+    assert run_js(js, tmp_path).strip().endswith("OK")
+
+
 def test_missing_verified_flag_means_non_verified(tmp_path):
     js = FAKE_DOM + "let data = {}, tab = \"check\";\n" + page_code(
-        "el", "mapList", "mapLabel", "view", "unverifiedList", "verifiedList") + SECTIONS + """
+        "el", "mapList", "mapLabel", "view", "isVerified", "unverifiedList",
+        "verifiedList") + SECTIONS + """
 check(unverifiedList().some((x) => x.kind === "suggestion" && x.item.event_id === "old-api"),
       "an answer without the flag is Non-verified");
 check(!verifiedList().some((x) => x.item && x.item.event_id === "old-api"), "never Verified");

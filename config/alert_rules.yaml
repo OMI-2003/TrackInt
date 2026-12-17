@@ -299,11 +299,9 @@ verification:
       en: "VERIFIED - reported by 2 sources ({sources}). Not checked by a moderator."
       hi: "सत्यापित - 2 स्रोतों ने बताया ({sources})। मॉडरेटर ने जाँच नहीं की।"
     two_sources_fire:
-      en: "VERIFIED - reported by 2 sources ({sources}). Satellite detection, not ground-confirmed."
-      hi: "सत्यापित - 2 स्रोतों ने बताया ({sources})। उपग्रह से पता चला, ज़मीन पर पुष्टि नहीं।"
-    moderator:
-      en: "VERIFIED - confirmed by a moderator."
-      hi: "सत्यापित - मॉडरेटर ने पुष्टि की।"
+      en: "VERIFIED - reported by 2 sources ({sources}). Satellite detection, not ground-confirmed and not checked by a moderator."
+      hi: "सत्यापित - 2 स्रोतों ने बताया ({sources})। उपग्रह से पता चला; ज़मीन पर पुष्टि नहीं, मॉडरेटर ने जाँच नहीं की।"
+    # A moderator-confirmed alert keeps its publish label ("Verified by CheqWorld moderators").
     satellite_fire:
       en: "UNVERIFIED - satellite fire detection by {source_name}, not ground-confirmed and not checked by a moderator."
       hi: "असत्यापित - {source_name} के उपग्रह से आग का पता चला; ज़मीन पर पुष्टि नहीं, मॉडरेटर ने जाँच नहीं की।"

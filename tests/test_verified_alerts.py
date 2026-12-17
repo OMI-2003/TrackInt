@@ -270,3 +270,39 @@ def test_confirm_still_works_on_a_verified_item(sg):  # noqa: F811
     [pin] = feed(s)
     assert (pin["kind"], pin["verification"], pin["verified_by"]) == (
         "moderated_incident", "verified", "moderator")
+
+
+# ------------------------------------------------------------------ review fixes (17 Dec 2026)
+def test_quake_near_the_border_still_waits_for_the_moderator(sg):  # noqa: F811
+    """Review I1: a quake within ~1 km of the state line is hidden until a moderator decides
+    whether it is inside; a verified source must not take that question away."""
+    s = sg.model_copy(update={"sources_use_permitted": "usgs_earthquakes"})
+    quake = usgs_quake(4.6, 79.5, 30.996, "q-border")          # ~0.4 km from the line at 31.0
+    ingest_items(s, parse_usgs({"features": [quake]}, NOW_Q, is_mock=False))
+    assert tasks_of(s, "usgs_earthquakes") == 1
+    now = call(s, "GET", "/v1/review/now?limit=200").json()
+    assert any(x["kind"] == "task" for x in now)
+    [row] = call(s, "GET", "/v1/review/suggestions").json()
+    assert row["shown"] is False and row["verified"] is True
+
+
+def test_not_permitted_source_does_not_corroborate(sg):  # noqa: F811
+    """Review I3: only items the public map may show count as a 2nd source."""
+    s = sg.model_copy(update={"sources_use_permitted": "nasa_firms"})   # GDELT switched off
+    ingest_items(s, [firms_fire(30.5, 79.5), news("n1", FIRE_NEWS)])
+    assert by_source(s, "nasa_firms")["verification"] == "unverified"
+
+
+def test_outside_coverage_item_does_not_corroborate(sg):  # noqa: F811
+    s = both(sg)
+    ingest_items(s, [firms_fire(30.5, 79.5), news("n1", FIRE_NEWS)])
+    sql(s, "UPDATE events e SET location_quality = 'outside_coverage' FROM raw_items r "
+           "WHERE r.id = e.raw_item_id AND r.source_id = 'gdelt'")
+    assert by_source(s, "nasa_firms")["verification"] == "unverified"
+
+
+def test_two_source_fire_label_never_claims_a_moderator_check(settings):
+    labels = load_alert_rules(settings.config_dir).verification["labels"]
+    for key in ("two_sources", "two_sources_fire"):
+        assert "not checked by a moderator" in labels[key]["en"].lower(), key
+        assert "मॉडरेटर ने जाँच नहीं की" in labels[key]["hi"], key
